@@ -16,6 +16,7 @@ shows the underlying Dioxus mutations.
 
 ```sh
 cargo run --example counter
+cargo run --example bokstav_code
 cargo run --example status
 cargo test --locked
 ```

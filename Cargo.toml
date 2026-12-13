@@ -22,6 +22,10 @@ dioxus-renderer-oracle = { git = "https://github.com/necessary-nu/dioxus", rev =
 name = "status"
 test = true
 
+[[example]]
+name = "bokstav_code"
+test = true
+
 [lints.rust]
 dead_code = "deny"
 unused_variables = "deny"

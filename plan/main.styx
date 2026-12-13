@@ -2066,4 +2066,33 @@ children (
             }
         )
     }
+
+    {
+        id bokstav-code-example
+        title "Add interactive Bokstav Code TUI example app"
+        kind @feat
+        sealed true
+        log (
+            {
+                at 2026-12-13T20:13:54.032781Z
+                author "brendan@necessary.nu"
+                kind @status
+                text "Todo → Doing (nplan start)"
+            }
+
+            {
+                at 2026-12-13T20:13:54.327343Z
+                author "brendan@necessary.nu"
+                kind @note
+                text "sealed — decomposition asserted complete (nplan seal)"
+            }
+
+            {
+                at 2026-12-13T20:21:09.028268Z
+                author "brendan@necessary.nu"
+                kind @status
+                text "Doing → Done (nplan complete)"
+            }
+        )
+    }
 )
