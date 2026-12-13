@@ -4,6 +4,7 @@ mod coverage;
 mod initial_streams;
 mod refs;
 mod scenes;
+mod static_items;
 
 use std::{
     collections::BTreeMap,
@@ -95,6 +96,10 @@ const CASES: &[(&str, &str)] = &[
     (
         "alternate",
         "alternate screen and terminal suspension/resumption",
+    ),
+    (
+        "static-items",
+        "Static slices, absolute indices, shrinking and keyed remounts",
     ),
     ("debug", "debug output and custom writers"),
     ("host-mode", "stdout TTY, CI and interactive overrides"),

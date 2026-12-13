@@ -113,11 +113,11 @@ Ink 8.0.0 · [components/Static.js](https://unpkg.com/ink@8.0.0/build/components
 | Feature | Ink behavior | Dioxus counterpart or gap | Status | Comparisons |
 | --- | --- | --- | --- | --- |
 | `Static` | Place completed items above the live region and keep them through updates. | permanent renders new direct children into separate frames. | Mapped | [static](cases.md#static), [inline](cases.md#inline) |
-| `Static.items` | Render the slice after the previously committed length. | Use keyed children. pending tracks NodeId membership, so replacements and reorders can behave differently. | Partial | [static](cases.md#static) |
-| `Static.children` | Render each new item with its absolute index. | Enumerate in RSX. Existing children may execute again even if output is suppressed. | Partial | [static](cases.md#static) |
+| `Static.items` | Render the slice after the previously committed length. | Each permanent group commits a length. Replacements and reorders at constant length leave scrollback untouched. | Mapped | [static](cases.md#static), [static-items](cases.md#static-items) |
+| `Static.children` | Render each new item with its absolute index. | `use_static_items` calls the render function with each appended item and its index in the full list. | Mapped | [static](cases.md#static), [static-items](cases.md#static-items) |
 | `Static.style` | Style the item container with Styles. Default absolute column. Empty batches are hidden. | permanent uses the layout attributes in the box chapter. See the static styling section for overrides. | Partial | — |
 | `Static.background` | Pass the nearest background into the permanent subtree. | Static layout runs separately from ancestors. Verify inherited colors. | Partial | — |
-| `Static.identity` | Remount to start a new list. Shrinking resets the start index for subsequent items. | The seen set prunes removed nodes. Same-length replacements can emit fresh output. | Partial | — |
+| `Static.identity` | Remount to start a new list. Shrinking resets the start index for subsequent items. | Shrinking updates the committed length even when the list becomes empty. Remounting the keyed group starts from zero. | Mapped | [static-items](cases.md#static-items) |
 | `Static.replay` | Keep committed output through redraw and restore history where the output mode requires it. | Output tracks permanent lines and replays history on alternate-screen resume. | Mapped | [inline](cases.md#inline), [alternate](cases.md#alternate) |
 
 ## Static styling and visibility

@@ -5,6 +5,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { createElement as h, useState, useRef, useLayoutEffect, Suspense } from 'react';
 import * as ink from 'ink';
 import xterm from '@xterm/headless';
+import { staticItems } from './static_items.mjs';
 import { depth } from './colors.mjs';
 
 const {
@@ -882,6 +883,7 @@ async function compare() {
         (await observe(h(Accessible), { isScreenReaderEnabled: true })).out,
         rust('accessibility')
     );
+    emit('static-items', await staticItems(observe), rust('static-items'));
     await readerModes();
     await kitty();
     for (const name of ['static', 'debug', 'inline', 'alternate']) {

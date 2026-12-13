@@ -666,6 +666,7 @@ fn live(name: &str, flags: Option<KittyFlags>) -> io::Result<()> {
 pub fn run(name: &str) -> io::Result<()> {
     let (app, cols): (fn() -> Element, usize) = match name {
         "components" => (components, 16),
+        "static-items" => return super::static_items::run(),
         "children" => return super::children::run(),
         "flex" => (flex, 16),
         "position" => (position, 16),

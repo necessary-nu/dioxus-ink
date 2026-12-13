@@ -33,7 +33,10 @@ pub(super) fn render_string(
     let mut lines = Vec::new();
     let target = Target::String(depth);
     for (group, ids) in tree.pending(&Default::default()) {
-        let frame = tree.layout_roots(&[group], columns, target, Some((group, &ids)));
+        if ids.is_empty() {
+            continue;
+        }
+        let frame = tree.layout_roots(&[group], columns, target, Some((group, ids)));
         lines.extend(frame.string_rows());
     }
     let live = tree.layout_roots(tree.roots(), columns, target, None);

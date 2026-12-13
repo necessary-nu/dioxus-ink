@@ -18,7 +18,7 @@ pub mod prelude {
         FocusManager, Input, Key, KeyCode, KeyKind, KittyFlags, KittyModifiers, use_focus,
         use_focus_manager, use_input, use_paste,
     };
-    pub use crate::output::Options;
+    pub use crate::output::{Options, use_static_items};
     pub use crate::runtime::{
         BoxMetrics, BoxRef, Renderer, run, use_animation, use_app, use_box_metrics, use_box_ref,
         use_cursor, use_is_screen_reader_enabled, use_window_size,

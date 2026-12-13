@@ -6,7 +6,7 @@ use crate::{
     tree::{Kind, NodeId, TerminalTree},
 };
 use std::{
-    collections::HashSet,
+    collections::HashMap,
     io::{self, Write},
 };
 use unicode_segmentation::UnicodeSegmentation;
@@ -70,38 +70,10 @@ impl Options {
     }
 }
 
+mod permanent;
+pub use permanent::use_static_items;
+
 impl TerminalTree {
-    fn groups(&self, ids: &[NodeId], groups: &mut Vec<NodeId>) {
-        for &id in ids {
-            let node = &self[id];
-            if node.string("display") == Some("none") {
-                continue;
-            }
-            if node.tag() == Some("permanent") {
-                groups.push(id);
-            } else {
-                self.groups(&node.children, groups);
-            }
-        }
-    }
-
-    pub(crate) fn pending(&self, seen: &HashSet<NodeId>) -> Vec<(NodeId, Vec<NodeId>)> {
-        let mut groups = vec![];
-        self.groups(self.roots(), &mut groups);
-        groups
-            .into_iter()
-            .filter_map(|group| {
-                let fresh: Vec<_> = self[group]
-                    .children
-                    .iter()
-                    .copied()
-                    .filter(|id| !seen.contains(id))
-                    .collect();
-                (!fresh.is_empty()).then_some((group, fresh))
-            })
-            .collect()
-    }
-
     fn describe(&self, id: NodeId, parent_role: Option<&str>) -> String {
         let node = &self[id];
         if node.flag("aria_hidden", false)
@@ -165,7 +137,7 @@ fn clean(s: &str) -> String {
 pub struct Output<W: Write> {
     writer: W,
     pub(crate) options: Options,
-    seen: HashSet<NodeId>,
+    lengths: HashMap<NodeId, usize>,
     live: Vec<String>,
     cursor_row: usize,
     cursor: Option<(usize, usize)>,
@@ -222,7 +194,7 @@ impl<W: Write> Output<W> {
         let mut output = Self {
             writer,
             options,
-            seen: HashSet::new(),
+            lengths: HashMap::new(),
             live: vec![],
             cursor_row: 0,
             cursor: None,
@@ -347,17 +319,20 @@ impl<W: Write> Output<W> {
         } else {
             frame.lines(styled)
         };
-        let pending = tree.pending(&self.seen);
+        let pending = tree.pending(&self.lengths);
         let mut permanent = String::new();
-        for (group, ids) in &pending {
+        for &(group, ids) in &pending {
+            if ids.is_empty() {
+                continue;
+            }
             let lines = if opts.screen_reader {
                 tree.spoken(ids)
             } else {
                 tree.layout_roots(
-                    &[*group],
+                    &[group],
                     opts.columns,
                     Target::Viewport(usize::MAX, depth),
-                    Some((*group, ids)),
+                    Some((group, ids)),
                 )
                 .lines(styled)
             };
@@ -371,9 +346,7 @@ impl<W: Write> Output<W> {
         if let Some(callback) = opts.on_render {
             callback(duration);
         }
-        self.seen.retain(|&id| tree.get(id).is_some());
-        self.seen
-            .extend(pending.into_iter().flat_map(|(_, ids)| ids));
+        tree.commit_items(&mut self.lengths, &pending);
         Ok(frame)
     }
 
