@@ -72,6 +72,7 @@ impl Options {
 
 mod permanent;
 mod reader_live;
+mod sync;
 mod writers;
 pub use permanent::use_static_items;
 
@@ -392,7 +393,7 @@ impl<W: Write> Output<W> {
         permanent: &str,
     ) -> io::Result<()> {
         if self.options.live_reader() {
-            self.present_reader(lines, permanent)?;
+            self.synchronized(|output| output.present_reader(lines, permanent))?;
             self.cursor = cursor;
             return Ok(());
         }
@@ -420,7 +421,9 @@ impl<W: Write> Output<W> {
                 self.redraw(&mut out, &lines, cursor);
             }
         }
-        self.writer.write_all(out.as_bytes())?;
+        if !out.is_empty() {
+            self.synchronized(|output| output.writer.write_all(out.as_bytes()))?;
+        }
         self.live = lines;
         self.cursor = cursor;
         Ok(())
@@ -682,7 +685,7 @@ mod tests {
             {
                 return Err(format!("unexpected redraw {changes:?}"));
             }
-            if !teardown.ends_with("\r\n\x1b[?2004l\x1b[?25h") {
+            if !teardown.ends_with("\r\n\x1b[?2026l\x1b[?2004l\x1b[?25h") {
                 return Err(format!("incomplete cleanup {teardown:?}"));
             }
             Ok(())
@@ -795,7 +798,7 @@ mod tests {
         assert!(extend.contains("new") && !extend.contains("fixed"));
         let visible = Some((3, 0));
         let cursor = step(&grown, visible);
-        assert!(cursor.ends_with("\x1b[3C\x1b[?25h") && !cursor.contains('K'));
+        assert!(cursor.ends_with("\x1b[3C\x1b[?25h\x1b[?2026l") && !cursor.contains('K'));
         assert!(step(&grown, visible).is_empty());
     }
 

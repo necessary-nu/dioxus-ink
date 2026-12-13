@@ -6,6 +6,7 @@ import { createElement as h, useState, useLayoutEffect, Suspense } from 'react';
 import * as ink from 'ink';
 import xterm from '@xterm/headless';
 import { buffers } from './alternate.mjs';
+import { sync } from './sync.mjs';
 import { readerStates } from './states.mjs';
 import { roles } from './roles.mjs';
 import { readerLive } from './reader_live.mjs';
@@ -683,6 +684,7 @@ async function compare() {
     emit('writers', ...await writers(observe, terminal, rust));
     await kitty();
     emit('buffers', ...await buffers(observe, terminal, rust));
+    emit('sync', ...await sync(observe, rust));
     for (const name of ['static', 'debug', 'inline', 'alternate']) {
         const analyze = async (bytes) => {
             if (name === 'static' || name === 'debug') return bytes;

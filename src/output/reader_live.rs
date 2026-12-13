@@ -85,13 +85,18 @@ mod tests {
                 changed,
             }: Trace,
         ) -> Result<(), String> {
-            if initial != "one two \n界abc\n12345678\n9" {
+            if initial != "\x1b[?2026hone two \n界abc\n12345678\n9\x1b[?2026l" {
                 return Err(format!("wrong wrapping {initial:?}"));
             }
-            if !repeated.is_empty() {
+            if repeated != "\x1b[?2026h\x1b[?2026l" {
                 return Err(format!("cursor-only change wrote {repeated:?}"));
             }
-            if changed != "\x1b[2K\x1b[1A".repeat(3) + "\x1b[2K\x1b[Gok" {
+            if changed
+                != format!(
+                    "\x1b[?2026h{}\x1b[2K\x1b[Gok\x1b[?2026l",
+                    "\x1b[2K\x1b[1A".repeat(3)
+                )
+            {
                 return Err(format!("wrong replacement {changed:?}"));
             }
             Ok(())

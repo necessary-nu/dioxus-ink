@@ -16,6 +16,7 @@ mod scheduler;
 mod states;
 mod static_items;
 mod strings;
+mod sync;
 mod width;
 mod writers;
 
@@ -141,6 +142,10 @@ const CASES: &[(&str, &str)] = &[
     ("debug", "debug output and custom writers"),
     ("host-mode", "stdout TTY, CI and interactive overrides"),
     (
+        "sync",
+        "synchronized frame and writer boundaries in DEC mode 2026",
+    ),
+    (
         "initial-streams",
         "separate input readers and startup diagnostics for simultaneous sessions",
     ),
@@ -232,6 +237,7 @@ fn main() -> std::io::Result<ExitCode> {
                 "initial-streams" => initial_streams::run(),
                 "writers" => writers::run(),
                 "buffers" => alternate::run(),
+                "sync" => sync::run(),
                 "raw" => raw::run(),
                 "labels" => labels::run(),
                 "reader-live" => reader_live::run(),

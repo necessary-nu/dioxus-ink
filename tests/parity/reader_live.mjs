@@ -31,6 +31,5 @@ export async function readerLive(observe, rust) {
             capture();
         }
     });
-    // Synchronization markers can frame an otherwise silent commit.
-    return [chunks.join('\0'), rust('reader-live')].map(bytes => bytes.replaceAll(/\x1b\[\?2026[hl]/g, ''));
+    return [chunks.join('\0'), rust('reader-live')];
 }
