@@ -1,0 +1,467 @@
+use crate::{
+    Cell, Frame, Metrics, TextStyle,
+    frame::Clip,
+    text::Text,
+    tree::{Kind, Node, NodeId, TerminalTree},
+};
+use dioxus_core::prelude::{Element, VirtualDom};
+use taffy::{NodeId as FlexId, prelude::*};
+
+pub fn render_to_string(app: fn() -> Element, columns: usize) -> String {
+    let mut dom = VirtualDom::new(app);
+    let mut tree = TerminalTree::default();
+    dom.rebuild(&mut tree);
+    tree.layout(columns, usize::MAX).plain()
+}
+
+struct BoxNode {
+    id: NodeId,
+    flex: FlexId,
+    style: TextStyle,
+    children: Vec<BoxNode>,
+}
+
+struct Scene<'a> {
+    tree: &'a TerminalTree,
+    flex: TaffyTree<Text>,
+}
+
+#[derive(Clone, Copy)]
+struct Origin {
+    x: i32,
+    y: i32,
+    scroll_x: i32,
+    scroll_y: i32,
+    clip: Clip,
+}
+
+impl TerminalTree {
+    /// Inline output has natural height. The row limit clips the viewport after layout.
+    // [spec:dtui:req:layout.cells]
+    pub fn layout(&self, columns: usize, rows: usize) -> Frame {
+        self.layout_roots(self.roots(), columns, rows)
+    }
+
+    pub(crate) fn layout_roots(&self, roots: &[NodeId], columns: usize, rows: usize) -> Frame {
+        let mut scene = Scene {
+            tree: self,
+            flex: TaffyTree::new(),
+        };
+        let nodes = scene.children(roots, &TextStyle::default());
+        let root = scene
+            .flex
+            .new_with_children(
+                Style {
+                    flex_direction: FlexDirection::Column,
+                    size: Size {
+                        width: length(columns as f32),
+                        height: auto(),
+                    },
+                    ..Default::default()
+                },
+                &flex_ids(&nodes),
+            )
+            .unwrap();
+        scene.compute(root);
+        let height = rows.min(scene.flex.layout(root).unwrap().size.height as usize);
+        let mut frame = Frame {
+            rows: vec![vec![Cell::default(); columns]; height],
+            ..Default::default()
+        };
+        let clip = Clip {
+            left: 0,
+            top: 0,
+            right: columns as i32,
+            bottom: height as i32,
+        };
+        for node in &nodes {
+            scene.paint(
+                node,
+                Origin {
+                    x: 0,
+                    y: 0,
+                    scroll_x: 0,
+                    scroll_y: 0,
+                    clip,
+                },
+                &mut frame,
+            );
+        }
+        frame
+    }
+}
+
+fn flex_ids(nodes: &[BoxNode]) -> Vec<FlexId> {
+    nodes.iter().map(|n| n.flex).collect()
+}
+
+impl Scene<'_> {
+    fn children(&mut self, ids: &[NodeId], parent: &TextStyle) -> Vec<BoxNode> {
+        let mut nodes = Vec::new();
+        for &id in ids {
+            let node = &self.tree[id];
+            if node.string("display") == Some("none") {
+                continue;
+            }
+            let style = parent.inherit(node);
+            let mut children = vec![];
+            let flex = if matches!(node.tag(), Some("text" | "transform" | "newline"))
+                || matches!(node.kind, Kind::Text(_))
+            {
+                let text = Text::new(self.tree, id, parent);
+                self.flex.new_leaf_with_context(node.style(), text)
+            } else {
+                children = self.children(&node.children, &style);
+                self.flex
+                    .new_with_children(node.style(), &flex_ids(&children))
+            }
+            .unwrap();
+            nodes.push(BoxNode {
+                id,
+                flex,
+                style,
+                children,
+            });
+        }
+        nodes
+    }
+
+    fn compute(&mut self, root: FlexId) {
+        self.flex
+            .compute_layout_with_measure(root, Size::MAX_CONTENT, |inputs, _, text, style| {
+                taffy::compute_leaf_layout(
+                    inputs,
+                    style,
+                    |_, _| 0.,
+                    |known, available| {
+                        let Some(text) = &text else {
+                            return Size::ZERO;
+                        };
+                        let limit = known
+                            .width
+                            .or(available.width.into_option())
+                            .unwrap_or(f32::INFINITY);
+                        let (w, h) = text.measure(limit.ceil() as usize);
+                        Size {
+                            width: known.width.unwrap_or(w as f32),
+                            height: known.height.unwrap_or(h as f32),
+                        }
+                    },
+                )
+            })
+            .unwrap();
+    }
+
+    fn paint(&self, item: &BoxNode, mut origin: Origin, frame: &mut Frame) {
+        let node = &self.tree[item.id];
+        let layout = self.flex.layout(item.flex).unwrap();
+        // Yoga rounds text origins down to keep fractional alignment from cutting a glyph.
+        let location = if self.flex.get_node_context(item.flex).is_some() {
+            self.flex.unrounded_layout(item.flex).location
+        } else {
+            layout.location
+        };
+        origin.x += location.x.floor() as i32;
+        origin.y += location.y.floor() as i32;
+        let width = layout.size.width as usize;
+        let height = layout.size.height as usize;
+        let border = layout.border;
+        frame.metrics.insert(
+            item.id,
+            Metrics {
+                x: origin.x,
+                y: origin.y,
+                width,
+                height,
+                client_width: width.saturating_sub((border.left + border.right) as usize),
+                client_height: height.saturating_sub((border.top + border.bottom) as usize),
+            },
+        );
+        let x = origin.x - origin.scroll_x;
+        let y = origin.y - origin.scroll_y;
+        let rect = Clip {
+            left: x,
+            top: y,
+            right: x + width as i32,
+            bottom: y + height as i32,
+        };
+        paint_box(node, frame, rect, origin.clip, &item.style, border);
+        if let Some(text) = self.flex.get_node_context(item.flex) {
+            let lines = text.paint_lines(layout.content_box_width() as usize);
+            let top = y + (border.top + layout.padding.top) as i32;
+            for (i, line) in lines.into_iter().enumerate() {
+                let mut col = x + (border.left + layout.padding.left) as i32;
+                for g in line {
+                    frame.put(origin.clip, col, top + i as i32, &g.value, &g.style);
+                    col += g.width as i32;
+                }
+            }
+        }
+        origin.scroll(node, rect, border);
+        for child in &item.children {
+            self.paint(child, origin, frame);
+        }
+    }
+}
+
+impl Origin {
+    fn scroll(&mut self, node: &Node, rect: Clip, border: Rect<f32>) {
+        let hidden = |axis| node.string(axis).or(node.string("overflow")) == Some("hidden");
+        if hidden("overflow_x") {
+            self.clip.left = self.clip.left.max(rect.left + border.left as i32);
+            self.clip.right = self.clip.right.min(rect.right - border.right as i32);
+        }
+        if hidden("overflow_y") {
+            self.clip.top = self.clip.top.max(rect.top + border.top as i32);
+            self.clip.bottom = self.clip.bottom.min(rect.bottom - border.bottom as i32);
+        }
+        self.scroll_x += node.number("content_offset_x").unwrap_or_default() as i32;
+        self.scroll_y += node.number("content_offset_y").unwrap_or_default() as i32;
+    }
+}
+
+fn paint_box(
+    node: &Node,
+    frame: &mut Frame,
+    rect: Clip,
+    clip: Clip,
+    style: &TextStyle,
+    border: Rect<f32>,
+) {
+    if style.background.is_some() {
+        for y in rect.top.max(clip.top)..rect.bottom.min(clip.bottom) {
+            for x in rect.left.max(clip.left)..rect.right.min(clip.right) {
+                frame.put(clip, x, y, " ", style);
+            }
+        }
+    }
+    let Some(name) = node.string("border_style") else {
+        return;
+    };
+    let chars = match name {
+        "round" => "╭─╮│╯─╰│",
+        "double" => "╔═╗║╝═╚║",
+        "bold" => "┏━┓┃┛━┗┃",
+        "singleDouble" => "╓─╖║╜─╙║",
+        "doubleSingle" => "╒═╕│╛═╘│",
+        "classic" => "+-+|+-+|",
+        "arrow" => "↘↓↙←↖↑↗→",
+        custom if custom.chars().count() == 8 && !custom.contains(char::is_control) => custom,
+        _ => "┌─┐│┘─└│",
+    };
+    let symbols: Vec<_> = chars.chars().map(|c| c.to_string()).collect();
+    let x1 = rect.left;
+    let x2 = rect.right - 1;
+    let y1 = rect.top;
+    let y2 = rect.bottom - 1;
+    for (side, x, edge, i) in [("left", x1, border.left, 7), ("right", x2, border.right, 3)] {
+        if edge == 0. {
+            continue;
+        }
+        let style = TextStyle::border(node, side);
+        for y in y1.max(clip.top)..=y2.min(clip.bottom - 1) {
+            frame.put(clip, x, y, &symbols[i], &style);
+        }
+    }
+    for (side, y, edge, l, m, r) in [
+        ("top", y1, border.top, 0, 1, 2),
+        ("bottom", y2, border.bottom, 6, 5, 4),
+    ] {
+        if edge == 0. {
+            continue;
+        }
+        let style = TextStyle::border(node, side);
+        for x in x1.max(clip.left)..=x2.min(clip.right - 1) {
+            let i = if x == x1 && border.left > 0. {
+                l
+            } else if x == x2 && border.right > 0. {
+                r
+            } else {
+                m
+            };
+            frame.put(clip, x, y, &symbols[i], &style);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::prelude::*;
+    use dioxus_vdom::AttributeValue;
+
+    fn mount(app: fn() -> Element) -> TerminalTree {
+        let mut tree = TerminalTree::default();
+        VirtualDom::new(app).rebuild(&mut tree);
+        tree
+    }
+
+    fn panel() -> Element {
+        rsx! {
+            row { border_style: "round", padding_x: 1, background_color: "black",
+                text { color: "red", "A" text { bold: true, "\u{301}" } }
+                spacer {}
+                text { "界" }
+            }
+        }
+    }
+
+    fn scrolled() -> Element {
+        rsx! {
+            row { width: 6, overflow: "hidden", content_offset_x: 2,
+                row { width: 8, flex_shrink: 0, text { "A界bcdef" } }
+            }
+        }
+    }
+
+    // [spec:dtui:req:layout.cells/test]
+    #[test]
+    fn styled_graphemes_and_clipping_match_ink() -> Result<(), String> {
+        struct Geometry {
+            output: String,
+            first: Cell,
+            wide: Cell,
+            continuation: Cell,
+            bounds: Metrics,
+            clipped: String,
+            child: Metrics,
+        }
+
+        fn render_boxes() -> Geometry {
+            let tree = mount(panel);
+            let frame = tree.layout(12, 4);
+            let scroll = mount(scrolled);
+            let clipped = scroll.layout(7, 2);
+            Geometry {
+                output: frame.plain(),
+                first: frame.rows[1][2].clone(),
+                wide: frame.rows[1][8].clone(),
+                continuation: frame.rows[1][9].clone(),
+                bounds: frame.measure(tree.roots()[0]).unwrap(),
+                clipped: clipped.plain(),
+                child: clipped
+                    .measure(scroll[scroll.roots()[0]].children[0])
+                    .unwrap(),
+            }
+        }
+        fn assert_geometry(
+            Geometry {
+                output,
+                first,
+                wide,
+                continuation,
+                bounds,
+                clipped,
+                child,
+            }: Geometry,
+        ) -> Result<(), String> {
+            if output != "╭──────────╮\n│ A\u{301}     界 │\n╰──────────╯"
+                || first.symbol != "A\u{301}"
+                || first.style.color.as_deref() != Some("red")
+                || wide.symbol != "界"
+                || !continuation.symbol.is_empty()
+                || wide.style.background.as_deref() != Some("black")
+            {
+                return Err(format!(
+                    "invalid cells {output:?} {first:?} {wide:?} {continuation:?}"
+                ));
+            }
+            if bounds
+                != (Metrics {
+                    x: 0,
+                    y: 0,
+                    width: 12,
+                    height: 3,
+                    client_width: 10,
+                    client_height: 1,
+                })
+                || child.x != 0
+                || child.width != 8
+                || clipped != " bcdef"
+            {
+                return Err(format!("geometry {bounds:?} {child:?} {clipped:?}"));
+            }
+            Ok(())
+        }
+        let geometry = render_boxes();
+        assert_geometry(geometry)
+    }
+
+    #[test]
+    fn wraps_and_truncates_each_explicit_line() {
+        fn lines() -> Element {
+            rsx! {
+                column {
+                    text { "abc defghi" }
+                    text { wrap: "hard", "abc defghi" }
+                    text { wrap: "truncate-middle", "abcdefgh" newline {} "1234567" }
+                    text { wrap: "truncate-start", "abcdefgh" }
+                    text { wrap: "truncate", "abcdefgh" }
+                }
+            }
+        }
+        assert_eq!(
+            render_to_string(lines, 6),
+            "abc\ndefghi\nabc de\nfghi\nabc…gh\n123…67\n…defgh\nabcde…"
+        );
+    }
+
+    #[test]
+    fn clips_trailing_wide_character_before_adjacent_text() {
+        fn app() -> Element {
+            rsx! {
+                row {
+                    row { width: 3, overflow_x: "hidden",
+                        row { width: 4, flex_shrink: 0, text { "ab界" } }
+                    }
+                    text { "X" }
+                }
+            }
+        }
+        assert_eq!(render_to_string(app, 6), "ab X");
+    }
+
+    #[test]
+    fn nested_padding_and_viewport_limit() {
+        fn app() -> Element {
+            rsx! { column { padding: 1, border_style: "single", text { "a bcdefgh" } } }
+        }
+        let tree = mount(app);
+        assert_eq!(
+            tree.layout(8, 7).plain(),
+            "┌──────┐\n│      │\n│ a    │\n│ bcde │\n│ fgh  │\n│      │\n└──────┘"
+        );
+        assert_eq!(tree.layout(8, 3).plain(), "┌──────┐\n│      │\n│ a    │");
+        assert!(tree.layout(8, 0).rows.is_empty());
+    }
+
+    #[test]
+    fn percentages_gaps_and_alignment() {
+        fn app() -> Element {
+            rsx! {
+                row { gap: 1,
+                    row { width: "50%", justify_content: "center", text { "a" } }
+                    row { flex_grow: 1, justify_content: "flex-end", text { "b" } }
+                }
+            }
+        }
+        assert_eq!(render_to_string(app, 12), "  a        b");
+    }
+
+    #[test]
+    fn transform_receives_line_numbers_before_clipping() {
+        fn label(s: &str, i: usize) -> String {
+            format!("{i}{s}")
+        }
+        fn app() -> Element {
+            rsx! {
+                column { overflow: "hidden", height: 1, content_offset_y: 1,
+                    column { height: 3, flex_shrink: 0,
+                        transform { transform_line: AttributeValue::any_value(label as crate::LineTransform), "a\nb\nc" }
+                    }
+                }
+            }
+        }
+        assert_eq!(render_to_string(app, 5), "1b");
+    }
+}

@@ -57,6 +57,14 @@ children (
             rust ([spec:dtui:req:layout.cells])
         }
         deps (tree)
+        log (
+            {
+                at 2026-12-13T13:10:52.179002Z
+                author "brendan@necessary.nu"
+                kind @status
+                text "Todo → Doing (nplan start)"
+            }
+        )
     }
 
     {

@@ -5,6 +5,9 @@ edition = "2024"
 description = "Terminal user interfaces with Dioxus"
 
 [dependencies]
+taffy = { version = "0.16.1", default-features = false, features = ["std", "taffy_tree", "flexbox"] }
+unicode-segmentation = "1.14"
+unicode-width = "0.2"
 dioxus-core = { path = "../dioxus/packages/core", default-features = false, features = ["macro", "hooks", "signals"] }
 
 [dev-dependencies]

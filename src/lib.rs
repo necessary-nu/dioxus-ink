@@ -1,5 +1,11 @@
 #![doc = include_str!("../README.md")]
+mod frame;
 pub mod input;
+pub mod layout;
+mod style;
+mod text;
+pub use frame::{Cell, Frame, Metrics, TextStyle};
+pub use text::LineTransform;
 pub mod tree;
 
 /// Import this prelude to use terminal elements in Dioxus components.
@@ -8,6 +14,7 @@ pub mod prelude {
         FocusManager, Input, Key, KeyCode, KeyKind, use_focus, use_focus_manager, use_input,
         use_paste,
     };
+    pub use crate::{layout::render_to_string, style::TerminalAttributes, tree::TerminalTree};
     // Dioxus 0.8 expands every lowercase RSX tag through the name `html`.
     #[doc(hidden)]
     pub use crate::elements as html;
@@ -35,12 +42,18 @@ pub mod elements {
     terminal_element!(row, Row);
     terminal_element!(column, Column);
     terminal_element!(text, Text);
+    terminal_element!(newline, Newline);
+    terminal_element!(spacer, Spacer);
+    terminal_element!(transform, Transform);
 
     #[derive(Debug, Clone, Copy, PartialEq, Eq)]
     pub enum Tag {
         Row,
         Column,
         Text,
+        Newline,
+        Spacer,
+        Transform,
     }
 
     impl Tag {
@@ -50,6 +63,9 @@ pub mod elements {
                 Row::NAME => Some(Self::Row),
                 Column::NAME => Some(Self::Column),
                 Text::NAME => Some(Self::Text),
+                Newline::NAME => Some(Self::Newline),
+                Spacer::NAME => Some(Self::Spacer),
+                Transform::NAME => Some(Self::Transform),
                 _ => None,
             }
         }

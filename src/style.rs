@@ -1,0 +1,210 @@
+use crate::tree::Node;
+use dioxus_core::dioxus_vdom::{AttributeValue, view::*};
+use taffy::prelude::*;
+
+macro_rules! attributes {
+    ($($name:ident),* $(,)?) => {
+        $(
+            #[allow(non_camel_case_types)]
+            pub enum $name {}
+            impl AttributeDescriptor for $name {
+                const NAME: &'static str = stringify!($name);
+            }
+        )*
+        pub trait TerminalAttributes: AttributeBuilderTarget {
+            $(
+                fn $name<V, M>(self, value: V) -> V::Output
+                where V: IntoAttributeBuilderValue<Self, $name, M> {
+                    value.append_to(self)
+                }
+            )*
+        }
+        impl<T, A, C> TerminalAttributes for ElementBuilder<T, A, C> {}
+    }
+}
+
+attributes! {
+    id, width, height, min_width, min_height, max_width, max_height, aspect_ratio,
+    flex_direction, flex_wrap, flex_grow, flex_shrink, flex_basis,
+    justify_content, align_content, align_items, align_self, gap, row_gap, column_gap,
+    padding, padding_x, padding_y, padding_top, padding_right, padding_bottom, padding_left,
+    margin, margin_x, margin_y, margin_top, margin_right, margin_bottom, margin_left,
+    position, top, left, bottom, right, display, overflow, overflow_x, overflow_y,
+    content_offset_x, content_offset_y, border_style, border_top, border_bottom, border_left,
+    border_right, border_color, border_background_color, border_dim_color,
+    border_top_color, border_bottom_color, border_left_color, border_right_color,
+    border_top_dim_color, border_bottom_dim_color, border_left_dim_color, border_right_dim_color,
+    border_top_background_color, border_bottom_background_color,
+    border_left_background_color, border_right_background_color,
+    color, background_color, bold, dim_color, italic, underline, strikethrough, inverse,
+    wrap, count, transform_line, aria_role, aria_label, aria_hidden, aria_state,
+}
+
+impl Node {
+    pub(crate) fn string(&self, name: &str) -> Option<&str> {
+        match self.attr(name)? {
+            AttributeValue::Text(s) => Some(s),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn number(&self, name: &str) -> Option<f32> {
+        let n = match self.attr(name)? {
+            AttributeValue::Int(value) => *value as f32,
+            AttributeValue::Float(value) => *value as f32,
+            AttributeValue::Text(value) => value.parse().ok()?,
+            _ => return None,
+        };
+        n.is_finite().then_some(n)
+    }
+
+    pub(crate) fn flag(&self, name: &str, fallback: bool) -> bool {
+        match self.attr(name) {
+            Some(AttributeValue::Bool(b)) => *b,
+            Some(AttributeValue::Text(s)) => s == "true",
+            _ => fallback,
+        }
+    }
+
+    fn dimension<T: FromLength + FromPercent>(&self, name: &str, default: T) -> T {
+        if let Some(value) = self
+            .string(name)
+            .and_then(|s| s.strip_suffix('%'))
+            .and_then(|s| s.parse::<f32>().ok())
+            .filter(|v| v.is_finite())
+        {
+            return percent(value / 100.);
+        }
+        self.number(name).map_or(default, length)
+    }
+
+    fn edges<T: FromLength>(&self, name: &str) -> Rect<T> {
+        let edge = |side, axis| {
+            length(
+                self.number(&format!("{name}_{side}"))
+                    .or_else(|| self.number(&format!("{name}_{axis}")))
+                    .or_else(|| self.number(name))
+                    .unwrap_or_default(),
+            )
+        };
+        Rect {
+            left: edge("left", "x"),
+            right: edge("right", "x"),
+            top: edge("top", "y"),
+            bottom: edge("bottom", "y"),
+        }
+    }
+
+    fn border_edges(&self) -> Rect<LengthPercentage> {
+        let edge = |side| {
+            length(
+                if self.string("border_style").is_some() && self.flag(side, true) {
+                    1.
+                } else {
+                    0.
+                },
+            )
+        };
+        Rect {
+            left: edge("border_left"),
+            right: edge("border_right"),
+            top: edge("border_top"),
+            bottom: edge("border_bottom"),
+        }
+    }
+
+    pub(crate) fn direction(&self) -> &str {
+        self.string("flex_direction")
+            .unwrap_or(if self.tag() == Some("column") {
+                "column"
+            } else {
+                "row"
+            })
+    }
+
+    pub(crate) fn style(&self) -> Style {
+        let mut style = Style {
+            min_size: Size {
+                width: self.dimension("min_width", zero()),
+                height: self.dimension("min_height", zero()),
+            },
+            size: Size {
+                width: self.dimension("width", auto()),
+                height: self.dimension("height", auto()),
+            },
+            max_size: Size {
+                width: self.dimension("max_width", auto()),
+                height: self.dimension("max_height", auto()),
+            },
+            aspect_ratio: self.number("aspect_ratio"),
+            padding: self.edges("padding"),
+            margin: self.edges("margin"),
+            border: self.border_edges(),
+            ..Default::default()
+        };
+        self.apply_flex(&mut style);
+        if self.string("position") != Some("static") {
+            if self.string("position") == Some("absolute") {
+                style.position = Position::Absolute;
+            }
+            style.inset = Rect {
+                left: self.dimension("left", auto()),
+                right: self.dimension("right", auto()),
+                top: self.dimension("top", auto()),
+                bottom: self.dimension("bottom", auto()),
+            };
+        }
+        style
+    }
+
+    fn apply_flex(&self, style: &mut Style) {
+        let gap = self.number("gap").unwrap_or_default();
+        style.gap = Size {
+            width: length(self.number("column_gap").unwrap_or(gap)),
+            height: length(self.number("row_gap").unwrap_or(gap)),
+        };
+        style.flex_direction = match self.direction() {
+            "row-reverse" => FlexDirection::RowReverse,
+            "column" => FlexDirection::Column,
+            "column-reverse" => FlexDirection::ColumnReverse,
+            _ => FlexDirection::Row,
+        };
+        style.flex_wrap = match self.string("flex_wrap") {
+            Some("wrap") => FlexWrap::Wrap,
+            Some("wrap-reverse") => FlexWrap::WrapReverse,
+            _ => FlexWrap::NoWrap,
+        };
+        style.flex_grow = self
+            .number("flex_grow")
+            .unwrap_or(if self.tag() == Some("spacer") { 1. } else { 0. });
+        style.flex_shrink = self.number("flex_shrink").unwrap_or(1.);
+        style.flex_basis = self.dimension("flex_basis", auto());
+        style.justify_content = content(self.string("justify_content"));
+        style.align_content = content(self.string("align_content"));
+        style.align_items = align(self.string("align_items")).unwrap_or(AlignItems::STRETCH);
+        style.align_self = align(self.string("align_self"));
+    }
+}
+
+fn align(value: Option<&str>) -> Option<AlignItems> {
+    Some(match value? {
+        "flex-start" => AlignItems::FLEX_START,
+        "flex-end" => AlignItems::FLEX_END,
+        "center" => AlignItems::CENTER,
+        "baseline" => AlignItems::BASELINE,
+        "stretch" => AlignItems::STRETCH,
+        _ => return None,
+    })
+}
+
+fn content(value: Option<&str>) -> AlignContent {
+    match value {
+        Some("center") => AlignContent::CENTER,
+        Some("flex-end") => AlignContent::FLEX_END,
+        Some("space-between") => AlignContent::SPACE_BETWEEN,
+        Some("space-around") => AlignContent::SPACE_AROUND,
+        Some("space-evenly") => AlignContent::SPACE_EVENLY,
+        Some("stretch") => AlignContent::STRETCH,
+        _ => AlignContent::FLEX_START,
+    }
+}
