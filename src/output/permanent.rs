@@ -60,19 +60,21 @@ impl TerminalTree {
         self.groups(self.roots(), &mut groups);
         groups
             .into_iter()
-            .map(|id| {
+            .filter_map(|id| {
                 let node = &self[id];
                 let fresh = if let Some(batch) = batch(node) {
-                    if batch.start == *batch.committed.peek() && batch.end > batch.start {
-                        node.children.as_slice()
-                    } else {
-                        &[]
+                    if batch.start != *batch.committed.peek() || batch.start == batch.end {
+                        return None;
                     }
+                    node.children.as_slice()
                 } else {
                     let start = lengths.get(&id).copied().unwrap_or_default();
+                    if start == node.children.len() {
+                        return None;
+                    }
                     node.children.get(start..).unwrap_or_default()
                 };
-                (id, fresh)
+                Some((id, fresh))
             })
             .collect()
     }

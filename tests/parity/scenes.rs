@@ -484,6 +484,7 @@ fn incremental() -> io::Result<()> {
     for _ in 1..=7 {
         print!("\0");
         r.input(Input::Key(Key::press(KeyCode::Enter)))?;
+        r.render()?;
     }
     print!("\0");
     r.unmount()?;
@@ -653,6 +654,7 @@ fn live(name: &str, flags: Option<KittyFlags>) -> io::Result<()> {
     checkpoint();
     if name == "inline" {
         r.input(Input::Key(Key::press(KeyCode::Up)))?;
+        r.render()?;
         checkpoint();
     }
     if name != "accessibility" {
@@ -691,7 +693,7 @@ pub fn run(name: &str) -> io::Result<()> {
         "keys" => return key_trace(),
         "kitty" => return kitty(),
         "clock" => return ticks(),
-        "render" => return render_metrics(),
+        "render" => return crate::frames::run(),
         "host-mode" => return host_mode(),
         "initial-streams" => return super::initial_streams::run(),
         "streams" => return streams(),
@@ -761,38 +763,6 @@ fn streams() -> io::Result<()> {
     r.input(Input::Key(Key::press(KeyCode::Enter)))?;
     r.unmount()?;
     io::stdout().write_all(&output)
-}
-
-fn render_metrics() -> io::Result<()> {
-    use std::sync::atomic::{AtomicBool, Ordering};
-    static WRITTEN: AtomicBool = AtomicBool::new(false);
-    static CALLBACK: AtomicBool = AtomicBool::new(false);
-    struct Monitor;
-    impl Write for Monitor {
-        fn write(&mut self, data: &[u8]) -> io::Result<usize> {
-            if data.windows(4).any(|s| s == b"live") {
-                WRITTEN.store(true, Ordering::SeqCst);
-            }
-            Ok(data.len())
-        }
-        fn flush(&mut self) -> io::Result<()> {
-            Ok(())
-        }
-    }
-    let opts = Options {
-        interactive: true,
-        on_render: Some(|d| {
-            CALLBACK.store(
-                WRITTEN.load(Ordering::SeqCst) && d.as_secs_f64().is_finite(),
-                Ordering::SeqCst,
-            );
-        }),
-        ..Default::default()
-    };
-    let r = Renderer::mount(VirtualDom::new(logging), Monitor, opts)?;
-    print!("{}", CALLBACK.load(Ordering::SeqCst));
-    r.unmount()?;
-    Ok(())
 }
 
 fn exits() -> io::Result<()> {

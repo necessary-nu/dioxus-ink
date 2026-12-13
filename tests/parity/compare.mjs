@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
-import { PassThrough } from 'node:stream';
+import { PassThrough, Writable } from 'node:stream';
 import { setTimeout as delay } from 'node:timers/promises';
 import { createElement as h, useState, useRef, useLayoutEffect, Suspense } from 'react';
 import * as ink from 'ink';
@@ -589,16 +589,16 @@ async function jobs(name, flags) {
     return result.out;
 }
 
-async function clock() {
-    let now = 0,
-        state,
-        log = '';
+async function controlledClock(run) {
+    let now = 0;
+    const date = Date.now;
+    Date.now = () => now;
     const original = globalThis.setTimeout;
     const cancel = globalThis.clearTimeout;
     const time = performance.now;
     const timers = new Set();
     performance.now = () => now;
-    globalThis.setTimeout = (fn, ms, ...args) => {
+    globalThis.setTimeout = (fn, ms = 0, ...args) => {
         const timer = { due: now + ms, run: () => fn(...args) };
         timers.add(timer);
         return timer;
@@ -606,12 +606,28 @@ async function clock() {
     globalThis.clearTimeout = (timer) => {
         if (!timers.delete(timer)) cancel(timer);
     };
+    try {
+        return await run((time) => {
+            now = time;
+            for (const timer of [...timers]) {
+                if (timer.due <= now && timers.delete(timer)) timer.run();
+            }
+        });
+    } finally {
+        Date.now = date;
+        performance.now = time;
+        globalThis.setTimeout = original;
+        globalThis.clearTimeout = cancel;
+    }
+}
+
+async function clock() {
+    let state, log = '';
     function Clock(options) {
         state = useAnimation(options);
         return text(String(state.frame));
     }
-    async function replay(steps, debug) {
-        now = 0;
+    async function replay(advance, steps, debug) {
         let options = { interval: 50 };
         await observe(h(Clock, options), { debug, maxFps: 20 }, async (_, app) => {
             for (const step of steps.trim().split(/\s+/)) {
@@ -625,10 +641,7 @@ async function clock() {
                     options = { ...options, isActive: step === 'resume' };
                     app.rerender(h(Clock, options));
                 } else {
-                    now = Number(step);
-                    for (const timer of [...timers]) {
-                        if (timer.due <= now && timers.delete(timer)) timer.run();
-                    }
+                    advance(Number(step));
                 }
                 await new Promise(setImmediate);
                 await app.waitUntilRenderFlush();
@@ -636,15 +649,9 @@ async function clock() {
             }
         });
     }
-    try {
-        const [paced, unthrottled] = readFileSync('clock.txt', 'utf8').split(/\r?\n\r?\n/);
-        await replay(paced, false);
-        await replay(unthrottled, true);
-    } finally {
-        performance.now = time;
-        globalThis.setTimeout = original;
-        globalThis.clearTimeout = cancel;
-    }
+    const [paced, unthrottled] = readFileSync('clock.txt', 'utf8').split(/\r?\n\r?\n/);
+    await controlledClock((advance) => replay(advance, paced, false));
+    await controlledClock((advance) => replay(advance, unthrottled, true));
     return log;
 }
 
@@ -699,27 +706,77 @@ async function streams() {
     return result.err + result.out;
 }
 
-async function renderMetrics() {
-    let stream, callback;
-    function Monitor() {
-        stream = useStdout().stdout;
-        return text('live');
-    }
-    await observe(
-        h(Monitor),
-        {
-            interactive: true,
-            onRender: ({ renderTime }) => {
-                callback ??=
-                    Number.isFinite(renderTime) && renderTime >= 0 && stream.bytesWritten > 0;
-            },
+async function renderMetrics(advance, [kind, ...steps], delayed) {
+    let events = '', bytes = '', acknowledge;
+    const record = (event) => {
+        events += Date.now() + event + ' ';
+    };
+    const stdout = Object.assign(new Writable({
+        write(chunk, _, done) {
+            bytes += chunk;
+            if (!chunk.includes('!')) return done();
+            record('W');
+            const finish = () => {
+                record('A');
+                done();
+            };
+            if (delayed) acknowledge = finish;
+            else finish();
         },
-        async ({ out }) => {
-            if (!out.includes('live')) throw Error('missing first frame');
-            if (!callback) throw Error('onRender did not follow the write');
+    }), { isTTY: true, columns: 20, rows: 24 });
+    const stdin = Object.assign(new PassThrough(), { isTTY: true, setRawMode() {} });
+    function Panel() {
+        const [count, set] = useState(0);
+        useInput(() => set((n) => n + 1));
+        const { frame } = useAnimation({ interval: 1, isActive: kind === 'timer' });
+        return box({}, text('v' + count + '/' + frame), h(Spacer), text('!'));
+    }
+    const app = render(h(Panel), {
+        stdin, stdout, interactive: true, patchConsole: false,
+        ...(delayed ? { maxFps: 20 } : {}),
+        onRender({ renderTime }) {
+            if (!Number.isFinite(renderTime) || renderTime < 0) throw Error('invalid render time');
+            record('C');
+        },
+    });
+    try {
+        for (const step of ['0', ...steps]) {
+            advance(parseInt(step, 10));
+            if (step.endsWith('k')) stdin.write('x');
+            if (step.endsWith('+')) {
+                stdout.columns++;
+                stdout.emit('resize');
+            }
+            // Timer-driven state changes schedule a React commit on the next turn.
+            await new Promise(setImmediate);
+            await new Promise(setImmediate);
+            acknowledge?.();
+            acknowledge = undefined;
         }
-    );
-    return String(callback);
+        return { events, bytes, columns: stdout.columns };
+    } finally {
+        app.unmount();
+        await app.waitUntilExit();
+    }
+}
+
+async function compareFrames() {
+    const scenarios = readFileSync('frames.txt', 'utf8').trim().split(/\r?\n/);
+    const traces = rust('render').split('\0');
+    const inkFrames = [], rustFrames = [];
+    for (const delayed of [false, true]) {
+        for (const line of scenarios) {
+            const steps = line.split(' ');
+            const { events, bytes, columns } = await controlledClock((advance) =>
+                renderMetrics(advance, steps, delayed)
+            );
+            const cells = async (data) => (await terminal([data], columns))[0].lines;
+            inkFrames.push([events, await cells(bytes)]);
+            rustFrames.push([traces.shift(), await cells(traces.shift())]);
+        }
+    }
+    if (traces.length !== 1 || traces[0] !== '') throw Error('unexpected frame capture');
+    emit('render', inkFrames, rustFrames);
 }
 
 async function exits() {
@@ -907,7 +964,7 @@ async function compare() {
     );
     emit('initial-streams', await initialStreams(), rust('initial-streams'));
     emit('streams', await streams(), rust('streams'));
-    emit('render', await renderMetrics(), rust('render'));
+    await compareFrames();
     emit('exit', await exits(), rust('exit'));
     emit('suspense', await suspense(), rust('suspense'));
     emit('tty', await tty([process.execPath, 'compare.mjs', 'tty']), await tty([binary, 'tty']));

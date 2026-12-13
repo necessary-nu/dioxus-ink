@@ -59,6 +59,7 @@ pub struct TerminalTree {
     ids: HashMap<ElementId, NodeId>,
     stack: Vec<NodeId>,
     next: u64,
+    dirty: bool,
 }
 
 impl Default for TerminalTree {
@@ -71,6 +72,7 @@ impl Default for TerminalTree {
             ids: HashMap::from([(ElementId::ROOT, root)]),
             stack: vec![root],
             next: 1,
+            dirty: false,
         }
     }
 }
@@ -96,7 +98,12 @@ impl TerminalTree {
         *self.stack.last().expect("empty Dioxus mutation stack")
     }
 
+    pub(crate) fn take_dirty(&mut self) -> bool {
+        std::mem::take(&mut self.dirty)
+    }
+
     fn node_mut(&mut self, id: NodeId) -> &mut Node {
+        self.dirty = true;
         self.nodes.get_mut(&id).expect("unknown terminal node")
     }
 

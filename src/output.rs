@@ -136,11 +136,12 @@ fn clean(s: &str) -> String {
 
 pub struct Output<W: Write> {
     writer: W,
+    pub(crate) on_render: Option<Box<dyn FnMut(std::time::Duration)>>,
     pub(crate) options: Options,
     lengths: HashMap<NodeId, usize>,
     live: Vec<String>,
     cursor_row: usize,
-    cursor: Option<(usize, usize)>,
+    pub(crate) cursor: Option<(usize, usize)>,
     active: bool,
     history: String,
     paste: bool,
@@ -193,6 +194,7 @@ impl<W: Write> Output<W> {
     pub fn new(writer: W, options: Options) -> io::Result<Self> {
         let mut output = Self {
             writer,
+            on_render: None,
             options,
             lengths: HashMap::new(),
             live: vec![],
@@ -293,6 +295,11 @@ impl<W: Write> Output<W> {
         self.writer.flush()
     }
 
+    pub(crate) fn has_static_output(&self, tree: &TerminalTree) -> bool {
+        !tree.pending(&self.lengths).is_empty()
+    }
+
+    // [spec:dtui:req:ink.runtime.frames]
     pub fn draw(
         &mut self,
         tree: &TerminalTree,
@@ -343,9 +350,12 @@ impl<W: Write> Output<W> {
         }
         let duration = start.elapsed();
         self.present(live, cursor, &permanent)?;
-        if let Some(callback) = opts.on_render {
+        if let Some(callback) = &mut self.on_render {
+            callback(duration);
+        } else if let Some(callback) = opts.on_render {
             callback(duration);
         }
+        self.writer.flush()?;
         tree.commit_items(&mut self.lengths, &pending);
         Ok(frame)
     }
@@ -381,8 +391,6 @@ impl<W: Write> Output<W> {
             }
         }
         self.writer.write_all(out.as_bytes())?;
-        self.writer.flush()?;
-
         self.live = lines;
         self.cursor = cursor;
         Ok(())

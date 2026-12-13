@@ -1,6 +1,7 @@
 mod children;
 mod colors;
 mod coverage;
+mod frames;
 mod initial_streams;
 mod refs;
 mod scenes;
@@ -113,7 +114,7 @@ const CASES: &[(&str, &str)] = &[
     ),
     (
         "render",
-        "onRender, render metrics and waitUntilRenderFlush",
+        "onRender, maxFps, render metrics and delayed writes",
     ),
     ("clock", "useAnimation, frame limits and elapsed time"),
     (

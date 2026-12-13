@@ -1,8 +1,11 @@
+mod frames;
 mod refs;
-
 mod streams;
-pub use refs::{BoxMetrics, BoxRef, use_box_ref};
 mod window;
+
+pub use frames::FrameOptions;
+use frames::Update;
+pub use refs::{BoxMetrics, BoxRef, use_box_ref};
 
 use crate::{
     Frame, Metrics,
@@ -92,6 +95,7 @@ pub use animation::{Animation, AnimationInterval, use_animation};
 
 /// A single mounted app. Custom hosts deliver input, resizes and elapsed time explicitly.
 pub struct Renderer<W: Write> {
+    frames: frames::Frames,
     pub dom: VirtualDom,
     pub tree: TerminalTree,
     pub frame: Frame,
@@ -104,8 +108,8 @@ pub struct Renderer<W: Write> {
 
 impl<W: Write> Renderer<W> {
     /// Set either dimension to zero to detect it at mount. Explicit values take precedence.
-    pub fn mount(dom: VirtualDom, writer: W, options: Options) -> io::Result<Self> {
-        Self::mount_with_streams(dom, writer, io::stdin(), io::stderr(), options)
+    pub fn mount(dom: VirtualDom, writer: W, config: impl Into<FrameOptions>) -> io::Result<Self> {
+        Self::mount_with_streams(dom, writer, io::stdin(), io::stderr(), config)
     }
 
     /// Install the session's streams before the first render. Mount never blocks on
@@ -116,20 +120,25 @@ impl<W: Write> Renderer<W> {
         writer: W,
         stdin: impl Read + 'static,
         stderr: impl Write + 'static,
-        mut options: Options,
+        config: impl Into<FrameOptions>,
     ) -> io::Result<Self> {
+        let mut config = config.into();
+        let mut options = config.options;
         (options.columns, options.rows) =
             window::resolve(options.columns, options.rows, window::detect);
         let app = dom.in_scope(ScopeId::ROOT, || App::new(options));
         dom.provide_root_context(app);
         let mut tree = TerminalTree::default();
         dom.rebuild(&mut tree);
+        let mut output = Output::new(writer, options)?;
+        output.on_render = config.callback.take();
         let mut renderer = Self {
+            frames: frames::Frames::new(config),
             dom,
             tree,
             app,
             frame: Frame::default(),
-            output: Output::new(writer, options)?,
+            output,
             stdin: streams::Reader::new(stdin),
             stderr: Box::new(stderr),
             box_refs: refs::Attached::default(),
@@ -142,9 +151,16 @@ impl<W: Write> Renderer<W> {
         self.stderr = Box::new(writer);
     }
 
+    /// Explicit renders commit immediately, including updates queued within a frame period.
     pub fn render(&mut self) -> io::Result<()> {
+        self.update(Update::Flush)
+    }
+
+    // [spec:dtui:req:ink.runtime.frames]
+    fn update(&mut self, mut request: Update) -> io::Result<()> {
         self.dom.render_immediate(&mut self.tree);
         let mut requests = self.app.requests.write();
+        let logged = !requests.logs.is_empty();
         for (error, message) in requests.logs.drain(..) {
             if error {
                 self.output.clear()?;
@@ -158,7 +174,22 @@ impl<W: Write> Renderer<W> {
         drop(requests);
         self.output
             .set_paste(crate::input::paste_active(&self.dom))?;
-        self.frame = self.output.draw(&self.tree, cursor)?;
+        let dirty = self.tree.take_dirty();
+        let changed = dirty || self.output.cursor != cursor;
+        if request == Update::Scheduled
+            && (logged || (dirty && self.output.has_static_output(&self.tree)))
+        {
+            request = Update::Flush;
+        }
+        if self.frames.ready(changed, request) {
+            self.frame = self.output.draw(&self.tree, cursor)?;
+        } else if dirty && !self.output.options.interactive {
+            self.frame = self
+                .tree
+                .try_layout(self.output.options.columns, usize::MAX)?;
+        } else {
+            return Ok(());
+        }
         self.box_refs.commit(&self.tree, &self.frame);
         let metrics = self
             .frame
@@ -180,20 +211,24 @@ impl<W: Write> Renderer<W> {
         } else {
             dispatch_input(&mut self.dom, input);
         }
-        self.render()
+        self.update(Update::Scheduled)
     }
 
     /// A zero dimension indicates missing output information. The other axis stays authoritative.
     pub fn resize(&mut self, columns: usize, rows: usize) -> io::Result<()> {
         let (columns, rows) = window::resolve(columns, rows, window::detect);
+        if (columns, rows) == *self.app.size.peek() {
+            return self.update(Update::Scheduled);
+        }
         self.output.resize(columns, rows)?;
         self.app.size.set((columns, rows));
-        self.render()
+        self.update(Update::Resize)
     }
 
     pub fn tick(&mut self, elapsed: Duration) -> io::Result<()> {
+        self.frames.advance(elapsed);
         self.app.elapsed.set(elapsed);
-        self.render()
+        self.update(Update::Scheduled)
     }
 
     pub fn clear(&mut self) -> io::Result<()> {
@@ -213,6 +248,9 @@ impl<W: Write> Renderer<W> {
     }
 
     pub fn unmount(mut self) -> io::Result<i32> {
+        if self.frames.pending {
+            self.render()?;
+        }
         self.output.finish()?;
         self.app.requests.write().exit.take().unwrap_or(Ok(0))
     }
@@ -240,7 +278,9 @@ pub fn run(app: fn() -> Element) -> io::Result<i32> {
     )
 }
 
-pub fn run_with_options(app: fn() -> Element, mut options: Options) -> io::Result<i32> {
+pub fn run_with_options(app: fn() -> Element, config: impl Into<FrameOptions>) -> io::Result<i32> {
+    let mut config = config.into();
+    let options = &mut config.options;
     options.stdout_is_tty = io::stdout().is_terminal();
     let read_events = options.interactive && io::stdin().is_terminal();
     let raw = read_events && !terminal::is_raw_mode_enabled()?;
@@ -252,12 +292,12 @@ pub fn run_with_options(app: fn() -> Element, mut options: Options) -> io::Resul
         && read_events
         && options.stdout_is_tty
         && terminal::supports_keyboard_enhancement().unwrap_or(false);
-    let mut renderer = Renderer::mount(VirtualDom::new(app), io::stdout(), options)?;
-    let period = Duration::from_secs_f64(1. / f64::from(options.max_fps.clamp(1, 1000)));
+    let period = options.frame_period();
+    let mut renderer = Renderer::mount(VirtualDom::new(app), io::stdout(), config)?;
     let start = Instant::now();
     let mut last = start;
     while read_events && !renderer.exited() {
-        if event::poll(period.saturating_sub(last.elapsed()))? {
+        if event::poll(renderer.frames.wait(period.saturating_sub(last.elapsed())))? {
             match event::read()? {
                 Event::Resize(w, h) => renderer.resize(w.into(), h.into())?,
                 Event::Paste(s) => renderer.input(Input::Paste(s))?,
@@ -272,6 +312,8 @@ pub fn run_with_options(app: fn() -> Element, mut options: Options) -> io::Resul
         if last.elapsed() >= period {
             last = Instant::now();
             renderer.tick(start.elapsed())?;
+        } else if renderer.frames.due() {
+            renderer.update(Update::Scheduled)?;
         }
     }
     renderer.unmount()
