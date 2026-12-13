@@ -7,6 +7,7 @@ mod initial_streams;
 mod refs;
 mod roles;
 mod scenes;
+mod states;
 mod static_items;
 mod width;
 
@@ -137,6 +138,10 @@ const CASES: &[(&str, &str)] = &[
         "concurrent updates and suspense fallback/resolution",
     ),
     ("exit", "useApp, waitUntilExit, results, errors and cleanup"),
+    (
+        "states",
+        "ordered screen reader states and removal of the final field",
+    ),
     ("roles", "all ARIA roles and direct parent suppression"),
     ("reader-mode", "INK_SCREEN_READER and explicit overrides"),
     (

@@ -25,7 +25,7 @@ Ink 8.0.0 · [hooks/use-is-screen-reader-enabled.js](https://unpkg.com/ink@8.0.0
 | `Text.aria-hidden` | Omit the text in reader mode. Default false. | `aria_hidden` skips the description. | Mapped | [accessibility](cases.md#accessibility) |
 | `Transform.accessibilityLabel` | Use a supplied label, otherwise read children without applying the visual transform. | Use `aria_label` on transform. describe bypasses `transform_line`. | Mapped | — |
 | `Box.aria-role` | Prefix the role unless it matches the direct parent’s role. | `aria_role` takes a string and describe suppresses adjacent repeated roles. | Mapped | [accessibility](cases.md#accessibility), [roles](cases.md#roles) |
-| `Box.aria-state` | Format truthy fields in object order, comma-separated in parentheses after any role. | `aria_state` takes a preformatted string. Callers must filter false values and join names. | Partial | [accessibility](cases.md#accessibility) |
+| `Box.aria-state` | Format truthy fields in object order, comma-separated in parentheses after any role. | `AriaState` preserves insertion order and omits false fields. The preformatted string form is also accepted. | Mapped | [accessibility](cases.md#accessibility), [states](cases.md#states) |
 
 ## Roles
 
@@ -58,15 +58,15 @@ Ink 8.0.0 · [components/Box.js](https://unpkg.com/ink@8.0.0/build/components/Bo
 
 | Feature | Ink behavior | Dioxus counterpart or gap | Status | Comparisons |
 | --- | --- | --- | --- | --- |
-| `Box.aria-state.busy` | Include busy when true. | Include "busy" in `aria_state` only while true. | Partial | — |
-| `Box.aria-state.checked` | Include checked when true. | Include "checked" in `aria_state` only while true. | Partial | [accessibility](cases.md#accessibility) |
-| `Box.aria-state.disabled` | Include disabled when true. | Include "disabled" in `aria_state` only while true. | Partial | — |
-| `Box.aria-state.expanded` | Include expanded when true. | Include "expanded" in `aria_state` only while true. | Partial | — |
-| `Box.aria-state.multiline` | Include multiline when true. | Include "multiline" in `aria_state` only while true. | Partial | — |
-| `Box.aria-state.multiselectable` | Include multiselectable when true. | Include "multiselectable" in `aria_state` only while true. | Partial | — |
-| `Box.aria-state.readonly` | Include readonly when true. | Include "readonly" in `aria_state` only while true. | Partial | — |
-| `Box.aria-state.required` | Include required when true. | Include "required" in `aria_state` only while true. | Partial | — |
-| `Box.aria-state.selected` | Include selected when true. | Include "selected" in `aria_state` only while true. | Partial | — |
+| `Box.aria-state.busy` | Include busy when true. | Pass a boolean with `AriaState::busy`. | Mapped | [states](cases.md#states) |
+| `Box.aria-state.checked` | Include checked when true. | Pass a boolean with `AriaState::checked`. | Mapped | [accessibility](cases.md#accessibility), [states](cases.md#states) |
+| `Box.aria-state.disabled` | Include disabled when true. | Pass a boolean with `AriaState::disabled`. | Mapped | [states](cases.md#states) |
+| `Box.aria-state.expanded` | Include expanded when true. | Pass a boolean with `AriaState::expanded`. | Mapped | [states](cases.md#states) |
+| `Box.aria-state.multiline` | Include multiline when true. | Pass a boolean with `AriaState::multiline`. | Mapped | [states](cases.md#states) |
+| `Box.aria-state.multiselectable` | Include multiselectable when true. | Pass a boolean with `AriaState::multiselectable`. | Mapped | [states](cases.md#states) |
+| `Box.aria-state.readonly` | Include readonly when true. | Pass a boolean with `AriaState::readonly`. | Mapped | [states](cases.md#states) |
+| `Box.aria-state.required` | Include required when true. | Pass a boolean with `AriaState::required`. | Mapped | [states](cases.md#states) |
+| `Box.aria-state.selected` | Include selected when true. | Pass a boolean with `AriaState::selected`. | Mapped | [states](cases.md#states) |
 
 ## Reading order and output
 

@@ -1,5 +1,6 @@
 #![doc = include_str!("../README.md")]
 mod ansi;
+mod aria_state;
 mod frame;
 pub mod input;
 pub mod layout;
@@ -7,6 +8,7 @@ pub mod output;
 pub mod runtime;
 mod style;
 mod text;
+pub use aria_state::AriaState;
 pub use frame::{Cell, Frame, Metrics, TextStyle};
 pub use style::BorderStyle;
 pub use text::LineTransform;
@@ -24,7 +26,7 @@ pub mod prelude {
         use_cursor, use_is_screen_reader_enabled, use_window_size,
     };
     pub use crate::{
-        BorderStyle,
+        AriaState, BorderStyle,
         layout::{render_to_string, try_render_to_string},
         style::TerminalAttributes,
         tree::TerminalTree,
