@@ -1,4 +1,5 @@
 mod concurrent;
+mod cursor;
 
 mod flush;
 mod frames;
@@ -10,6 +11,7 @@ mod window;
 mod writers;
 
 pub use concurrent::{Transition, start_transition, use_deferred_value, use_transition};
+pub use cursor::use_cursor;
 pub use flush::RenderFlush;
 pub(crate) use writers::Channel;
 pub use writers::{OutputStream, use_stderr, use_stdout};
@@ -43,7 +45,6 @@ use std::{
 
 #[derive(Default)]
 struct Requests {
-    cursor: Option<(usize, usize)>,
     logs: Rc<RefCell<Vec<writers::Message>>>,
     exit: Option<io::Result<i32>>,
     flush: flush::Queue,
@@ -52,6 +53,7 @@ struct Requests {
 #[derive(Clone, Copy)]
 pub struct App {
     requests: CopyValue<Requests>,
+    cursor: CopyValue<cursor::CursorState>,
     size: Signal<(usize, usize)>,
     metrics: Signal<BTreeMap<String, Metrics>>,
     animations: CopyValue<scheduler::Scheduler>,
@@ -63,6 +65,7 @@ impl App {
     pub(crate) fn new(options: Options) -> Self {
         Self {
             requests: CopyValue::new_in_scope(Requests::default(), ScopeId::ROOT),
+            cursor: CopyValue::new_in_scope(cursor::CursorState::default(), ScopeId::ROOT),
             size: Signal::new_in_scope((options.columns, options.rows), ScopeId::ROOT),
             metrics: Signal::new_in_scope(BTreeMap::new(), ScopeId::ROOT),
             animations: CopyValue::new_in_scope(
@@ -103,16 +106,6 @@ pub fn use_window_size() -> (usize, usize) {
 
 pub fn use_is_screen_reader_enabled() -> bool {
     use_app().screen_reader
-}
-
-pub fn use_cursor(position: Option<(usize, usize)>) {
-    let mut requests = use_app().requests;
-    requests.write().cursor = position;
-    use_drop(move || {
-        if let Ok(mut state) = requests.try_write() {
-            state.cursor = None;
-        }
-    });
 }
 
 mod animation;
@@ -220,10 +213,8 @@ impl<W: Write> Renderer<W> {
         settle_pending: bool,
     ) -> io::Result<bool> {
         self.stdin.settle()?;
-        let requests = self.app.requests.peek();
-        let messages = requests.logs.take();
-        let cursor = requests.cursor;
-        drop(requests);
+        let messages = self.app.requests.peek().logs.take();
+        let cursor = self.app.cursor.write().commit(&self.dom);
         let logged = messages.iter().any(|message| {
             !self.output.options.debug || !matches!(message, writers::Message::Bytes { .. })
         });

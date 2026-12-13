@@ -428,12 +428,14 @@ impl<W: Write> Output<W> {
         if self.options.stdout_is_tty {
             out.push_str("\x1b[?25l");
         }
-        if self.options.incremental && !self.live.is_empty() {
-            self.update_rows(out, lines);
-        } else {
-            self.erase(out);
-            out.push_str(&lines.join("\r\n"));
-            self.cursor_row = lines.len().saturating_sub(1);
+        if self.live != lines || self.live.is_empty() {
+            if self.options.incremental && !self.live.is_empty() {
+                self.update_rows(out, lines);
+            } else {
+                self.erase(out);
+                out.push_str(&lines.join("\r\n"));
+                self.cursor_row = lines.len().saturating_sub(1);
+            }
         }
         if let Some((x, y)) = cursor.filter(|&(x, y)| {
             self.options.stdout_is_tty && x < self.options.columns && y < lines.len()

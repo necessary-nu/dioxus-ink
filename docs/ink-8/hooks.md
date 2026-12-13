@@ -38,7 +38,7 @@ Ink 8.0.0 · [hooks/use-cursor.js](https://unpkg.com/ink@8.0.0/build/hooks/use-c
 | --- | --- | --- | --- | --- |
 | `useCursor` | Request a visible cursor relative to the live region, including for IME composition. | `use_cursor` accepts the requested position during render. | Mapped | [inline](cases.md#inline) |
 | `useCursor.setCursorPosition` | Set a point or pass undefined to hide. Clear on unmount. | `use_cursor`(Some((x,y))) or `use_cursor`(None). `use_drop` clears the request. | Mapped | [inline](cases.md#inline) |
-| `useCursor.commit` | Publish cursor requests at commit, excluding abandoned renders. | Writes to shared requests during render. No separate commit guard. | Partial | — |
+| `useCursor.commit` | Publish cursor requests at commit, excluding abandoned renders. | `use_cursor` stages requests during render and publishes only completed renders in the committed foreground tree, clearing on unmount or explicit `None`. | Mapped | [cursor-commit](cases.md#cursor-commit) |
 | `CursorPosition.x` | Zero-based column from the left. | First usize in the tuple. Output checks frame bounds. | Mapped | [inline](cases.md#inline) |
 | `CursorPosition.y` | Zero-based row from the top of live output. | Second usize in the tuple. The comparison uses row zero. | Mapped | [inline](cases.md#inline) |
 | `useWindowSize` | Subscribe to stdout size, refresh on resize, unsubscribe at teardown. | `use_window_size` reads the App size signal. `Renderer::resize` updates it. | Mapped | [tty](cases.md#tty) |

@@ -29,6 +29,7 @@ import { flush } from './flush.mjs';
 import { scheduler } from './scheduler.mjs';
 import { concurrent } from './concurrent.mjs';
 import { inputChunks } from './input_chunks.mjs';
+import { cursorCommit } from './cursor_commit.mjs';
 
 const {
     Spacer,
@@ -724,6 +725,7 @@ async function compare() {
     emit('flush', ...(await flush(terminal, rust)));
     emit('exit', await exits(), rust('exit'));
     emit('concurrent', await concurrent(), rust('concurrent'));
+    emit('cursor-commit', ...await cursorCommit(terminal, rust));
     emit('suspense', await suspense(), rust('suspense'));
     emit('raw', await raw(observe), rust('raw'));
     emit('focus-identity', await focusIdentity(observe), rust('focus-identity'));

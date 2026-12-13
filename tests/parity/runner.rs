@@ -4,6 +4,7 @@ mod children;
 mod colors;
 mod concurrent;
 mod coverage;
+mod cursor_commit;
 mod debug;
 mod escapes;
 mod flush;
@@ -153,6 +154,10 @@ const CASES: &[(&str, &str)] = &[
         "useCursor, scrollback, incremental rendering, rerender, clear and unmount",
     ),
     (
+        "cursor-commit",
+        "committed cursor updates across suspended renders, replacement and explicit clear",
+    ),
+    (
         "alternate",
         "alternate screen and terminal suspension/resumption",
     ),
@@ -295,6 +300,7 @@ fn main() -> std::io::Result<ExitCode> {
                 "reader-live" => reader_live::run(),
                 "reader-order" => reader_order::run(),
                 "concurrent" => concurrent::run(),
+                "cursor-commit" => cursor_commit::run(),
                 _ => scenes::run(name),
             }?;
             return Ok(ExitCode::SUCCESS);
