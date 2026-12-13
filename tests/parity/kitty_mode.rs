@@ -1,4 +1,4 @@
-use dioxus_tui::prelude::*;
+use dioxus_ink::prelude::*;
 use std::{
     cell::{Cell, RefCell},
     collections::VecDeque,
@@ -248,7 +248,7 @@ impl Session {
         let keys = Keys::default();
         let dom = VirtualDom::new(panel);
         dom.provide_root_context(keys.clone());
-        let options = dioxus_tui::runtime::FrameOptions::from(
+        let options = dioxus_ink::runtime::FrameOptions::from(
             Options {
                 columns: 20,
                 rows: 24,

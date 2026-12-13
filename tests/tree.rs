@@ -1,8 +1,8 @@
-use dioxus_renderer_oracle::{RendererOracle, SnapshotAttr, SnapshotNode};
-use dioxus_tui::{
+use dioxus_ink::{
     prelude::*,
     tree::{Kind, NodeId, TerminalTree},
 };
+use dioxus_renderer_oracle::{RendererOracle, SnapshotAttr, SnapshotNode};
 use dioxus_vdom::AttributeValue;
 use std::collections::BTreeMap;
 

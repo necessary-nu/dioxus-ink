@@ -1,4 +1,4 @@
-use dioxus_tui::prelude::*;
+use dioxus_ink::prelude::*;
 
 pub fn depth() -> Element {
     rsx! {

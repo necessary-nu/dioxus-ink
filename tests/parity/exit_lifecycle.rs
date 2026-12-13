@@ -1,4 +1,4 @@
-use dioxus_tui::prelude::*;
+use dioxus_ink::prelude::*;
 use std::{
     cell::{Cell, RefCell},
     io::{self, Write},
@@ -293,7 +293,7 @@ pub(super) fn run_pty_idle() -> io::Result<()> {
     fn pty_idle() -> Element {
         rsx! { text { "pty-idle" } }
     }
-    dioxus_tui::runtime::run(pty_idle)?;
+    dioxus_ink::runtime::run(pty_idle)?;
     Ok(())
 }
 

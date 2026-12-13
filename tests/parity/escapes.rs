@@ -1,4 +1,4 @@
-use dioxus_tui::prelude::*;
+use dioxus_ink::prelude::*;
 
 pub(super) fn escapes() -> Element {
     let samples = [
@@ -22,7 +22,7 @@ pub(super) fn escapes() -> Element {
 // [spec:dtui:req:ink.text.escapes/test]
 #[test]
 fn embedded_styles_wrap_without_cursor_payload() -> Result<(), String> {
-    use dioxus_tui::TextStyle;
+    use dioxus_ink::TextStyle;
 
     struct Snapshot {
         rows: Vec<String>,

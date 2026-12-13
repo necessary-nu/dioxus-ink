@@ -1,5 +1,5 @@
 use super::input_keys::ChunkQueue;
-use dioxus_tui::prelude::*;
+use dioxus_ink::prelude::*;
 use std::{
     cell::{Cell, RefCell},
     io::{self, Write},

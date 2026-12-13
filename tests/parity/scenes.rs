@@ -1,4 +1,4 @@
-use dioxus_tui::{prelude::*, runtime::run_with_options};
+use dioxus_ink::{prelude::*, runtime::run_with_options};
 use std::{
     io::{self, Write},
     time::Duration,
@@ -122,7 +122,7 @@ fn border_colors() -> Element {
 }
 
 // [spec:dtui:req:ink.layout.border-colors]
-fn border_frames(mut observe: impl FnMut(&dioxus_tui::Frame)) -> io::Result<()> {
+fn border_frames(mut observe: impl FnMut(&dioxus_ink::Frame)) -> io::Result<()> {
     let mut view = Renderer::mount(
         VirtualDom::new(border_colors),
         io::sink(),
@@ -144,7 +144,7 @@ fn border_frames(mut observe: impl FnMut(&dioxus_tui::Frame)) -> io::Result<()> 
 #[test]
 fn border_overrides_restore_global_colors() -> Result<(), String> {
     struct Snapshots {
-        styles: Vec<Vec<dioxus_tui::TextStyle>>,
+        styles: Vec<Vec<dioxus_ink::TextStyle>>,
     }
 
     fn capture(points: &[(usize, usize)]) -> Snapshots {
@@ -650,7 +650,7 @@ fn host_mode() -> io::Result<()> {
         rsx! { text { "ready" } }
     }
     match std::env::args().nth(2).as_deref() {
-        Some("auto") => dioxus_tui::runtime::run(ready)?,
+        Some("auto") => dioxus_ink::runtime::run(ready)?,
         Some(mode @ ("on" | "off")) => run_with_options(
             ready,
             Options {

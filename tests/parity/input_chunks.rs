@@ -1,4 +1,4 @@
-use dioxus_tui::prelude::*;
+use dioxus_ink::prelude::*;
 use std::{
     cell::{Cell, RefCell},
     collections::VecDeque,
@@ -217,7 +217,7 @@ impl Session {
         let trace = Trace::default();
         let dom = VirtualDom::new(listener);
         dom.provide_root_context(trace.clone());
-        let options = dioxus_tui::runtime::FrameOptions::from(Options {
+        let options = dioxus_ink::runtime::FrameOptions::from(Options {
             exit_on_ctrl_c,
             ..Default::default()
         })

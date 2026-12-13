@@ -1,5 +1,5 @@
 {
-  "name": "dioxus-tui-parity",
+  "name": "dioxus-ink-parity",
   "private": true,
   "dependencies": {
     "@xterm/headless": "5.5.0",

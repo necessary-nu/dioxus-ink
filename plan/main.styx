@@ -1978,4 +1978,33 @@ children (
             }
         )
     }
+
+    {
+        id rename-crate
+        title "Rename crate from dioxus-tui to dioxus-ink"
+        kind @chore
+        sealed true
+        log (
+            {
+                at 2026-12-13T18:58:57.178068Z
+                author "brendan@necessary.nu"
+                kind @note
+                text "sealed — decomposition asserted complete (nplan seal)"
+            }
+
+            {
+                at 2026-12-13T18:59:04.255496Z
+                author "brendan@necessary.nu"
+                kind @status
+                text "Todo → Doing (nplan start)"
+            }
+        )
+    }
+
+    {
+        id comparison-doc
+        title "Add Ink to dioxus-ink syntax comparison guide"
+        kind @docs
+        deps (rename-crate)
+    }
 )

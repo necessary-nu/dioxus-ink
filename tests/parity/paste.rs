@@ -1,5 +1,5 @@
 use super::input_chunks::json_string;
-use dioxus_tui::prelude::*;
+use dioxus_ink::prelude::*;
 use std::{
     cell::{Cell, RefCell},
     collections::VecDeque,
@@ -462,7 +462,7 @@ fn run_fragments() -> io::Result<String> {
         let log = Log::default();
         let dom = VirtualDom::new(fragment_listener);
         dom.provide_root_context(log.clone());
-        let options = dioxus_tui::runtime::FrameOptions::from(Options {
+        let options = dioxus_ink::runtime::FrameOptions::from(Options {
             exit_on_ctrl_c: true,
             ..Default::default()
         })

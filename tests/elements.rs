@@ -1,6 +1,6 @@
+use dioxus_ink::elements::Tag;
+use dioxus_ink::prelude::*;
 use dioxus_renderer_oracle::{EditSummary, RendererOracle, SnapshotNode};
-use dioxus_tui::elements::Tag;
-use dioxus_tui::prelude::*;
 
 #[component]
 fn Counter() -> Element {

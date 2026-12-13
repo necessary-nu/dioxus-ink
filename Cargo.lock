@@ -154,6 +154,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "dioxus-ink"
+version = "0.1.0"
+dependencies = [
+ "bitflags",
+ "crossterm",
+ "dioxus-core",
+ "dioxus-renderer-oracle",
+ "rustix",
+ "taffy",
+ "unicode-segmentation",
+ "unicode-width",
+]
+
+[[package]]
 name = "dioxus-renderer-oracle"
 version = "0.8.0-alpha.4"
 dependencies = [
@@ -184,20 +198,6 @@ dependencies = [
  "rustc-hash",
  "tracing",
  "warnings",
-]
-
-[[package]]
-name = "dioxus-tui"
-version = "0.1.0"
-dependencies = [
- "bitflags",
- "crossterm",
- "dioxus-core",
- "dioxus-renderer-oracle",
- "rustix",
- "taffy",
- "unicode-segmentation",
- "unicode-width",
 ]
 
 [[package]]

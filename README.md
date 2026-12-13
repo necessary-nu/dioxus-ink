@@ -1,4 +1,4 @@
-# dioxus-tui
+# dioxus-ink
 
 A Rust library for building terminal applications with Dioxus 0.8. The goal is
 full behavioral parity with [Ink 8.0.0](https://github.com/vadimdemedes/ink/releases/tag/v8.0.0).
@@ -20,7 +20,7 @@ cargo test --locked
 ```
 
 ```rust
-use dioxus_tui::prelude::*;
+use dioxus_ink::prelude::*;
 
 #[component]
 fn Message() -> Element {
@@ -68,7 +68,7 @@ Use explicit `unmount()` to write the final snapshot and report I/O errors.
   those cases. `use_box_metrics(handle)` subscribes to parent-relative bounds.
   Passing a string ID retains the absolute-coordinate lookup.
 - Nest `text`, `newline` and `transform` for inline content. A `transform_line`
-  takes a Dioxus `AttributeValue::any_value` wrapping a `dioxus_tui::LineTransform`.
+  takes a Dioxus `AttributeValue::any_value` wrapping a `dioxus_ink::LineTransform`.
   A nonempty string outside `text` or a box inside `text` causes an invalid-input error.
   Use `try_render_to_string` or `TerminalTree::try_layout` to handle the
   error. The infallible versions panic on invalid nesting.

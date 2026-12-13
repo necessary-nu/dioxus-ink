@@ -3,7 +3,7 @@
 ## Terminal elements
 
 > [spec:dtui:req:elements.rsx]
-> A component importing only `dioxus_tui::prelude::*` MUST be able to nest
+> A component importing only `dioxus_ink::prelude::*` MUST be able to nest
 > `row`, `column`, and `text` in RSX and interpolate a signal into text.
 > The Dioxus mutation stream MUST preserve the element names and child order
 > and patch the text in place when only the signal value changes.

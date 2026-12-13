@@ -1,4 +1,4 @@
-use dioxus_tui::{Metrics, prelude::*, tree::NodeId};
+use dioxus_ink::{Metrics, prelude::*, tree::NodeId};
 use std::{cell::Cell, collections::BTreeMap, io, rc::Rc};
 
 #[derive(Clone, Copy)]

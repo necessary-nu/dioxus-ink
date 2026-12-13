@@ -1,4 +1,4 @@
-use dioxus_tui::{Metrics, prelude::*};
+use dioxus_ink::{Metrics, prelude::*};
 use std::{
     cell::Cell,
     io::{self, Write},

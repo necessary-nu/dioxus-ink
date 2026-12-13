@@ -76,10 +76,10 @@ def write_app(app, batches):
     shutil.copy(ROOT / "Cargo.lock", app / "Cargo.lock")
     (app / "Cargo.toml").write_text(
         '[package]\nname="ink-samples"\nversion="0.0.0"\nedition="2024"\n'
-        '[dependencies]\ndioxus-tui = { path = ' + json.dumps(str(ROOT)) + ' }\n'
+        '[dependencies]\ndioxus-ink = { path = ' + json.dumps(str(ROOT)) + ' }\n'
     )
     source = [
-        "use dioxus_tui::{LineTransform,prelude::*};",
+        "use dioxus_ink::{LineTransform,prelude::*};",
         "fn upper(s: &str, _: usize) -> String {s.to_uppercase()}",
         "fn main() {",
     ]

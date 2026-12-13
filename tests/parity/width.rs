@@ -1,4 +1,4 @@
-use dioxus_tui::prelude::*;
+use dioxus_ink::prelude::*;
 use std::io;
 
 const WIDTHS: [f64; 15] = [

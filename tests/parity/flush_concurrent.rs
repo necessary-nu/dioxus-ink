@@ -1,5 +1,5 @@
 use super::flush::strip_ansi;
-use dioxus_tui::{
+use dioxus_ink::{
     prelude::*,
     runtime::{App, FrameOptions},
 };

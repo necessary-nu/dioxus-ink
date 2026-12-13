@@ -73,6 +73,7 @@ rule_versions (
 )
 
 derived_priorities (
+    {id comparison-doc, priority 1, derived_at 2026-12-13T19:01:38.817177Z}
     {id elements, priority 0, derived_at 2026-12-13T12:51:52.847681Z}
     {id ink-inventory, priority 0, derived_at 2026-12-13T13:58:01.509032Z}
     {id ink.access.labels, priority 7, derived_at 2026-12-13T14:25:29.733278Z}
@@ -141,12 +142,14 @@ derived_priorities (
     {id layout, priority 2, derived_at 2026-12-13T12:51:52.847681Z}
     {id output, priority 3, derived_at 2026-12-13T12:51:52.847681Z}
     {id parity, priority 4, derived_at 2026-12-13T12:51:52.847681Z}
+    {id rename-crate, priority 0, derived_at 2026-12-13T19:01:38.817177Z}
     {id tree, priority 1, derived_at 2026-12-13T12:51:52.847681Z}
 )
 
 assertions (
     {id ink-inventory, kind @complete, author "brendan@necessary.nu", at 2026-12-13T13:58:01.339837Z}
     {id ink.scope, kind @complete, author "brendan@necessary.nu", at 2026-12-13T14:25:23.723757Z}
+    {id rename-crate, kind @doing, author "brendan@necessary.nu", at 2026-12-13T18:59:04.255496Z}
 )
 
 impl_evidence (

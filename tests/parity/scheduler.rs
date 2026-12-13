@@ -1,4 +1,4 @@
-use dioxus_tui::prelude::*;
+use dioxus_ink::prelude::*;
 use std::{cell::Cell, io, rc::Rc, time::Duration};
 
 #[component]

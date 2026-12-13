@@ -1,4 +1,4 @@
-use dioxus_tui::prelude::*;
+use dioxus_ink::prelude::*;
 use std::{
     cell::{Cell, RefCell},
     collections::{BTreeMap, VecDeque},
@@ -103,7 +103,7 @@ impl Session {
         let dom = VirtualDom::new(scene_app);
         dom.provide_root_context(targets);
         dom.provide_root_context(shared.clone());
-        let options = dioxus_tui::runtime::FrameOptions::from(Options {
+        let options = dioxus_ink::runtime::FrameOptions::from(Options {
             exit_on_ctrl_c: false,
             ..Default::default()
         })

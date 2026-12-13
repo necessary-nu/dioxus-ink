@@ -1,4 +1,4 @@
-use dioxus_tui::{prelude::*, runtime::FrameOptions};
+use dioxus_ink::{prelude::*, runtime::FrameOptions};
 use std::{
     cell::{Cell, RefCell},
     io::{self, Write},

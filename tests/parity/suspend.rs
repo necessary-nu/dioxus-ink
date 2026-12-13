@@ -1,4 +1,4 @@
-use dioxus_tui::{prelude::*, runtime::App};
+use dioxus_ink::{prelude::*, runtime::App};
 use std::{
     cell::{Cell, RefCell},
     collections::VecDeque,

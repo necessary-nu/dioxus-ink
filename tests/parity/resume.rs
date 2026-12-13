@@ -1,5 +1,5 @@
 use super::suspend::{ByteQueue, Gate, json_str, json_str_list, snapshot_json};
-use dioxus_tui::{prelude::*, runtime::App};
+use dioxus_ink::{prelude::*, runtime::App};
 use std::{
     cell::{Cell, RefCell},
     future::Future,

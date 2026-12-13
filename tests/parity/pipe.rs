@@ -1,4 +1,4 @@
-use dioxus_tui::prelude::*;
+use dioxus_ink::prelude::*;
 use std::{
     cell::RefCell,
     env,
@@ -200,9 +200,9 @@ pub(super) fn run() -> io::Result<()> {
             ];
             io::stdout().write_all(records.join("\0").as_bytes())
         }
-        Some("sub-idle") => dioxus_tui::runtime::run(idle_scene).map(|_| ()),
-        Some("sub-empty") => dioxus_tui::runtime::run(empty_scene).map(|_| ()),
-        Some("sub-async-idle") => dioxus_tui::runtime::run_with_options(
+        Some("sub-idle") => dioxus_ink::runtime::run(idle_scene).map(|_| ()),
+        Some("sub-empty") => dioxus_ink::runtime::run(empty_scene).map(|_| ()),
+        Some("sub-async-idle") => dioxus_ink::runtime::run_with_options(
             async_idle_scene,
             Options {
                 max_fps: 1000,
@@ -210,7 +210,7 @@ pub(super) fn run() -> io::Result<()> {
             },
         )
         .map(|_| ()),
-        Some("sub-explicit-exit") => dioxus_tui::runtime::run_with_options(
+        Some("sub-explicit-exit") => dioxus_ink::runtime::run_with_options(
             explicit_exit_scene,
             Options {
                 max_fps: 1000,

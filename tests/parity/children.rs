@@ -1,4 +1,4 @@
-use dioxus_tui::prelude::*;
+use dioxus_ink::prelude::*;
 use std::io::{self, Write};
 
 pub fn run() -> io::Result<()> {

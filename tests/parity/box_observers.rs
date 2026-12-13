@@ -1,4 +1,4 @@
-use dioxus_tui::{prelude::*, tree::NodeId};
+use dioxus_ink::{prelude::*, tree::NodeId};
 use std::{cell::RefCell, collections::BTreeMap, io, rc::Rc};
 
 #[derive(Default)]

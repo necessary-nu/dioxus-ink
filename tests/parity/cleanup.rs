@@ -1,4 +1,4 @@
-use dioxus_tui::prelude::*;
+use dioxus_ink::prelude::*;
 use std::{
     cell::{Cell, RefCell},
     io::{self, Write},
@@ -224,7 +224,7 @@ pub(super) fn run_pty_signal() -> io::Result<()> {
         ..Options::default()
     }
     .with_kitty_keyboard(KittyKeyboardOptions::enabled());
-    let _ = dioxus_tui::runtime::run_with_options(signal_app, options)?;
+    let _ = dioxus_ink::runtime::run_with_options(signal_app, options)?;
     Ok(())
 }
 

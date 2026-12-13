@@ -1,4 +1,4 @@
-use dioxus_tui::{LineTransform, prelude::*};
+use dioxus_ink::{LineTransform, prelude::*};
 use dioxus_vdom::AttributeValue;
 use std::io::{self, Write};
 

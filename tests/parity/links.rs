@@ -1,4 +1,4 @@
-use dioxus_tui::prelude::*;
+use dioxus_ink::prelude::*;
 
 pub(super) fn run() -> std::io::Result<()> {
     let cases: &[(usize, fn() -> Element)] = &[
@@ -152,7 +152,7 @@ pub(super) fn run() -> std::io::Result<()> {
 // [spec:dtui:req:ink.text.links/test]
 #[test]
 fn osc8_links_survive_wraps_breaks_and_truncation() -> Result<(), String> {
-    use dioxus_tui::{Hyperlink, output::Output};
+    use dioxus_ink::{Hyperlink, output::Output};
 
     struct Observation {
         wrapped_rows: Vec<String>,
