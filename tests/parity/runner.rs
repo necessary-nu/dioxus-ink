@@ -13,6 +13,7 @@ mod frames;
 mod geometry;
 mod initial_streams;
 mod input_chunks;
+mod input_keys;
 mod labels;
 mod links;
 mod raw;
@@ -128,6 +129,10 @@ const CASES: &[(&str, &str)] = &[
     (
         "input-chunks",
         "text runs, split controls, fragmented CSI/SS3 sequences, escape timeouts and terminal replies",
+    ),
+    (
+        "input-keys",
+        "logical text, handler replacement, arrows, navigation, deletion, control keys, shift inference and event phases",
     ),
     (
         "kitty",
@@ -290,6 +295,7 @@ fn main() -> std::io::Result<ExitCode> {
                 "flush" => flush::run(),
                 "initial-streams" => initial_streams::run(),
                 "input-chunks" => input_chunks::run(),
+                "input-keys" => input_keys::run(),
                 "writers" => writers::run(),
                 "buffers" => alternate::run(),
                 "sync" => sync::run(),

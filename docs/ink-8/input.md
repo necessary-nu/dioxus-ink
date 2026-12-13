@@ -20,19 +20,19 @@ Ink 8.0.0 · [hooks/use-input.js](https://unpkg.com/ink@8.0.0/build/hooks/use-in
 | Feature | Ink behavior | Dioxus counterpart or gap | Status | Comparisons |
 | --- | --- | --- | --- | --- |
 | `useInput` | Subscribe to keyboard input and release the listener on unmount. | `use_input`(active, handler) with `use_drop` cleanup. | Mapped | [keys](cases.md#keys), [tty](cases.md#tty) |
-| `useInput.inputHandler` | Deliver input text and a Key object together. Use the latest handler after rerenders. | A Dioxus callback receives one Key. Only Char carries text. | Partial | [keys](cases.md#keys) |
-| `useInput.input` | Printable text can contain several characters. Functional keys commonly supply an empty string. | `KeyCode::Char` carries one scalar. No separate input string or multi-character field. | Partial | [keys](cases.md#keys) |
+| `useInput.inputHandler` | Deliver input text and a Key object together. Use the latest handler after rerenders. | `use_input_with_text` delivers `(&str, Key)` and `Key.input` carries logical text; `use_callback` runs the latest handler in place after rerenders. | Mapped | [keys](cases.md#keys), [input-keys](cases.md#input-keys) |
+| `useInput.input` | Printable text can contain several characters. Functional keys commonly supply an empty string. | `Key.input` and `use_input_with_text` deliver single, multicharacter and Kitty text runs while nonprinting keys supply `""`. | Mapped | [keys](cases.md#keys), [input-keys](cases.md#input-keys) |
 | `useInput.key` | Attach booleans and optional event type to each event. | Key has a KeyCode, KeyKind and modifier fields. | Mapped | [keys](cases.md#keys) |
 | `useInput.isActive` | Default true. Inactive subscriptions receive nothing and release raw mode. | The active flag filters delivery. The host still owns raw mode. | Partial | [keys](cases.md#keys) |
 | `useInput.order` | Dispatch to all active handlers in subscription order, including nested components. | Registration tokens survive updates. Child registrations precede ancestors. Reactivation can change ordering in Ink. | Partial | — |
 | `useInput.priority` | Apply discrete event priority to keyboard updates. | `Renderer::input` calls render after dispatch. No event priority API. | Partial | — |
 | `useInput.ctrlC` | Intercept Ctrl+C presses and repeats by default. Allow releases and opt-out. | `Renderer::input` skips listeners on intercepted events. Direct `dispatch_input` bypasses the policy. | Mapped | [keys](cases.md#keys), [tty](cases.md#tty) |
-| `useInput.control` | Convert Ctrl+letter and Ctrl+Space to their logical text with ctrl set. | Terminal decoder supplies character and modifiers. Check Ctrl+Space separately. | Partial | [keys](cases.md#keys) |
+| `useInput.control` | Convert Ctrl+letter and Ctrl+Space to their logical text with ctrl set. | Decoded legacy and Kitty Ctrl+Space (`" "`) and Ctrl+letter/punctuation events set `Key.ctrl` with their logical `Key.input`. | Mapped | [keys](cases.md#keys), [input-keys](cases.md#input-keys) |
 | `useInput.chunks` | Split repeated backspaces and Ctrl+C out of plain text chunks. Preserve ordinary runs. | `read_input` reads raw chunks, splits DEL, BS and Ctrl+C, and preserves ordinary runs in `KeyCode::Text`. | Mapped | [input-chunks](cases.md#input-chunks) |
 | `useInput.escapeSequences` | Parse legacy CSI and SS3 key sequences including modified keys. | `InputParser` and `decode_event` parse legacy CSI, SS3, rxvt, double-ESC and Kitty sequences on raw reads. | Mapped | [input-chunks](cases.md#input-chunks), [tty](cases.md#tty) |
 | `useInput.incomplete` | Buffer split escapes and eventually flush an isolated or partial escape. | `InputParser` buffers partial CSI, SS3 and paste sequences across reads and flushes pending escapes after 20 ms via `tick`. | Mapped | [input-chunks](cases.md#input-chunks) |
 | `useInput.replies` | Consume keyboard queries and discard unsupported complete terminal replies. | `decode_event` consumes Kitty query replies and discards unsupported complete CSI and SS3 terminal replies. | Mapped | [input-chunks](cases.md#input-chunks) |
-| `useInput.functional` | Nonprinting keys can signal an event with no printable input. | KeyCode includes Function and Insert. Some unsupported events are dropped. | Partial | — |
+| `useInput.functional` | Nonprinting keys can signal an event with no printable input. | Legacy, Kitty and terminal functional keys deliver `""` in `Key.input` without dropping nonprinting events. | Mapped | [input-keys](cases.md#input-keys) |
 
 ## Key fields
 
@@ -40,27 +40,27 @@ Ink 8.0.0 · [hooks/use-input.js](https://unpkg.com/ink@8.0.0/build/hooks/use-in
 
 | Feature | Ink behavior | Dioxus counterpart or gap | Status | Comparisons |
 | --- | --- | --- | --- | --- |
-| `Key.upArrow` | True for Up. | `KeyCode::Up`. | Mapped | — |
-| `Key.downArrow` | True for Down. | `KeyCode::Down`. | Mapped | — |
-| `Key.leftArrow` | True for Left. | `KeyCode::Left`. | Mapped | — |
-| `Key.rightArrow` | True for Right. | `KeyCode::Right`. | Mapped | — |
-| `Key.pageDown` | True for PageDown. | `KeyCode::PageDown`. | Mapped | — |
-| `Key.pageUp` | True for PageUp. | `KeyCode::PageUp`. | Mapped | — |
-| `Key.home` | True for Home. | `KeyCode::Home`. | Mapped | — |
-| `Key.end` | True for End. | `KeyCode::End`. | Mapped | — |
+| `Key.upArrow` | True for Up. | `KeyCode::Up`. | Mapped | [input-keys](cases.md#input-keys) |
+| `Key.downArrow` | True for Down. | `KeyCode::Down`. | Mapped | [input-keys](cases.md#input-keys) |
+| `Key.leftArrow` | True for Left. | `KeyCode::Left`. | Mapped | [input-keys](cases.md#input-keys) |
+| `Key.rightArrow` | True for Right. | `KeyCode::Right`. | Mapped | [input-keys](cases.md#input-keys) |
+| `Key.pageDown` | True for PageDown. | `KeyCode::PageDown`. | Mapped | [input-keys](cases.md#input-keys) |
+| `Key.pageUp` | True for PageUp. | `KeyCode::PageUp`. | Mapped | [input-keys](cases.md#input-keys) |
+| `Key.home` | True for Home. | `KeyCode::Home`. | Mapped | [input-keys](cases.md#input-keys) |
+| `Key.end` | True for End. | `KeyCode::End`. | Mapped | [input-keys](cases.md#input-keys) |
 | `Key.return` | True for Enter. | `KeyCode::Enter`. | Mapped | [tty](cases.md#tty) |
-| `Key.escape` | True for Escape. | `KeyCode::Escape`. | Mapped | — |
+| `Key.escape` | True for Escape. | `KeyCode::Escape`. | Mapped | [input-keys](cases.md#input-keys) |
 | `Key.tab` | True for Tab including Shift+Tab. | `KeyCode::Tab`. | Mapped | [focus](cases.md#focus) |
-| `Key.backspace` | True for Backspace. | `KeyCode::Backspace`. | Mapped | — |
-| `Key.delete` | True for Delete. | `KeyCode::Delete`. | Mapped | — |
+| `Key.backspace` | True for Backspace. | `KeyCode::Backspace`. | Mapped | [input-keys](cases.md#input-keys) |
+| `Key.delete` | True for Delete. | `KeyCode::Delete`. | Mapped | [input-keys](cases.md#input-keys) |
 | `Key.ctrl` | Control modifier. | Key.ctrl. | Mapped | [keys](cases.md#keys), [tty](cases.md#tty) |
-| `Key.shift` | Shift modifier, also inferred for single uppercase ASCII input outside Kitty. | Key.shift uses terminal modifiers and BackTab. Custom hosts set it explicitly. | Partial | [keys](cases.md#keys) |
+| `Key.shift` | Shift modifier, also inferred for single uppercase ASCII input outside Kitty. | `Key.shift` uses terminal modifiers, BackTab and single uppercase ASCII inference outside Kitty. | Mapped | [keys](cases.md#keys), [input-keys](cases.md#input-keys) |
 | `Key.meta` | Alt or Meta, including escape-prefixed printable keys. | Key.meta combines ALT and META. | Mapped | — |
 | `Key.super` | Super modifier, false by default. | Key.`super_key`. | Mapped | — |
 | `Key.hyper` | Hyper modifier, false by default. | Key.hyper. | Mapped | — |
 | `Key.capsLock` | Caps Lock state, false when absent. | Key.`caps_lock` from terminal state. | Mapped | — |
 | `Key.numLock` | Num Lock state, false when absent. | Key.`num_lock` from terminal state. | Mapped | — |
-| `Key.eventType` | Optional phase. Legacy events can omit it. | Key.kind always present. Comparison treats omission as Press. | Partial | [keys](cases.md#keys) |
+| `Key.eventType` | Optional phase. Legacy events can omit it. | `Key.event_type` is `Option<KeyKind>`, omitting the phase for legacy events while `Key.kind` defaults to `Press`. | Mapped | [keys](cases.md#keys), [input-keys](cases.md#input-keys) |
 | `Key.eventType.press` | Key down. | `KeyKind::Press`, also the default. | Mapped | [keys](cases.md#keys) |
 | `Key.eventType.repeat` | Held key repeat. | `KeyKind::Repeat`. | Mapped | [keys](cases.md#keys), [tty](cases.md#tty) |
 | `Key.eventType.release` | Key up. Do not trigger Ctrl+C exit or focus traversal. | `KeyKind::Release`. | Mapped | [keys](cases.md#keys), [tty](cases.md#tty) |

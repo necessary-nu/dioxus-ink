@@ -19,7 +19,7 @@ pub mod tree;
 pub mod prelude {
     pub use crate::input::{
         Focus, FocusManager, FocusOptions, Input, Key, KeyCode, KeyKind, KittyFlags,
-        KittyModifiers, use_focus, use_focus_manager, use_input, use_paste,
+        KittyModifiers, use_focus, use_focus_manager, use_input, use_input_with_text, use_paste,
     };
     pub use crate::output::{Options, use_static_items};
     pub use crate::runtime::{

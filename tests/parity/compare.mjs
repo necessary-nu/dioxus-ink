@@ -30,6 +30,7 @@ import { scheduler } from './scheduler.mjs';
 import { concurrent } from './concurrent.mjs';
 import { inputChunks } from './input_chunks.mjs';
 import { cursorCommit } from './cursor_commit.mjs';
+import { inputKeys } from './input_keys.mjs';
 
 const {
     Spacer,
@@ -730,6 +731,7 @@ async function compare() {
     emit('raw', await raw(observe), rust('raw'));
     emit('focus-identity', await focusIdentity(observe), rust('focus-identity'));
     emit('input-chunks', await inputChunks(observe, controlledClock), rust('input-chunks'));
+    emit('input-keys', await inputKeys(observe, controlledClock), rust('input-keys'));
     emit('tty', await tty([process.execPath, 'compare.mjs', 'tty']), await tty([binary, 'tty']));
 }
 

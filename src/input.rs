@@ -45,10 +45,13 @@ pub enum KeyKind {
     Release,
 }
 
+// [spec:dtui:req:ink.input.keys]
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Key {
     pub code: KeyCode,
     pub kind: KeyKind,
+    pub event_type: Option<KeyKind>,
+    pub input: String,
     pub shift: bool,
     pub ctrl: bool,
     pub meta: bool,
@@ -58,11 +61,20 @@ pub struct Key {
     pub num_lock: bool,
 }
 
+// [spec:dtui:req:ink.input.keys]
 impl Key {
     pub fn press(code: KeyCode) -> Self {
+        let input = match &code {
+            KeyCode::Char(c) => c.to_string(),
+            KeyCode::Text(text) => text.clone(),
+            KeyCode::Enter => "\r".to_owned(),
+            _ => String::new(),
+        };
         Self {
             code,
             kind: KeyKind::Press,
+            event_type: None,
+            input,
             shift: false,
             ctrl: false,
             meta: false,
@@ -71,6 +83,14 @@ impl Key {
             caps_lock: false,
             num_lock: false,
         }
+    }
+
+    pub fn input(&self) -> &str {
+        &self.input
+    }
+
+    pub fn is_release(&self) -> bool {
+        self.event_type == Some(KeyKind::Release) || self.kind == KeyKind::Release
     }
 }
 
@@ -159,7 +179,7 @@ impl FocusManager {
 
     fn dispatch(&self, event: Input) {
         if let Input::Key(k) = &event
-            && k.kind != KeyKind::Release
+            && !k.is_release()
             && !(k.ctrl || k.meta || k.super_key || k.hyper)
         {
             match k.code {
@@ -211,9 +231,18 @@ fn use_registration(active: bool, target: Target) -> FocusManager {
     manager
 }
 
+// [spec:dtui:req:ink.input.keys]
 pub fn use_input(active: bool, handler: impl FnMut(Key) + 'static) {
     let callback = use_callback(handler);
     use_registration(active, Target::Key(callback));
+}
+
+// [spec:dtui:req:ink.input.keys]
+pub fn use_input_with_text(active: bool, mut handler: impl FnMut(&str, Key) + 'static) {
+    use_input(active, move |key| {
+        let text = key.input.clone();
+        handler(&text, key);
+    });
 }
 
 pub fn use_paste(active: bool, handler: impl FnMut(String) + 'static) {

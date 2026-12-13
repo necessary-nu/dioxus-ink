@@ -265,7 +265,7 @@ impl<W: Write> Renderer<W> {
 
     pub fn input(&mut self, input: Input) -> io::Result<()> {
         if self.output.options.exit_on_ctrl_c
-            && matches!(&input,Input::Key(k) if k.ctrl && k.code == KeyCode::Char('c') && k.kind != KeyKind::Release)
+            && matches!(&input, Input::Key(k) if k.ctrl && k.code == KeyCode::Char('c') && !k.is_release())
         {
             self.app.exit(Ok(0));
         } else if self.app.concurrent.peek().is_mounted() {
@@ -400,6 +400,7 @@ pub fn run_with_options(app: fn() -> Element, config: impl Into<FrameOptions>) -
         && read_events
         && options.stdout_is_tty
         && terminal::supports_keyboard_enhancement().unwrap_or(false);
+    let kitty_keyboard = options.kitty_keyboard;
     let period = options.frame_period();
     let mut renderer = Renderer::mount(VirtualDom::new(app), io::stdout(), config)?;
     if !read_events {
@@ -430,9 +431,7 @@ pub fn run_with_options(app: fn() -> Element, config: impl Into<FrameOptions>) -
                 }
                 Event::Paste(s) => renderer.input(Input::Paste(s))?,
                 Event::Key(event) => {
-                    if let Some(key) = translate(event) {
-                        renderer.input(Input::Key(key))?;
-                    }
+                    renderer.input(Input::Key(translate(event, kitty_keyboard)))?;
                 }
                 _ => {}
             }
@@ -452,41 +451,149 @@ pub fn run_with_options(app: fn() -> Element, config: impl Into<FrameOptions>) -
     renderer.unmount()
 }
 
-fn translate(event: KeyEvent) -> Option<Key> {
+// [spec:dtui:req:ink.input.keys]
+fn translate(event: KeyEvent, kitty_keyboard: bool) -> Key {
     use event::KeyCode as K;
-    let code = match event.code {
-        K::Char(c) => KeyCode::Char(c),
-        K::F(n) => KeyCode::Function(n),
-        K::Enter => KeyCode::Enter,
-        K::Esc => KeyCode::Escape,
-        K::Tab | K::BackTab => KeyCode::Tab,
-        K::Backspace => KeyCode::Backspace,
-        K::Delete => KeyCode::Delete,
-        K::Insert => KeyCode::Insert,
-        K::Up => KeyCode::Up,
-        K::Down => KeyCode::Down,
-        K::Left => KeyCode::Left,
-        K::Right => KeyCode::Right,
-        K::PageUp => KeyCode::PageUp,
-        K::PageDown => KeyCode::PageDown,
-        K::Home => KeyCode::Home,
-        K::End => KeyCode::End,
-        _ => return None,
+    let (code, input) = match event.code {
+        K::Char(c) => (KeyCode::Char(c), c.to_string()),
+        K::F(n) => (KeyCode::Function(n), String::new()),
+        K::Enter => (KeyCode::Enter, "\r".to_owned()),
+        K::Esc => (KeyCode::Escape, String::new()),
+        K::Tab | K::BackTab => (KeyCode::Tab, String::new()),
+        K::Backspace => (KeyCode::Backspace, String::new()),
+        K::Delete => (KeyCode::Delete, String::new()),
+        K::Insert => (KeyCode::Insert, String::new()),
+        K::Up => (KeyCode::Up, String::new()),
+        K::Down => (KeyCode::Down, String::new()),
+        K::Left => (KeyCode::Left, String::new()),
+        K::Right => (KeyCode::Right, String::new()),
+        K::PageUp => (KeyCode::PageUp, String::new()),
+        K::PageDown => (KeyCode::PageDown, String::new()),
+        K::Home => (KeyCode::Home, String::new()),
+        K::End => (KeyCode::End, String::new()),
+        K::KeypadBegin => (KeyCode::Clear, String::new()),
+        K::Null
+        | K::CapsLock
+        | K::ScrollLock
+        | K::NumLock
+        | K::PrintScreen
+        | K::Pause
+        | K::Menu
+        | K::Media(_)
+        | K::Modifier(_) => (KeyCode::Null, String::new()),
+    };
+    let kind = match event.kind {
+        KeyEventKind::Press => KeyKind::Press,
+        KeyEventKind::Repeat => KeyKind::Repeat,
+        KeyEventKind::Release => KeyKind::Release,
     };
     let m = event.modifiers;
-    Some(Key {
+    let shift = event.code == K::BackTab
+        || m.contains(KeyModifiers::SHIFT)
+        || (!kitty_keyboard && matches!(event.code, K::Char(c) if c.is_ascii_uppercase()));
+    Key {
         code,
-        kind: match event.kind {
-            KeyEventKind::Press => KeyKind::Press,
-            KeyEventKind::Repeat => KeyKind::Repeat,
-            KeyEventKind::Release => KeyKind::Release,
-        },
-        shift: event.code == K::BackTab || m.contains(KeyModifiers::SHIFT),
+        kind,
+        event_type: (kitty_keyboard || kind != KeyKind::Press).then_some(kind),
+        input,
+        shift,
         ctrl: m.contains(KeyModifiers::CONTROL),
         meta: m.intersects(KeyModifiers::META | KeyModifiers::ALT),
         super_key: m.contains(KeyModifiers::SUPER),
         hyper: m.contains(KeyModifiers::HYPER),
         caps_lock: event.state.contains(KeyEventState::CAPS_LOCK),
         num_lock: event.state.contains(KeyEventState::NUM_LOCK),
-    })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crossterm::event::{MediaKeyCode, ModifierKeyCode};
+
+    // [spec:dtui:req:ink.input.keys/test]
+    #[test]
+    fn translate_preserves_functional_keys_and_phases() -> Result<(), String> {
+        struct Summary {
+            single: Vec<String>,
+            functional_ok: bool,
+        }
+
+        fn format_key(k: Key) -> String {
+            format!(
+                "{:?}|{:?}|{}|{}|{:?}|{:?}",
+                k.code, k.input, k.shift, k.ctrl, k.kind, k.event_type
+            )
+        }
+
+        fn exercise() -> Summary {
+            let mut release = KeyEvent::new(event::KeyCode::Delete, KeyModifiers::NONE);
+            release.kind = KeyEventKind::Release;
+            let entries = [
+                (
+                    KeyEvent::new(event::KeyCode::Char('A'), KeyModifiers::NONE),
+                    false,
+                ),
+                (
+                    KeyEvent::new(event::KeyCode::Char('A'), KeyModifiers::NONE),
+                    true,
+                ),
+                (
+                    KeyEvent::new(event::KeyCode::Char(' '), KeyModifiers::CONTROL),
+                    false,
+                ),
+                (
+                    KeyEvent::new(event::KeyCode::KeypadBegin, KeyModifiers::NONE),
+                    false,
+                ),
+                (release, false),
+            ];
+            let single = entries
+                .into_iter()
+                .map(|(ev, kitty)| format_key(translate(ev, kitty)))
+                .collect();
+            let functional_ok = [
+                event::KeyCode::Null,
+                event::KeyCode::CapsLock,
+                event::KeyCode::Media(MediaKeyCode::Play),
+                event::KeyCode::Modifier(ModifierKeyCode::LeftShift),
+            ]
+            .into_iter()
+            .map(|code| translate(KeyEvent::new(code, KeyModifiers::NONE), true))
+            .all(|k| {
+                k.code == KeyCode::Null
+                    && k.input.is_empty()
+                    && k.event_type == Some(KeyKind::Press)
+            });
+            Summary {
+                single,
+                functional_ok,
+            }
+        }
+
+        fn verify(
+            Summary {
+                single,
+                functional_ok,
+            }: Summary,
+        ) -> Result<(), String> {
+            let expected = [
+                "Char('A')|\"A\"|true|false|Press|None",
+                "Char('A')|\"A\"|false|false|Press|Some(Press)",
+                "Char(' ')|\" \"|false|true|Press|None",
+                "Clear|\"\"|false|false|Press|None",
+                "Delete|\"\"|false|false|Release|Some(Release)",
+            ];
+            if !functional_ok {
+                return Err("functional key translation failed".into());
+            }
+            if single != expected {
+                return Err(format!("got {single:?}, want {expected:?}"));
+            }
+            Ok(())
+        }
+
+        let observed = exercise();
+        verify(observed)
+    }
 }

@@ -20,7 +20,7 @@ struct ParsedKeypress {
     hyper: bool,
     caps_lock: bool,
     num_lock: bool,
-    kind: KeyKind,
+    event_type: Option<KeyKind>,
     sequence: String,
     is_kitty_protocol: bool,
     is_printable: bool,
@@ -399,7 +399,7 @@ fn parse_kitty_csi_u(s: &str) -> Option<ParsedKeypress> {
 
     let mut key = ParsedKeypress {
         name,
-        kind: resolve_event_type(event_type),
+        event_type: Some(resolve_event_type(event_type)),
         sequence: s.to_owned(),
         is_kitty_protocol: true,
         is_printable: is_printable || text.is_some(),
@@ -443,7 +443,7 @@ fn parse_kitty_special_key(s: &str) -> Option<ParsedKeypress> {
     };
     let mut key = ParsedKeypress {
         name: name.to_owned(),
-        kind: resolve_event_type(event_type),
+        event_type: Some(resolve_event_type(event_type)),
         sequence: s.to_owned(),
         is_kitty_protocol: true,
         is_printable: false,
@@ -626,6 +626,7 @@ fn parse_keypress(s: &str) -> ParsedKeypress {
     key
 }
 
+// [spec:dtui:req:ink.input.keys]
 fn to_key(keypress: ParsedKeypress) -> Key {
     let mut input = if keypress.is_kitty_protocol {
         if keypress.is_printable {
@@ -678,7 +679,7 @@ fn to_key(keypress: ParsedKeypress) -> Key {
                 let mut chars = input.chars();
                 match (chars.next(), chars.next()) {
                     (Some(c), None) => KeyCode::Char(c),
-                    (Some(_), Some(_)) => KeyCode::Text(input),
+                    (Some(_), Some(_)) => KeyCode::Text(input.clone()),
                     (None, _) => KeyCode::Null,
                 }
             }
@@ -687,7 +688,9 @@ fn to_key(keypress: ParsedKeypress) -> Key {
 
     Key {
         code,
-        kind: keypress.kind,
+        kind: keypress.event_type.unwrap_or(KeyKind::Press),
+        event_type: keypress.event_type,
+        input,
         shift,
         ctrl: keypress.ctrl,
         meta: keypress.meta,
@@ -731,21 +734,31 @@ mod tests {
     fn decodes_kitty_csi_u_and_special_keys() {
         let repeat = decode_key("\x1b[97;5:2u");
         assert_eq!(repeat.code, KeyCode::Char('a'));
+        assert_eq!(repeat.input(), "a");
         assert_eq!(repeat.kind, KeyKind::Repeat);
+        assert_eq!(repeat.event_type, Some(KeyKind::Repeat));
         assert!(repeat.ctrl);
 
         let release = decode_key("\x1b[3;1:3~");
         assert_eq!(release.code, KeyCode::Delete);
+        assert_eq!(release.input(), "");
         assert_eq!(release.kind, KeyKind::Release);
+        assert_eq!(release.event_type, Some(KeyKind::Release));
 
         let text = decode_key("\x1b[97;1;97:98u");
         assert_eq!(text.code, KeyCode::Text("ab".into()));
+        assert_eq!(text.input(), "ab");
+        assert_eq!(text.event_type, Some(KeyKind::Press));
 
         let keypad_enter = decode_key("\x1b[57414u");
         assert_eq!(keypad_enter.code, KeyCode::Enter);
+        assert_eq!(keypad_enter.input(), "\r");
+        assert_eq!(keypad_enter.event_type, Some(KeyKind::Press));
 
         let f13 = decode_key("\x1b[57376u");
         assert_eq!(f13.code, KeyCode::Function(13));
+        assert_eq!(f13.input(), "");
+        assert_eq!(f13.event_type, Some(KeyKind::Press));
 
         let invalid = decode_event(RawEvent::Sequence("\x1b[9999999u".into()));
         assert_eq!(
@@ -756,10 +769,12 @@ mod tests {
 
     #[test]
     fn decodes_legacy_csi_ss3_rxvt_and_meta_keys() {
-        let mut expected = Key::press(KeyCode::Up);
-        expected.ctrl = true;
-        assert_eq!(decode_key("\x1b[1;5A"), expected);
-        assert_eq!(decode_key("\x1bOa"), expected);
+        let mut legacy_up = Key::press(KeyCode::Up);
+        legacy_up.ctrl = true;
+        let mut kitty_up = legacy_up.clone();
+        kitty_up.event_type = Some(KeyKind::Press);
+        assert_eq!(decode_key("\x1b[1;5A"), kitty_up);
+        assert_eq!(decode_key("\x1bOa"), legacy_up);
 
         let mut shift_ins = Key::press(KeyCode::Insert);
         shift_ins.shift = true;
