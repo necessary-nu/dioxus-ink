@@ -906,12 +906,13 @@ mod tests {
         renderer.unmount().unwrap();
         let output = String::from_utf8(bytes).unwrap();
         assert_eq!(output.matches("abcdef").count(), 1);
-        assert_eq!(
-            output
-                .matches("\x1b[1;38;2;120;154;188mfixed\x1b[0m")
-                .count(),
-            1
-        );
+        let expected_fixed = match Depth::detect(Depth::TrueColor) {
+            Depth::Plain => "fixed",
+            Depth::Basic => "\x1b[1;37mfixed\x1b[0m",
+            Depth::Indexed => "\x1b[1;38;5;103mfixed\x1b[0m",
+            Depth::TrueColor => "\x1b[1;38;2;120;154;188mfixed\x1b[0m",
+        };
+        assert_eq!(output.matches(expected_fixed).count(), 1);
         assert!(output.contains("\x1b[6C\x1b[K1"));
         assert!(output.contains("\x1b[2C\x1b[?25h"));
         assert!(output.contains("\x1b[2B"));

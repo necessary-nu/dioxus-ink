@@ -440,6 +440,7 @@ fn run_case(name: &str) -> std::io::Result<()> {
     }
 }
 
+// [spec:dtui:req:ink.verify]
 fn run_parity(full: bool) -> std::io::Result<ExitCode> {
     let output = Command::new("node")
         .current_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/parity"))
@@ -539,6 +540,59 @@ fn parity_rejects_gaps_and_differences() -> Result<(), String> {
         ("malformed", samples.replacen("1\t1", "1", 1)),
     ] {
         assert_result(check_variant(name, &sample))?;
+    }
+    Ok(())
+}
+
+// [spec:dtui:req:ink.verify/test]
+#[test]
+fn inventory_has_no_gaps_and_matches_docs() -> Result<(), String> {
+    use std::collections::BTreeSet;
+    use std::path::Path;
+
+    struct DocAudit {
+        file: &'static str,
+        missing: Vec<String>,
+        extra: Vec<String>,
+    }
+
+    fn audit_doc(file: &'static str, expected: BTreeSet<String>) -> Result<DocAudit, String> {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("docs/ink-8")
+            .join(file);
+        let text = std::fs::read_to_string(&path).map_err(|err| format!("{file}: {err}"))?;
+        let actual: BTreeSet<String> = text
+            .split("<a name=\"")
+            .skip(1)
+            .filter_map(|part| part.split_once("\"></a>").map(|(name, _)| name.to_owned()))
+            .collect();
+        Ok(DocAudit {
+            file,
+            missing: expected.difference(&actual).cloned().collect(),
+            extra: actual.difference(&expected).cloned().collect(),
+        })
+    }
+
+    fn require_exact(audit: Result<DocAudit, String>) -> Result<(), String> {
+        let audit = audit?;
+        if !audit.missing.is_empty() || !audit.extra.is_empty() {
+            return Err(format!(
+                "{} drift: missing={:?} extra={:?}",
+                audit.file, audit.missing, audit.extra
+            ));
+        }
+        Ok(())
+    }
+
+    let gaps = coverage::gaps().map_err(|err| err.to_string())?;
+    if !gaps.is_empty() {
+        return Err(format!("open inventory rows remain: {gaps:?}"));
+    }
+
+    let registered: BTreeSet<String> = CASES.iter().map(|&(name, _)| name.to_owned()).collect();
+    let observations: BTreeSet<String> = (1..=124).map(|n| format!("s{n:03}")).collect();
+    for (file, expected) in [("cases.md", registered), ("observations.md", observations)] {
+        require_exact(audit_doc(file, expected))?;
     }
     Ok(())
 }

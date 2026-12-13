@@ -556,7 +556,9 @@ mod tests {
             rsx! {
                 row {
                     text { "constant" }
-                    Owner { key: "{id}", pos }
+                    for key in [id] {
+                        Owner { key: "{key}", pos }
+                    }
                 }
             }
         }

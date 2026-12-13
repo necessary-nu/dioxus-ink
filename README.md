@@ -107,10 +107,11 @@ TTYs can enter the alternate buffer and synchronize frame writes. Enabling
 
 ## What parity means
 
-**Full parity is still open.** At `5e3b4fc`, all [51 paired scenes](docs/ink-8/cases.md)
-and [124 headless comparisons](docs/ink-8/observations.md) matched Ink, including
-the 12 inputs that differed at `0a44e7d`. The [feature inventory](docs/ink-8/README.md)
-tracks 102 rows that still need implementation or comparison work.
+**Full Ink 8.0.0 inventory coverage passes.** All [80 paired scenes](docs/ink-8/cases.md)
+and [124 headless comparisons](docs/ink-8/observations.md) match pinned Ink 8.0.0,
+including the 12 inputs that differed at `0a44e7d`. Every non-host row in the
+[feature inventory](docs/ink-8/README.md) (460 of 483 rows, alongside 23 host-specific
+rows) is mapped and linked to an executable comparison.
 
 A Dioxus app should be able to reproduce every documented Ink interaction.
 Rust names and ownership can differ. The reference is the
@@ -149,16 +150,16 @@ npm ci --prefix tests/parity --ignore-scripts
 cargo run --locked --example parity
 ```
 
-This runs the 51 scenes and the [headless replay](tests/parity/replay.py).
+This runs all 80 paired scenes and the [headless replay](tests/parity/replay.py).
 The replay builds a temporary Rust application offline and compares live
 output on both sides with the recorded Ink strings. Both batches use matching
 color settings. A mismatch fails the command.
 
 Run `cargo run --locked --example parity -- --full` to enforce the full
 [inventory](docs/ink-8/README.md). This also requires every non-host row
-to be mapped and linked to an executable comparison. It currently exits
-with a failure and lists the open rows. A single comparison may cover
-only one branch of a feature.
+to be mapped and linked to an executable comparison, and exits with status 0
+only when zero open rows remain. A single comparison may cover only one branch
+of a feature.
 
 `cargo test` exercises the Rust renderer and the checks for missing cases,
 duplicates, absent values, differences and incomplete coverage. It does
@@ -166,15 +167,15 @@ not run Ink.
 
 | Cases | Observations |
 | --- | --- |
-| `components`, `children`, `flex`, `position`, `insets`, `scroll`, `custom` | Sibling spacing, nesting errors, layout, clipping, style removal and custom borders |
-| `metrics`, `refs`, `geometry`, `box-observers`, `window` | Absolute and relative bounds, keyed identity, detach, resize and size detection |
-| `wrap`, `truncate`, `width`, `spans`, `borders`, `border-colors`, `palette`, `depth`, `escapes` | Unicode wrapping, subcell widths, styled cells, colors and terminal controls |
-| `keys`, `kitty`, `focus`, `tty`, `raw` | Key phases, keyboard flags, traversal, paste, resize and raw mode ownership |
+| `components`, `children`, `flex`, `position`, `insets`, `scroll`, `scroll-bounds`, `custom` | Sibling spacing, nesting errors, layout, clamped Unicode scroll bounds, clipping, style removal and custom borders |
+| `metrics`, `refs`, `geometry`, `box-observers`, `window`, `cursor-commit` | Absolute and relative bounds, keyed identity, detach, resize, size detection and committed cursor updates |
+| `wrap`, `truncate`, `width`, `spans`, `links`, `transforms`, `borders`, `border-colors`, `palette`, `depth`, `escapes` | Unicode wrapping, subcell widths, OSC 8 hyperlinks, captured transforms, styled cells, colors and terminal controls |
+| `keys`, `input-chunks`, `input-keys`, `input-listeners`, `input-priority`, `paste`, `kitty`, `kitty-mode`, `kitty-events`, `focus`, `focus-identity`, `focus-navigation`, `tty`, `raw` | Chunked escapes and replies, logical text, listener order, discrete priority, fragmented paste and fallback, Kitty negotiation and key phases, focus traversal and raw mode ownership |
 | `static`, `static-items`, `static-style`, `debug`, `debug-updates` | Permanent layouts, hidden items, debug snapshots and history |
-| `inline`, `incremental`, `alternate`, `buffers`, `sync`, `host-mode` | Scrollback, changed rows, cursor positions, screen restoration and synchronized writes |
-| `streams`, `initial-streams`, `writers` | Session isolation, startup diagnostics, partial writes and repaint order |
-| `render`, `clock`, `scheduler`, `suspense`, `exit` | Frame limits, callbacks, animation intervals, fallback, resolution and exit |
-| `accessibility`, `reader-mode`, `reader-live`, `labels`, `roles`, `states` | Environment overrides, spoken content, nested roles, state transitions and duplicate suppression |
+| `inline`, `incremental`, `alternate`, `buffers`, `viewport`, `clear`, `pipe`, `sync`, `host-mode`, `console`, `cleanup` | Scrollback, overflow/shrink, clear modes, piped async lifetimes, console routing, signal/failure cleanup, screen restoration and synchronized writes |
+| `streams`, `initial-streams`, `writers`, `sessions`, `render-string` | Session isolation and reuse, startup diagnostics, partial writes, repaint order and headless string effects/errors |
+| `render`, `flush`, `flush-concurrent`, `concurrent`, `clock`, `scheduler`, `suspense`, `exit`, `exit-lifecycle`, `errors`, `suspend`, `resume`, `recovery` | Frame limits, flush barriers, concurrent transitions, animation clocks, error boundaries, exit settlement and terminal suspension/resumption/recovery |
+| `accessibility`, `reader-mode`, `reader-live`, `reader-order`, `labels`, `roles`, `states` | Environment overrides, reading order, spoken content, nested roles, state transitions and duplicate suppression |
 
 The [PTY driver](tests/parity/terminal.py) sends both programs the same terminal
 events. The runner compares terminal state with xterm.js, normalizes plain

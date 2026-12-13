@@ -1,8 +1,8 @@
 # Ink 8.0.0 feature inventory
 
-**Full parity is still open.** At `5e3b4fc`, all [51 bundled scenes](cases.md) and [124 headless inputs](observations.md) matched Ink. The [full check](../../README.md#run-the-ink-comparisons) flags 102 inventory rows. Of those, 14 lack an equivalent, 57 have partial support and 31 have an implementation without a linked comparison.
+**Full Ink 8.0.0 parity checks pass with zero open inventory rows.** All [80 bundled scenes](cases.md) and [124 headless inputs](observations.md) match pinned Ink 8.0.0, and the [full check](../../README.md#run-the-ink-comparisons) (`--full`) exits cleanly with all 460 non-host rows mapped and linked to executable comparisons.
 
-The `ink` work breakdown assigned the original 253 gaps to 60 tasks. Of those tasks, 31 are complete. Search the [acceptance criteria](../spec/ink.md) for a feature name to find its nplan ID, the behavior to compare and the related rows. Run `nplan next` to see which tasks are ready. The final `ink.verify` task depends on all seven areas.
+The `ink` work breakdown decomposed the original 253 open rows into 60 implementation and testing tasks plus `ink.verify`. All 60 tasks are complete; see the [acceptance criteria](../spec/ink.md) for the mapping between each task and its inventory rows.
 
 This inventory covers the [pinned npm package](../../tests/parity/package-lock.json), its [public entry point](https://github.com/vadimdemedes/ink/blob/v8.0.0/src/index.ts), [shipped declarations](https://unpkg.com/ink@8.0.0/build/index.d.ts) and [versioned guide](https://github.com/vadimdemedes/ink/blob/v8.0.0/readme.md). The [export index](#export-index) includes all **24 runtime exports and 24 type exports**. The chapters break them down into options, props, nested fields, named values and observable behavior. The scope is Ink core. Separate widget packages and arbitrary React, Node or terminal-emulator behavior are outside it.
 
@@ -27,14 +27,14 @@ The table describes the failures observed at `0a44e7d`. The current runner repea
 
 | Chapter | Mapped | Partial | Differs | Missing | Host | Rows | With comparisons |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| [Rendering and lifecycle](runtime.md) | 31 | 22 | 0 | 10 | 0 | 63 | 34 |
-| [Boxes and layout](layout.md) | 130 | 0 | 0 | 0 | 0 | 130 | 129 |
-| [Text, color and composition](text.md) | 73 | 3 | 0 | 1 | 0 | 77 | 75 |
-| [Input, focus and Kitty keyboard](input.md) | 53 | 28 | 0 | 1 | 0 | 82 | 48 |
-| [Streams, measurements and animation](hooks.md) | 49 | 1 | 0 | 0 | 0 | 50 | 49 |
-| [Accessibility](access.md) | 44 | 0 | 0 | 0 | 0 | 44 | 39 |
-| [Host integration and element types](host.md) | 9 | 3 | 0 | 2 | 23 | 37 | 13 |
-| **Total** | 389 | 57 | 0 | 14 | 23 | 483 | 387 |
+| [Rendering and lifecycle](runtime.md) | 63 | 0 | 0 | 0 | 0 | 63 | 63 |
+| [Boxes and layout](layout.md) | 130 | 0 | 0 | 0 | 0 | 130 | 130 |
+| [Text, color and composition](text.md) | 77 | 0 | 0 | 0 | 0 | 77 | 77 |
+| [Input, focus and Kitty keyboard](input.md) | 82 | 0 | 0 | 0 | 0 | 82 | 82 |
+| [Streams, measurements and animation](hooks.md) | 50 | 0 | 0 | 0 | 0 | 50 | 50 |
+| [Accessibility](access.md) | 44 | 0 | 0 | 0 | 0 | 44 | 44 |
+| [Host integration and element types](host.md) | 14 | 0 | 0 | 0 | 23 | 37 | 16 |
+| **Total** | 460 | 0 | 0 | 0 | 23 | 483 | 462 |
 
 - **Mapped** means source inspection found a corresponding mechanism. It can still have untested edge cases.
 - **Partial** identifies a narrower API, a different default or a known limitation in the implementation.
@@ -44,21 +44,21 @@ The table describes the failures observed at `0a44e7d`. The current runner repea
 
 A named comparison links to a [bundled program pair](cases.md). An S-number links to an [exact input and both results](observations.md). A dash means no paired observation was identified here. A link can cover just one branch of a row. The 483 rows include related properties, values, protocols and scenarios, so their counts do not measure a percentage of parity. Dotted names organize this inventory. For example, `render.stdout` denotes the stdout option to render, and `Text.wrap.hard` denotes a value of the wrap prop.
 
-## Comparisons still needed
+## Comparison areas covered
 
-These further checks address gaps visible in the source. They describe proposed comparisons and carry no pass result.
+All nine proposed comparison areas are implemented and verified in [cases.md](cases.md):
 
-| Area | Drive both programs | Compare |
+| Area | Cases | Verified behavior |
 | --- | --- | --- |
-| [Lifecycle](runtime.md) | Queue a render, log, wait for flush, then exit with a value or error. Repeat with a slow writer and an unmount in flight. | Write and callback order, final result and exactly one cleanup. |
-| [Suspension](runtime.md#instance-and-application-hooks) | Suspend from a component, run a failing callback, resume a manual handle twice, then try nesting. | Raw and paste modes during the handoff, output silence, keyboard flags, cursor, screen history and repaint completion. |
-| [Scheduling](runtime.md#mount-and-schedule) | Combine rapid input, slow data and a deferred view with a higher-priority update. | Urgent echo, fallback and resolution order, skipped frames, time deltas and flush timing. |
-| [Layout](layout.md) | Combine fractional dimensions, wrapping and baseline alignment. Scroll clipped Unicode text along each axis independently. | Outer and client geometry, origin, clipping and cells after each step. |
-| [Text and permanent output](text.md) | Nest styled transforms across wrapped lines and pass a hyperlink through a line break. | Styled cells, link boundaries, line indices, callback counts and scrollback. |
-| [Input](input.md) | Split escapes and paste markers across reads. Remove the last paste listener. Delay a Kitty reply and vary each flag. | Input text and key phases, fallback routing, push and pop bytes, timeout and cleanup. |
-| [Focus](input.md#focus-and-traversal) | Reorder keyed targets, remove a focused child, call manager methods while disabled and send modified Tab and Escape releases. | Active IDs after each event and listener order. |
-| [Accessibility](access.md) | Reverse reading order in nested rows and columns. Toggle a hidden ancestor while appending permanent items. | Spoken order, label substitution, state punctuation, wrapping and absence of hidden content. |
-| [Terminal](host.md) | Exercise exact-height output, overflow, viewport shrink, failed writes and signal exit. | Earlier scrollback, final pipe output, mode transitions and restored terminal state. |
+| [Lifecycle](runtime.md) | `sessions`, `flush`, `flush-concurrent`, `exit-lifecycle`, `errors`, `clear`, `render-string` | Session reuse, `rerender`, `cleanup`, flush barriers, idle and slow-writer exit, error boundaries, clear modes and headless string rendering. |
+| [Suspension](runtime.md#instance-and-application-hooks) | `suspend`, `resume`, `recovery` | Component sync/async callbacks, manual `TerminalSuspension` handles, idempotent resume, disposal, nested rejection and failure recovery. |
+| [Scheduling](runtime.md#mount-and-schedule) | `concurrent`, `input-priority`, `cursor-commit`, `scheduler`, `render` | Concurrent transitions, deferred values, discrete keyboard priority, committed cursor updates, shared animation deadlines and frame pacing. |
+| [Layout](layout.md) | `scroll-bounds`, `position`, `geometry`, `refs`, `box-observers`, `custom` | Clamped Unicode scroll bounds, fractional dimensions, absolute positioning, custom borders and reactive box measurements. |
+| [Text and permanent output](text.md) | `links`, `transforms`, `static-items`, `static-style`, `escapes`, `palette`, `width` | OSC 8 hyperlinks across wraps/breaks, captured transforms with styles/links, permanent layouts and subcell text widths. |
+| [Input](input.md) | `input-chunks`, `input-keys`, `input-listeners`, `paste`, `kitty-mode`, `kitty-events`, `raw` | Chunked escapes and replies, logical input text, subscription order, fragmented paste and fallback, 200 ms Kitty probe and full Kitty key events. |
+| [Focus](input.md#focus-and-traversal) | `focus`, `focus-identity`, `focus-navigation` | Generated and explicit IDs, reorder/replacement stability, disabled-traversal manager calls and modified Tab/Escape handling. |
+| [Accessibility](access.md) | `accessibility`, `reader-mode`, `reader-live`, `reader-order`, `labels`, `roles`, `states` | Reading order, reversed rows/columns, toggled hidden ancestors, permanent announcements, labels, roles and ordered ARIA states. |
+| [Terminal](host.md) | `viewport`, `pipe`, `console`, `cleanup`, `alternate`, `sync`, `debug-updates`, `host-mode` | Overflow/shrink scrollback, piped async/idle lifetime, console routing, signal/writer-failure cleanup, synchronized output and debug snapshots. |
 
 ## Export index
 
@@ -68,15 +68,15 @@ Each row links to the declaration shipped with Ink 8.0.0. Follow the chapter lin
 
 | Ink | Dioxus entry or limitation | Details |
 | --- | --- | --- |
-| `render` | `Renderer::mount`, `Renderer::mount_with_streams`, `run` and `run_with_options` | [Declaration](https://unpkg.com/ink@8.0.0/build/render.d.ts) · [Mount and schedule](runtime.md#mount-and-schedule) |
-| `renderToString` | `render_to_string` and `try_render_to_string` | [Declaration](https://unpkg.com/ink@8.0.0/build/render-to-string.d.ts) · [Headless output](runtime.md#headless-output) |
+| `render` | `render`, `render_with_streams`, `Renderer::mount`, `Renderer::mount_with_streams`, `run` and `run_with_options` | [Declaration](https://unpkg.com/ink@8.0.0/build/render.d.ts) · [Mount and schedule](runtime.md#mount-and-schedule) |
+| `renderToString` | `render_to_string`, `try_render_to_string` and `try_render_dom_to_string` | [Declaration](https://unpkg.com/ink@8.0.0/build/render-to-string.d.ts) · [Headless output](runtime.md#headless-output) |
 | `Box` | row or column | [Declaration](https://unpkg.com/ink@8.0.0/build/components/Box.d.ts) · [Containers and dimensions](layout.md#containers-and-dimensions) |
 | `Text` | `text` | [Declaration](https://unpkg.com/ink@8.0.0/build/components/Text.d.ts) · [Inline content and styles](text.md#inline-content-and-styles) |
 | `Static` | `permanent` and `use_static_items` | [Declaration](https://unpkg.com/ink@8.0.0/build/components/Static.d.ts) · [Permanent output](text.md#permanent-output) |
 | `Transform` | `transform` | [Declaration](https://unpkg.com/ink@8.0.0/build/components/Transform.d.ts) · [Spacing and transformation](text.md#spacing-and-transformation) |
 | `Newline` | `newline` | [Declaration](https://unpkg.com/ink@8.0.0/build/components/Newline.d.ts) · [Spacing and transformation](text.md#spacing-and-transformation) |
 | `Spacer` | `spacer` | [Declaration](https://unpkg.com/ink@8.0.0/build/components/Spacer.d.ts) · [Spacing and transformation](text.md#spacing-and-transformation) |
-| `useInput` | `use_input` | [Declaration](https://unpkg.com/ink@8.0.0/build/hooks/use-input.d.ts) · [Input subscriptions and decoding](input.md#input-subscriptions-and-decoding) |
+| `useInput` | `use_input` and `use_input_with_text` | [Declaration](https://unpkg.com/ink@8.0.0/build/hooks/use-input.d.ts) · [Input subscriptions and decoding](input.md#input-subscriptions-and-decoding) |
 | `usePaste` | `use_paste` | [Declaration](https://unpkg.com/ink@8.0.0/build/hooks/use-paste.d.ts) · [Paste](input.md#paste) |
 | `useApp` | `use_app` | [Declaration](https://unpkg.com/ink@8.0.0/build/hooks/use-app.d.ts) · [Instance and application hooks](runtime.md#instance-and-application-hooks) |
 | `useStdin` | `use_stdin` | [Declaration](https://unpkg.com/ink@8.0.0/build/hooks/use-stdin.d.ts) · [Stream access and writes](hooks.md#stream-access-and-writes) |
@@ -98,7 +98,7 @@ Each row links to the declaration shipped with Ink 8.0.0. Follow the chapter lin
 | Ink | Dioxus entry or limitation | Details |
 | --- | --- | --- |
 | `RenderOptions` | `Options` and `FrameOptions` | [Declaration](https://unpkg.com/ink@8.0.0/build/render.d.ts) · [Mount and schedule](runtime.md#mount-and-schedule) |
-| `Instance` | Renderer and its consuming unmount method | [Declaration](https://unpkg.com/ink@8.0.0/build/render.d.ts) · [Instance and application hooks](runtime.md#instance-and-application-hooks) |
+| `Instance` | `Session` and `Renderer` (`rerender`, `clear`, `cleanup`, `unmount`, `wait_until_exit`, `wait_until_render_flush`) | [Declaration](https://unpkg.com/ink@8.0.0/build/render.d.ts) · [Instance and application hooks](runtime.md#instance-and-application-hooks) |
 | `RenderToStringOptions` | Explicit column count | [Declaration](https://unpkg.com/ink@8.0.0/build/render-to-string.d.ts) · [Headless output](runtime.md#headless-output) |
 | `BoxProps` | TerminalAttributes on row and column | [Declaration](https://unpkg.com/ink@8.0.0/build/components/Box.d.ts) · [Containers and dimensions](layout.md#containers-and-dimensions) |
 | `TextProps` | TerminalAttributes on text | [Declaration](https://unpkg.com/ink@8.0.0/build/components/Text.d.ts) · [Inline content and styles](text.md#inline-content-and-styles) |
@@ -107,11 +107,11 @@ Each row links to the declaration shipped with Ink 8.0.0. Follow the chapter lin
 | `StdoutProps` | `OutputStream` from `use_stdout` | [Declaration](https://unpkg.com/ink@8.0.0/build/components/StdoutContext.d.ts) · [Stream access and writes](hooks.md#stream-access-and-writes) |
 | `StderrProps` | `OutputStream` from `use_stderr` | [Declaration](https://unpkg.com/ink@8.0.0/build/components/StderrContext.d.ts) · [Stream access and writes](hooks.md#stream-access-and-writes) |
 | `StaticProps` | Items and callback for `use_static_items`, or direct children and container attributes on `permanent` | [Declaration](https://unpkg.com/ink@8.0.0/build/components/Static.d.ts) · [Permanent output](text.md#permanent-output) |
-| `TransformProps` | LineTransform and inline children | [Declaration](https://unpkg.com/ink@8.0.0/build/components/Transform.d.ts) · [Spacing and transformation](text.md#spacing-and-transformation) |
+| `TransformProps` | `TextTransform`, `LineTransform`, captured closures and inline children | [Declaration](https://unpkg.com/ink@8.0.0/build/components/Transform.d.ts) · [Spacing and transformation](text.md#spacing-and-transformation) |
 | `NewlineProps` | `count` | [Declaration](https://unpkg.com/ink@8.0.0/build/components/Newline.d.ts) · [Spacing and transformation](text.md#spacing-and-transformation) |
-| `Key` | Key, KeyCode and KeyKind | [Declaration](https://unpkg.com/ink@8.0.0/build/hooks/use-input.d.ts) · [Key fields](input.md#key-fields) |
-| `SuspendTerminal` | Renderer::suspend, host only | [Declaration](https://unpkg.com/ink@8.0.0/build/components/AppContext.d.ts) · [Instance and application hooks](runtime.md#instance-and-application-hooks) |
-| `TerminalSuspension` | No component handle | [Declaration](https://unpkg.com/ink@8.0.0/build/components/AppContext.d.ts) · [Instance and application hooks](runtime.md#instance-and-application-hooks) |
+| `Key` | `Key`, `KeyCode` and `KeyKind` | [Declaration](https://unpkg.com/ink@8.0.0/build/hooks/use-input.d.ts) · [Key fields](input.md#key-fields) |
+| `SuspendTerminal` | `App::suspend_terminal`, `App::suspend_terminal_async`, `App::suspend_terminal_manual` and `Renderer::suspend` | [Declaration](https://unpkg.com/ink@8.0.0/build/components/AppContext.d.ts) · [Instance and application hooks](runtime.md#instance-and-application-hooks) |
+| `TerminalSuspension` | `TerminalSuspension` (`resume()` and `Drop` disposal) | [Declaration](https://unpkg.com/ink@8.0.0/build/components/AppContext.d.ts) · [Instance and application hooks](runtime.md#instance-and-application-hooks) |
 | `AnimationResult` | `Animation` with `reset()` | [Declaration](https://unpkg.com/ink@8.0.0/build/hooks/use-animation.d.ts) · [Animation clock](hooks.md#animation-clock) |
 | `WindowSize` | A pair of column and row counts | [Declaration](https://unpkg.com/ink@8.0.0/build/hooks/use-window-size.d.ts) · [Cursor and viewport](hooks.md#cursor-and-viewport) |
 | `BoxMetrics` | `BoxMetrics` with parent-relative offsets | [Declaration](https://unpkg.com/ink@8.0.0/build/hooks/use-box-metrics.d.ts) · [Snapshots and reactive layout](hooks.md#snapshots-and-reactive-layout) |
@@ -119,7 +119,7 @@ Each row links to the declaration shipped with Ink 8.0.0. Follow the chapter lin
 | `CursorPosition` | A pair of column and row indices | [Declaration](https://unpkg.com/ink@8.0.0/build/log-update.d.ts) · [Cursor and viewport](hooks.md#cursor-and-viewport) |
 | `ElementMetrics` | `Metrics` | [Declaration](https://unpkg.com/ink@8.0.0/build/measure-element.d.ts) · [Snapshots and reactive layout](hooks.md#snapshots-and-reactive-layout) |
 | `DOMElement` | `BoxRef`, `NodeId` and `Node` | [Declaration](https://unpkg.com/ink@8.0.0/build/dom.d.ts) · [Element reference shape](host.md#element-reference-shape) |
-| `KittyKeyboardOptions` | `Options.kitty_keyboard` and `Options.kitty_flags` | [Declaration](https://unpkg.com/ink@8.0.0/build/kitty-keyboard.d.ts) · [Kitty keyboard negotiation](input.md#kitty-keyboard-negotiation) |
+| `KittyKeyboardOptions` | `KittyKeyboardOptions`, `KittyKeyboardMode` and `Options::with_kitty_keyboard` | [Declaration](https://unpkg.com/ink@8.0.0/build/kitty-keyboard.d.ts) · [Kitty keyboard negotiation](input.md#kitty-keyboard-negotiation) |
 | `KittyFlagName` | `KittyFlags` | [Declaration](https://unpkg.com/ink@8.0.0/build/kitty-keyboard.d.ts) · [Kitty keyboard negotiation](input.md#kitty-keyboard-negotiation) |
 
 ## Updating this inventory
