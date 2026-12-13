@@ -63,6 +63,12 @@ impl CursorState {
         }
     }
 
+    pub(super) fn has_pending_change(&self, current: Option<(usize, usize)>) -> bool {
+        self.removed_visible
+            || self.committed != current
+            || self.entries.values().any(|entry| entry.dirty)
+    }
+
     // [spec:dtui:req:ink.hooks.cursor]
     pub(super) fn commit(&mut self, dom: &VirtualDom) -> Option<(usize, usize)> {
         if self.entries.is_empty() {

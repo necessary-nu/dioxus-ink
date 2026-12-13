@@ -187,10 +187,12 @@ impl<W: Write> Renderer<W> {
             request = Update::Scheduled;
             debug_commit = false;
             let dirty = self.has_dirty_dom();
-            let requests = self.app.requests.peek();
-            let pending_logs = !requests.logs.borrow().is_empty();
-            let cursor_changed = self.output.cursor != requests.cursor;
-            drop(requests);
+            let pending_logs = !self.app.requests.peek().logs.borrow().is_empty();
+            let cursor_changed = self
+                .app
+                .cursor
+                .peek()
+                .has_pending_change(self.output.cursor);
             if !dirty && !pending_logs && !cursor_changed && !self.frames.pending {
                 break;
             }
