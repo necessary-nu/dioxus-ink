@@ -196,6 +196,43 @@ fn focus() -> io::Result<()> {
     Ok(())
 }
 
+fn revisions() -> Element {
+    let mut revision = use_signal(|| 0usize);
+    use_input(true, move |_| revision += 1);
+    let step = revision();
+    use_cursor(Some((if step == 0 { 0 } else { 3 }, 0)));
+    let suffix = if step < 3 { "long" } else { "x" };
+    let color = if step < 4 { "green" } else { "blue" };
+    let accent = if step < 5 { "a" } else { "a\u{301}" };
+    rsx! {
+        column {
+            text { "steady" }
+            text { color: "{color}", "界 😀 {suffix}" }
+            text { "next {accent}" }
+            if step < 6 || step == 7 {
+                text { "tail" }
+            }
+        }
+    }
+}
+
+fn incremental() -> io::Result<()> {
+    let options = Options {
+        interactive: true,
+        incremental: true,
+        columns: 20,
+        ..Default::default()
+    };
+    let mut r = Renderer::mount(VirtualDom::new(revisions), io::stdout(), options)?;
+    for _ in 1..=7 {
+        print!("\0");
+        r.input(Input::Key(Key::press(KeyCode::Enter)))?;
+    }
+    print!("\0");
+    r.unmount()?;
+    Ok(())
+}
+
 fn keys() -> Element {
     use_input(false, |_| print!("inactive"));
     use_input(true, |key| {
@@ -328,6 +365,7 @@ pub fn run(name: &str) -> io::Result<()> {
         "clock" => return ticks(),
         "render" => return render_metrics(),
         "streams" => return streams(),
+        "incremental" => return incremental(),
         "exit" => return exits(),
         "suspense" => return suspense(),
         "tty" => {

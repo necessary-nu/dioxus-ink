@@ -8,6 +8,8 @@ use std::{
     collections::HashSet,
     io::{self, Write},
 };
+use unicode_segmentation::UnicodeSegmentation;
+use unicode_width::UnicodeWidthStr;
 
 #[derive(Debug, Clone, Copy)]
 pub struct Options {
@@ -144,6 +146,48 @@ pub struct Output<W: Write> {
     active: bool,
     history: String,
     paste: bool,
+}
+
+// Frame::lines emits complete styles separated by resets. The suffix must
+// reestablish the active one even if its opening escape is in the skipped text.
+fn changed_suffix<'a>(old: &str, new: &'a str, columns: usize) -> (usize, &'a str, &'a str) {
+    if old.is_ascii() && new.is_ascii() && !old.contains('\x1b') && !new.contains('\x1b') {
+        let common = old
+            .bytes()
+            .zip(new.bytes())
+            .take_while(|(a, b)| a == b)
+            .count();
+        let column = if common < columns { common } else { 0 };
+        return (column, "", &new[column..]);
+    }
+    let mut offset = 0;
+    let mut column = 0;
+    let mut style = "";
+    while offset < old.len() && offset < new.len() {
+        let next = &new[offset..];
+        let previous = &old[offset..];
+        if next.starts_with("\x1b[") {
+            let Some(end) = next.find('m') else { break };
+            let code = &next[..=end];
+            if !previous.starts_with(code) {
+                break;
+            }
+            style = if code == "\x1b[0m" { "" } else { code };
+            offset += code.len();
+        } else {
+            let glyph = next.graphemes(true).next().unwrap();
+            if previous.graphemes(true).next() != Some(glyph) {
+                break;
+            }
+            column += glyph.width();
+            offset += glyph.len();
+        }
+    }
+    if column == 0 || column >= columns {
+        (0, "", new)
+    } else {
+        (column, style, &new[offset..])
+    }
 }
 
 // [spec:dtui:req:output.inline]
@@ -337,23 +381,46 @@ impl<W: Write> Output<W> {
         Ok(())
     }
 
+    // [spec:dtui:req:ink.host.incremental]
+    fn update_rows(&mut self, out: &mut String, lines: &[String]) {
+        let old_len = self.live.len();
+        for i in (lines.len()..old_len).rev() {
+            move_to(out, self.cursor_row, i, 0);
+            out.push_str("\x1b[2K");
+            self.cursor_row = i;
+        }
+        for (i, line) in lines.iter().enumerate() {
+            if self.live.get(i) == Some(line) {
+                continue;
+            }
+            if i >= old_len {
+                // Cursor-down clamps at the last screen row. A new row needs a
+                // line feed there so the terminal scrolls the earlier rows.
+                if i > 0 {
+                    move_to(out, self.cursor_row, i - 1, 0);
+                    out.push_str("\r\n");
+                }
+                out.push_str("\x1b[K");
+                out.push_str(line);
+            } else {
+                let (column, style, suffix) = if old_len == lines.len() {
+                    changed_suffix(&self.live[i], line, self.options.columns)
+                } else {
+                    (0, "", line.as_str())
+                };
+                move_to(out, self.cursor_row, i, column);
+                out.push_str("\x1b[K");
+                out.push_str(style);
+                out.push_str(suffix);
+            }
+            self.cursor_row = i;
+        }
+    }
+
     fn redraw(&mut self, out: &mut String, lines: &[String], cursor: Option<(usize, usize)>) {
         out.push_str("\x1b[?25l");
-        if self.options.incremental && self.live.len() == lines.len() {
-            for (i, (old, line)) in self.live.iter().zip(lines).enumerate() {
-                if old == line {
-                    continue;
-                }
-                let prefix = old
-                    .bytes()
-                    .zip(line.bytes())
-                    .take_while(|(a, b)| a == b && a.is_ascii_graphic())
-                    .count();
-                move_to(out, self.cursor_row, i, prefix);
-                out.push_str("\x1b[K");
-                out.push_str(&line[prefix..]);
-                self.cursor_row = i;
-            }
+        if self.options.incremental && !self.live.is_empty() {
+            self.update_rows(out, lines);
         } else {
             self.erase(out);
             out.push_str(&lines.join("\r\n"));
@@ -536,6 +603,79 @@ mod tests {
         for sequence in ["\x1b[?1049h", "\x1b[?1049l", "\x1b[>11u", "\x1b[<u"] {
             assert_eq!(output.matches(sequence).count(), 2);
         }
+    }
+
+    // [spec:dtui:req:ink.host.incremental/test]
+    #[test]
+    fn styled_graphemes_survive_incremental_changes() -> Result<(), String> {
+        struct Edit {
+            update: String,
+            row: usize,
+        }
+        fn change_rows(prefix: &str) -> Edit {
+            let mut out = Output::new(Vec::new(), interactive()).unwrap();
+            out.live = vec![
+                "fixed".into(),
+                format!("\x1b[32m{prefix}long\x1b[0m"),
+                "next a".into(),
+            ];
+            let mut update = String::new();
+            out.update_rows(
+                &mut update,
+                &[
+                    "fixed".into(),
+                    format!("\x1b[32m{prefix}x\x1b[0m"),
+                    "next a\u{301}".into(),
+                ],
+            );
+            Edit {
+                update,
+                row: out.cursor_row,
+            }
+        }
+        fn verify(Edit { update, row }: Edit) -> Result<(), String> {
+            if row != 2
+                || !update.contains("\x1b[6C\x1b[K\x1b[32mx\x1b[0m")
+                || !update.ends_with("\x1b[5C\x1b[Ka\u{301}")
+                || update.contains("fixed")
+            {
+                return Err(format!("invalid edit at row {row} {update:?}"));
+            }
+            Ok(())
+        }
+        for prefix in ["界 😀 ", "👩‍💻界ab", "plain "] {
+            verify(change_rows(prefix))?;
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn row_and_cursor_changes_skip_unchanged_text() {
+        let mut out = Output::new(
+            Vec::new(),
+            Options {
+                incremental: true,
+                ..interactive()
+            },
+        )
+        .unwrap();
+        let mut step = |lines: &[&str], cursor| {
+            let start = out.writer.len();
+            out.present(lines.iter().map(|s| s.to_string()).collect(), cursor, "")
+                .unwrap();
+            String::from_utf8(out.writer[start..].to_vec()).unwrap()
+        };
+        step(&["fixed", "old", "tail"], None);
+        let shrink = step(&["fixed"], None);
+        assert_eq!(shrink.matches("\x1b[2K").count(), 2);
+        assert!(!shrink.contains("fixed"));
+        let grown = ["fixed", "new"];
+        let extend = step(&grown, None);
+        assert!(extend.contains("new") && !extend.contains("fixed"));
+        let visible = Some((3, 0));
+        let cursor = step(&grown, visible);
+        assert!(cursor.ends_with("\x1b[3C\x1b[?25h") && !cursor.contains('K'));
+        assert!(step(&grown, visible).is_empty());
     }
 
     #[test]

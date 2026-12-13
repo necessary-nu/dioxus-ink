@@ -37,6 +37,10 @@ const CASES: &[(&str, &str)] = &[
     ),
     ("static", "Static, reactive children and final pipe output"),
     (
+        "incremental",
+        "changed cells, row removal, cursor-only and identical frames",
+    ),
+    (
         "keys",
         "useInput, usePaste, active handlers, modifiers, repeats, releases and Ctrl+C",
     ),

@@ -221,6 +221,38 @@ async function keys() {
     return log;
 }
 
+async function incremental() {
+    function Revisions({ step }) {
+        useCursor().setCursorPosition({ x: step === 0 ? 0 : 3, y: 0 });
+        return column(
+            text('steady'),
+            text('界 😀 ' + (step < 3 ? 'long' : 'x'), { color: step < 4 ? 'green' : 'blue' }),
+            text('next ' + (step < 5 ? 'a' : 'a\u0301')),
+            step < 6 || step === 7 ? text('tail') : null
+        );
+    }
+    const options = { interactive: true, incrementalRendering: true, maxFps: 1000 };
+    const result = await observe(h(Revisions, { step: 0 }), options, async (state, instance) => {
+        await instance.waitUntilRenderFlush();
+        for (let step = 1; step <= 7; step++) {
+            state.out += '\0';
+            instance.rerender(h(Revisions, { step }));
+            await instance.waitUntilRenderFlush();
+        }
+        state.out += '\0';
+    });
+    return result.out;
+}
+
+async function changes(bytes) {
+    const chunks = bytes.split('\0');
+    const writes = chunks.map((chunk) => ({
+        silent: chunk.length === 0,
+        text: chunk.replace(/\x1b\[[?\d;]*[a-zA-Z]|[\r\n]/g, '').normalize('NFC'),
+    }));
+    return [writes, await terminal(chunks)];
+}
+
 async function focus() {
     let trace = '',
         current;
@@ -545,6 +577,7 @@ async function compare() {
         };
         emit(name, await analyze(await jobs(name)), await analyze(rust(name)));
     }
+    emit('incremental', await changes(await incremental()), await changes(rust('incremental')));
     emit('streams', await streams(), rust('streams'));
     emit('render', await renderMetrics(), rust('render'));
     emit('exit', await exits(), rust('exit'));
