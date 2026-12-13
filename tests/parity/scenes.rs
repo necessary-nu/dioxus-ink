@@ -674,6 +674,7 @@ pub fn run(name: &str) -> io::Result<()> {
         "custom" => return custom(),
         "wrap" => (wrap, 6),
         "truncate" => (truncate, 6),
+        "depth" => (super::colors::depth, 12),
         "borders" => (borders, 6),
         "spans" => (spans, 6),
         "border-colors" => {

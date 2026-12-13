@@ -1,6 +1,6 @@
 use crate::{
     TextStyle,
-    ansi::{parse_runs, styled_string},
+    ansi::{Depth, parse_runs, styled_string},
     tree::{Kind, NodeId, TerminalTree},
 };
 use dioxus_core::dioxus_vdom::AttributeValue;
@@ -47,16 +47,12 @@ impl Inline {
         });
     }
 
-    fn flatten(&mut self, tree: &TerminalTree, id: NodeId, parent: &TextStyle, styled: bool) {
+    fn flatten(&mut self, tree: &TerminalTree, id: NodeId, parent: &TextStyle, depth: Depth) {
         let node = &tree[id];
         if node.string("display") == Some("none") {
             return;
         }
-        let style = if styled {
-            parent.inherit(node)
-        } else {
-            TextStyle::default()
-        };
+        let style = parent.inherit(node, depth);
         match &node.kind {
             Kind::Text(s) => self.append(s, &style),
             _ if node.tag() == Some("newline") => {
@@ -70,7 +66,7 @@ impl Inline {
                     if let Some(transform) = transform_for(tree, child) {
                         // A nested transform sees explicit lines before the enclosing text wraps.
                         let mut nested = Inline::default();
-                        nested.flatten(tree, child, &TextStyle::default(), styled);
+                        nested.flatten(tree, child, &TextStyle::default(), depth);
                         if !nested.value.is_empty() {
                             let mut start = 0;
                             let input = styled_string(nested.spans.iter().map(|(end, style)| {
@@ -86,7 +82,7 @@ impl Inline {
                             }
                         }
                     } else {
-                        self.flatten(tree, child, &style, styled);
+                        self.flatten(tree, child, &style, depth);
                     }
                 }
             }
@@ -129,10 +125,10 @@ fn split(value: &str, spans: &[(usize, TextStyle)]) -> Vec<Line> {
 }
 
 impl Text {
-    pub fn new(tree: &TerminalTree, id: NodeId, parent: &TextStyle, styled: bool) -> Self {
+    pub fn new(tree: &TerminalTree, id: NodeId, parent: &TextStyle, depth: Depth) -> Self {
         let mut content = Inline::default();
         // Segment after joining spans so a style boundary cannot split a grapheme.
-        content.flatten(tree, id, parent, styled);
+        content.flatten(tree, id, parent, depth);
         Self {
             lines: split(&content.value, &content.spans),
             wrap: tree[id].string("wrap").unwrap_or("wrap").into(),

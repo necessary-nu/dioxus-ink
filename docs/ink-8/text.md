@@ -78,11 +78,11 @@ Ink 8.0.0 · [colorize.js](https://unpkg.com/ink@8.0.0/build/colorize.js) · [sa
 | `Color.whiteBright` | Named foreground or background. | `ansi::color` accepts whiteBright. | Mapped | — |
 | `Color.gray` | Alias of bright black. | `ansi::color` accepts gray. | Mapped | — |
 | `Color.grey` | Alias of bright black. | `ansi::color` accepts grey. | Mapped | — |
-| `Color.hex` | Hex colors through Chalk, including short RGB and six-digit RGB. | Only six-digit #RRGGBB is parsed. | Partial | — |
-| `Color.rgb` | rgb(r,g,b) accepts whitespace around channels. | Three comma-separated u8 channels with trimming. | Mapped | — |
-| `Color.ansi256` | Indexed ansi256(n), including space around the index. | u8 parsing without surrounding spaces. | Partial | — |
-| `Color.unset` | Falsy or unknown color names leave text uncolored. | Unknown names emit no color code. A background string can still retain trailing spaces. | Partial | — |
-| `Color.depth` | Adapt styling and RGB conversion to Chalk’s detected or forced color level. | Strings enable component styles with `FORCE_COLOR`. The renderer does not adapt RGB codes to terminal color depth. | Partial | [S120](observations.md#s120) |
+| `Color.hex` | Hex colors through Chalk, including short RGB and six-digit RGB. | Short and six-digit hex resolve to RGB before palette conversion. | Mapped | [depth](cases.md#depth) |
+| `Color.rgb` | rgb(r,g,b) accepts whitespace around channels. | Three decimal byte channels accept surrounding whitespace. | Mapped | [depth](cases.md#depth) |
+| `Color.ansi256` | Indexed ansi256(n), including space around the index. | Accepts one optional space on either side of the index and converts it for basic terminals. | Mapped | [depth](cases.md#depth) |
+| `Color.unset` | Falsy or unknown color names leave text uncolored. | Empty and unknown names preserve the inherited style. Invalid backgrounds leave no padded cells. | Mapped | [depth](cases.md#depth) |
+| `Color.depth` | Adapt styling and RGB conversion to Chalk’s detected or forced color level. | Component colors use the forced level or detected terminal palette. Embedded SGR retains its explicit codes. | Mapped | [depth](cases.md#depth), [S120](observations.md#s120) |
 | `Text.controls` | Remove nonprinting control characters except tab and LF. | Control characters filtered in flatten. | Mapped | [S107](observations.md#s107) |
 | `Text.ansi` | SGR sequences in input can carry styling without taking up columns. | Embedded SGR changes cell styles before measurement. String rendering emits individual style reset codes. | Mapped | [S122](observations.md#s122) |
 | `Text.ansi.colon` | Normalize colon-form indexed colors, truecolor and underline before measuring. | Supports common indexed and RGB forms. Some underline and color-space variants lack normalization. | Partial | — |

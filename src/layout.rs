@@ -1,5 +1,6 @@
 use crate::{
     Cell, Frame, Metrics, TextStyle,
+    ansi::Depth,
     frame::Clip,
     text::Text,
     tree::{Kind, Node, NodeId, TerminalTree},
@@ -11,8 +12,8 @@ pub use content::{render_to_string, try_render_to_string};
 
 #[derive(Clone, Copy)]
 pub(crate) enum Target {
-    Viewport(usize),
-    String { styled: bool },
+    Viewport(usize, Depth),
+    String(Depth),
 }
 
 struct BoxNode {
@@ -25,7 +26,7 @@ struct BoxNode {
 struct Scene<'a> {
     tree: &'a TerminalTree,
     flex: TaffyTree<Text>,
-    styled: bool,
+    depth: Depth,
     selection: Option<(NodeId, &'a [NodeId])>,
 }
 
@@ -58,7 +59,9 @@ impl TerminalTree {
         let mut scene = Scene {
             tree: self,
             flex: TaffyTree::new(),
-            styled: !matches!(target, Target::String { styled: false }),
+            depth: match target {
+                Target::String(depth) | Target::Viewport(_, depth) => depth,
+            },
             selection,
         };
         let mut inherited = TextStyle::default();
@@ -66,7 +69,7 @@ impl TerminalTree {
             let mut ancestor = self[group].parent;
             while let Some(id) = ancestor {
                 if let Some(color) = self[id].string("background_color") {
-                    inherited.background = Some(color.into());
+                    inherited.background = scene.depth.resolve(color);
                     break;
                 }
                 ancestor = self[id].parent;
@@ -90,8 +93,8 @@ impl TerminalTree {
         scene.compute(root);
         let natural = scene.flex.layout(root).unwrap().size.height as usize;
         let (height, right) = match target {
-            Target::Viewport(rows) => (rows.min(natural), columns as i32),
-            Target::String { .. } => (natural, i32::MAX),
+            Target::Viewport(rows, _) => (rows.min(natural), columns as i32),
+            Target::String(_) => (natural, i32::MAX),
         };
         let mut frame = Frame {
             rows: vec![vec![Cell::default(); columns]; height],
@@ -147,10 +150,10 @@ impl Scene<'_> {
             } else {
                 &node.children
             };
-            let style = parent.inherit(node);
+            let style = parent.inherit(node, self.depth);
             let mut children = vec![];
             let flex = if matches!(node.tag(), Some("text" | "transform" | "newline")) {
-                let text = Text::new(self.tree, id, parent, self.styled);
+                let text = Text::new(self.tree, id, parent, self.depth);
                 self.flex.new_leaf_with_context(node.style(), text)
             } else {
                 children = self.children(ids, &style);
@@ -231,7 +234,8 @@ impl Scene<'_> {
             frame,
             rect,
             origin.clip,
-            self.styled.then_some(&item.style),
+            &item.style,
+            self.depth,
             border,
         );
         if let Some(text) = self.flex.get_node_context(item.flex) {
@@ -330,10 +334,11 @@ fn paint_box(
     frame: &mut Frame,
     rect: Clip,
     clip: Clip,
-    style: Option<&TextStyle>,
+    style: &TextStyle,
+    depth: Depth,
     border: Rect<f32>,
 ) {
-    if let Some(style) = style.filter(|s| s.background.is_some()) {
+    if style.background.is_some() {
         for y in rect.top.max(clip.top)..rect.bottom.min(clip.bottom) {
             for x in rect.left.max(clip.left)..rect.right.min(clip.right) {
                 frame.put(clip, x, y, " ", style);
@@ -343,11 +348,7 @@ fn paint_box(
     let Some([tl, top, tr, right, br, bottom, bl, left]) = node.border_parts() else {
         return;
     };
-    let border_style = |side| {
-        style
-            .map(|_| TextStyle::border(node, side))
-            .unwrap_or_default()
-    };
+    let border_style = |side| TextStyle::border(node, side, depth);
     let x1 = rect.left;
     let x2 = rect.right - 1;
     let y1 = rect.top;
@@ -685,9 +686,9 @@ mod tests {
                 row { background_color: "blue", text { "a" } }
             }
         }
-        assert_eq!(render_string(app, 8, false).unwrap(), "red\na");
+        assert_eq!(render_string(app, 8, Depth::Plain).unwrap(), "red\na");
         assert_eq!(
-            render_string(app, 8, true).unwrap(),
+            render_string(app, 8, Depth::TrueColor).unwrap(),
             "\x1b[31mred\x1b[39m\n\x1b[44ma       \x1b[49m"
         );
     }
@@ -700,7 +701,7 @@ mod tests {
             }
         }
         assert_eq!(
-            render_string(app, 4, true).unwrap(),
+            render_string(app, 4, Depth::TrueColor).unwrap(),
             "\x1b[31ma\x1b[1m\x1b[34mb\x1b[22m\x1b[31mc\x1b[39m"
         );
     }
@@ -715,7 +716,7 @@ mod tests {
         assert_eq!(frame.rows[1][0].style.color.as_deref(), Some("red"));
         assert_eq!(frame.rows[1][1].style, TextStyle::default());
         assert_eq!(
-            render_string(app, 2, false).unwrap(),
+            render_string(app, 2, Depth::Plain).unwrap(),
             "\x1b[31mre\x1b[39m\n\x1b[31md\x1b[39m!"
         );
     }

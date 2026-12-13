@@ -1,4 +1,5 @@
 mod children;
+mod colors;
 mod coverage;
 mod scenes;
 
@@ -47,6 +48,10 @@ const CASES: &[(&str, &str)] = &[
         "multiline words, hard wrap, combining marks and wide glyphs",
     ),
     ("truncate", "start, middle and end truncation"),
+    (
+        "depth",
+        "color conversion, nested resets and background padding at each color level",
+    ),
     ("borders", "border styles, sides and colors"),
     (
         "spans",

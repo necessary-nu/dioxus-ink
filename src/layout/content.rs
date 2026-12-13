@@ -1,4 +1,4 @@
-use super::{Frame, Kind, NodeId, Target, TerminalTree};
+use super::{Depth, Frame, Kind, NodeId, Target, TerminalTree};
 use dioxus_core::prelude::{Element, VirtualDom};
 use std::io;
 
@@ -9,14 +9,13 @@ pub fn render_to_string(app: fn() -> Element, columns: usize) -> String {
 
 /// Returns an invalid-input error if the component tree violates inline nesting rules.
 pub fn try_render_to_string(app: fn() -> Element, columns: usize) -> io::Result<String> {
-    let styled = std::env::var("FORCE_COLOR").is_ok_and(|v| !matches!(v.as_str(), "0" | "false"));
-    render_string(app, columns, styled)
+    render_string(app, columns, Depth::detect(Depth::Plain))
 }
 
 pub(super) fn render_string(
     app: fn() -> Element,
     columns: usize,
-    styled: bool,
+    depth: Depth,
 ) -> io::Result<String> {
     let mut dom = VirtualDom::new(app);
     let context = dom.in_scope(dioxus_core::prelude::ScopeId::ROOT, || {
@@ -32,7 +31,7 @@ pub(super) fn render_string(
     dom.rebuild(&mut tree);
     tree.validate_text(tree.roots(), false)?;
     let mut lines = Vec::new();
-    let target = Target::String { styled };
+    let target = Target::String(depth);
     for (group, ids) in tree.pending(&Default::default()) {
         let frame = tree.layout_roots(&[group], columns, target, Some((group, &ids)));
         lines.extend(frame.string_rows());
@@ -45,8 +44,17 @@ pub(super) fn render_string(
 impl TerminalTree {
     /// Validate the complete mounted tree, including permanent and hidden content.
     pub fn try_layout(&self, columns: usize, rows: usize) -> io::Result<Frame> {
+        self.layout_at_depth(columns, rows, Depth::TrueColor)
+    }
+
+    pub(crate) fn layout_at_depth(
+        &self,
+        columns: usize,
+        rows: usize,
+        depth: Depth,
+    ) -> io::Result<Frame> {
         self.validate_text(self.roots(), false)?;
-        Ok(self.layout_roots(self.roots(), columns, Target::Viewport(rows), None))
+        Ok(self.layout_roots(self.roots(), columns, Target::Viewport(rows, depth), None))
     }
 
     // [spec:dtui:req:ink.text.children]

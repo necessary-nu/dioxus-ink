@@ -5,6 +5,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { createElement as h, useState, useRef, useLayoutEffect, Suspense } from 'react';
 import * as ink from 'ink';
 import xterm from '@xterm/headless';
+import { depth } from './colors.mjs';
 
 const {
     Box,
@@ -784,6 +785,14 @@ async function compare() {
         ];
     });
     emit('window', windows.map(([js]) => js), windows.map(([, rs]) => rs));
+    const levels = ['0', '1', '2', '3'].map((level) => {
+        const options = { env: { ...process.env, FORCE_COLOR: level }, encoding: 'utf8', timeout: 8000 };
+        return [
+            execFileSync(process.execPath, ['compare.mjs', 'depth'], options),
+            execFileSync(binary, ['depth'], options),
+        ];
+    });
+    emit('depth', levels.map(([js]) => js), levels.map(([, rs]) => rs));
     for (const [name, fixture] of Object.entries(renderCases)) {
         const styled = ['borders', 'spans'].includes(name);
         const render = async (s) => (styled ? terminal([s]) : s.normalize('NFC'));
@@ -828,7 +837,9 @@ async function compare() {
     emit('tty', await tty([process.execPath, 'compare.mjs', 'tty']), await tty([binary, 'tty']));
 }
 
-if (binary === 'window') {
+if (binary === 'depth') {
+    process.stdout.write(depth());
+} else if (binary === 'window') {
     process.stdout.write(await windowSize());
 } else if (binary === 'tty') {
     const app = render(h(Interactive), { interactive: true, kittyKeyboard: { mode: 'disabled' } });

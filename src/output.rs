@@ -1,6 +1,6 @@
 use crate::{
     Frame,
-    ansi::move_to,
+    ansi::{Depth, move_to},
     input::KittyFlags,
     layout::Target,
     tree::{Kind, NodeId, TerminalTree},
@@ -332,13 +332,15 @@ impl<W: Write> Output<W> {
         let start = std::time::Instant::now();
         let opts = self.options;
         let styled = opts.interactive && !opts.screen_reader;
-        let frame = tree.try_layout(
+        let depth = Depth::detect(Depth::TrueColor);
+        let frame = tree.layout_at_depth(
             opts.columns,
             if opts.interactive {
                 opts.rows
             } else {
                 usize::MAX
             },
+            depth,
         )?;
         let live = if opts.screen_reader {
             tree.spoken(tree.roots())
@@ -354,7 +356,7 @@ impl<W: Write> Output<W> {
                 tree.layout_roots(
                     &[*group],
                     opts.columns,
-                    Target::Viewport(usize::MAX),
+                    Target::Viewport(usize::MAX, depth),
                     Some((*group, ids)),
                 )
                 .lines(styled)

@@ -1,3 +1,4 @@
+use crate::ansi::Depth;
 use crate::tree::{Node, NodeId};
 use std::collections::{BTreeMap, HashMap};
 use unicode_width::UnicodeWidthStr;
@@ -15,10 +16,13 @@ pub struct TextStyle {
 }
 
 impl TextStyle {
-    pub(crate) fn inherit(&self, node: &Node) -> Self {
+    pub(crate) fn inherit(&self, node: &Node, depth: Depth) -> Self {
+        if depth == Depth::Plain {
+            return Self::default();
+        }
         let color = |name, parent: &Option<String>| {
             node.string(name)
-                .map(str::to_owned)
+                .and_then(|value| depth.resolve(value))
                 .or_else(|| parent.clone())
         };
         Self {
@@ -33,11 +37,14 @@ impl TextStyle {
         }
     }
 
-    pub(crate) fn border(node: &Node, side: &str) -> Self {
+    pub(crate) fn border(node: &Node, side: &str, depth: Depth) -> Self {
+        if depth == Depth::Plain {
+            return Self::default();
+        }
         let color = |key| {
             node.string(&format!("border_{side}_{key}"))
                 .or_else(|| node.string(&format!("border_{key}")))
-                .map(str::to_owned)
+                .and_then(|value| depth.resolve(value))
         };
         Self {
             color: color("color"),
