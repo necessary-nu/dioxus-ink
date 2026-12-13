@@ -1,3 +1,4 @@
+mod children;
 mod coverage;
 mod scenes;
 
@@ -11,6 +12,10 @@ const CASES: &[(&str, &str)] = &[
     (
         "components",
         "renderToString, Box, Text, Newline, Spacer, Transform",
+    ),
+    (
+        "children",
+        "absent, empty, numeric and nested text, raw strings and invalid boxes",
     ),
     (
         "flex",

@@ -332,14 +332,14 @@ impl<W: Write> Output<W> {
         let start = std::time::Instant::now();
         let opts = self.options;
         let styled = opts.interactive && !opts.screen_reader;
-        let frame = tree.layout(
+        let frame = tree.try_layout(
             opts.columns,
             if opts.interactive {
                 opts.rows
             } else {
                 usize::MAX
             },
-        );
+        )?;
         let live = if opts.screen_reader {
             tree.spoken(tree.roots())
         } else {

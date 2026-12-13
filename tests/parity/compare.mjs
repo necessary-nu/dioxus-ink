@@ -39,6 +39,25 @@ const column = (...children) => box({ flexDirection: 'column' }, ...children);
 const rust = (name) => execFileSync(binary, [name], { encoding: 'utf8', timeout: 8000 });
 const string = (element, columns) => renderToString(element, { columns });
 const renderCases = {
+    children: () => {
+        const between = (child) => box({ gap: 2 }, text('L'), child, text('R'));
+        const cases = [
+            between(h(Text)),
+            between(text('')),
+            between(''),
+            between(h(Text, null, 0, text(42))),
+            box({}, 'raw'),
+            ' ',
+            h(Text, null, 'x', text(box({}, text('bad')))),
+        ];
+        return cases.map((element) => {
+            try {
+                return string(element, 80);
+            } catch (error) {
+                return error.message;
+            }
+        }).join('\0');
+    },
     components: () =>
         string(
             column(

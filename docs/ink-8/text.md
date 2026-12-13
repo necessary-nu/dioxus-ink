@@ -20,9 +20,9 @@ Ink 8.0.0 · [components/Text.js](https://unpkg.com/ink@8.0.0/build/components/T
 | Feature | Ink behavior | Dioxus counterpart or gap | Status | Comparisons |
 | --- | --- | --- | --- | --- |
 | `Text` | Inline text block with shrink enabled and no growth. | text creates one measured run with nested spans. | Mapped | [components](cases.md#components), [spans](cases.md#spans) |
-| `Text.children` | Strings, numbers and nested inline components. Null or undefined can omit the whole Text. | RSX formats values and supports optional children. Empty text can leave an element in layout. | Partial | [components](cases.md#components), [S110](observations.md#s110), [S118](observations.md#s118) |
+| `Text.children` | Strings, numbers and nested inline components. Null or undefined can omit the whole Text. | RSX formats numeric values and flattens nested spans. A childless text element is omitted. An explicit empty string keeps its place between siblings. | Mapped | [children](cases.md#children), [components](cases.md#components), [S110](observations.md#s110), [S118](observations.md#s118) |
 | `Text.nesting` | Nested Text inherits styles and restores its parent’s styles on exit. | `TextStyle::inherit` and flatten track span boundaries. | Mapped | [spans](cases.md#spans) |
-| `Text.constraints` | Reject nonempty raw strings outside Text and boxes inside Text. | No equivalent parent validation in TerminalTree. flatten visits arbitrary child tags. | Missing | — |
+| `Text.constraints` | Reject nonempty raw strings outside Text and boxes inside Text. | `try_render_to_string`, `TerminalTree::try_layout` and the live renderer return invalid-input errors for misplaced children. | Mapped | [children](cases.md#children) |
 | `Text.color` | Set the foreground for a span. Unset keeps the surrounding color. | `color` sets the foreground for styled cells and forced-color strings. | Mapped | [spans](cases.md#spans), [S120](observations.md#s120) |
 | `Text.backgroundColor` | Explicit background overrides the nearest Text or Box background. | `background_color` on text and inherited frame styling. | Mapped | [spans](cases.md#spans) |
 | `Text.dimColor` | Lower intensity, off by default. | `dim_color` sets SGR 2. | Mapped | [spans](cases.md#spans) |

@@ -4,37 +4,10 @@ use crate::{
     text::Text,
     tree::{Kind, Node, NodeId, TerminalTree},
 };
-use dioxus_core::prelude::{Element, VirtualDom};
 use taffy::{NodeId as FlexId, prelude::*};
 
-pub fn render_to_string(app: fn() -> Element, columns: usize) -> String {
-    let styled = std::env::var("FORCE_COLOR").is_ok_and(|v| !matches!(v.as_str(), "0" | "false"));
-    render_string(app, columns, styled)
-}
-
-fn render_string(app: fn() -> Element, columns: usize, styled: bool) -> String {
-    let mut dom = VirtualDom::new(app);
-    let context = dom.in_scope(dioxus_core::prelude::ScopeId::ROOT, || {
-        crate::runtime::App::new(crate::output::Options {
-            columns,
-            // Ink's string renderer has no live accessibility context.
-            screen_reader: false,
-            ..Default::default()
-        })
-    });
-    dom.provide_root_context(context);
-    let mut tree = TerminalTree::default();
-    dom.rebuild(&mut tree);
-    let mut lines = Vec::new();
-    let target = Target::String { styled };
-    for (group, ids) in tree.pending(&Default::default()) {
-        let frame = tree.layout_roots(&[group], columns, target, Some((group, &ids)));
-        lines.extend(frame.string_rows());
-    }
-    let live = tree.layout_roots(tree.roots(), columns, target, None);
-    lines.extend(live.string_rows());
-    lines.join("\n")
-}
+mod content;
+pub use content::{render_to_string, try_render_to_string};
 
 #[derive(Clone, Copy)]
 pub(crate) enum Target {
@@ -68,9 +41,11 @@ struct Origin {
 
 impl TerminalTree {
     /// Inline output has natural height. The row limit clips the viewport after layout.
+    /// Panics on invalid text nesting. Use [`Self::try_layout`] to handle this error.
     // [spec:dtui:req:layout.cells]
     pub fn layout(&self, columns: usize, rows: usize) -> Frame {
-        self.layout_roots(self.roots(), columns, Target::Viewport(rows), None)
+        self.try_layout(columns, rows)
+            .unwrap_or_else(|error| panic!("{error}"))
     }
 
     pub(crate) fn layout_roots(
@@ -155,7 +130,10 @@ impl Scene<'_> {
         let mut nodes = Vec::new();
         for &id in ids {
             let node = &self.tree[id];
-            if node.string("display") == Some("none") {
+            if node.string("display") == Some("none")
+                || matches!(node.kind, Kind::Text(_))
+                || (matches!(node.tag(), Some("text" | "transform")) && node.children.is_empty())
+            {
                 continue;
             }
             let ids = if node.tag() == Some("permanent") {
@@ -171,9 +149,7 @@ impl Scene<'_> {
             };
             let style = parent.inherit(node);
             let mut children = vec![];
-            let flex = if matches!(node.tag(), Some("text" | "transform" | "newline"))
-                || matches!(node.kind, Kind::Text(_))
-            {
+            let flex = if matches!(node.tag(), Some("text" | "transform" | "newline")) {
                 let text = Text::new(self.tree, id, parent, self.styled);
                 self.flex.new_leaf_with_context(node.style(), text)
             } else {
@@ -445,6 +421,7 @@ impl Frame {
 
 #[cfg(test)]
 mod tests {
+    use super::content::render_string;
     use super::*;
     use crate::prelude::*;
     use dioxus_vdom::AttributeValue;
@@ -708,9 +685,9 @@ mod tests {
                 row { background_color: "blue", text { "a" } }
             }
         }
-        assert_eq!(render_string(app, 8, false), "red\na");
+        assert_eq!(render_string(app, 8, false).unwrap(), "red\na");
         assert_eq!(
-            render_string(app, 8, true),
+            render_string(app, 8, true).unwrap(),
             "\x1b[31mred\x1b[39m\n\x1b[44ma       \x1b[49m"
         );
     }
@@ -723,7 +700,7 @@ mod tests {
             }
         }
         assert_eq!(
-            render_string(app, 4, true),
+            render_string(app, 4, true).unwrap(),
             "\x1b[31ma\x1b[1m\x1b[34mb\x1b[22m\x1b[31mc\x1b[39m"
         );
     }
@@ -738,7 +715,7 @@ mod tests {
         assert_eq!(frame.rows[1][0].style.color.as_deref(), Some("red"));
         assert_eq!(frame.rows[1][1].style, TextStyle::default());
         assert_eq!(
-            render_string(app, 2, false),
+            render_string(app, 2, false).unwrap(),
             "\x1b[31mre\x1b[39m\n\x1b[31md\x1b[39m!"
         );
     }

@@ -8,6 +8,7 @@ Each row links to the two programs. [Shared live controls](../../tests/parity/sc
 
 | Case | Ink | Dioxus | What the pair checks |
 | --- | --- | --- | --- |
+| <a name="children"></a>`children` | [JS](../../tests/parity/compare.mjs#L42) | [Rust](../../tests/parity/children.rs#L4) | Check sibling spacing around absent, empty, numeric and nested text. Compare messages for bare text, whitespace and a box inside inline text. |
 | <a name="components"></a>`components` | [JS](../../tests/parity/compare.mjs#L42) | [Rust](../../tests/parity/scenes.rs#L8) | Nested text, a horizontal spacer and an indexed transform over two explicit line breaks at width 16. |
 | <a name="flex"></a>`flex` | [JS](../../tests/parity/compare.mjs#L56) | [Rust](../../tests/parity/scenes.rs#L22) | Percentage width, grow, gap, horizontal padding, left margin and alignment in 16 columns. |
 | <a name="insets"></a>`insets` | [JS](../../tests/parity/compare.mjs#L214) | [Rust](../../tests/parity/scenes.rs#L43) | Compare measured bounds and painted cells against a fresh mount as a keyed box changes from static to relative and drops its position, size and insets. |
