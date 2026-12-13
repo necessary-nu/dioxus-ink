@@ -1,4 +1,5 @@
 #![doc = include_str!("../README.md")]
+pub mod tree;
 
 /// Import this prelude to use terminal elements in Dioxus components.
 pub mod prelude {

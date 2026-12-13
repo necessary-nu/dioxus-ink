@@ -39,6 +39,14 @@ children (
             rust ([spec:dtui:req:tree.mutations])
         }
         deps (elements)
+        log (
+            {
+                at 2026-12-13T13:06:06.474494Z
+                author "brendan@necessary.nu"
+                kind @status
+                text "Todo → Doing (nplan start)"
+            }
+        )
     }
 
     {
