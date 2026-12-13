@@ -24,11 +24,16 @@ pub fn render_to_string(app: fn() -> Element, columns: usize) -> String {
             lines.push(frame.plain());
         }
     }
-    let live = tree.layout(columns, usize::MAX);
+    let live = tree.layout_roots(tree.roots(), columns, Target::String, None);
     if !live.rows.is_empty() {
         lines.push(live.plain());
     }
     lines.join("\n")
+}
+
+pub(crate) enum Target {
+    Viewport(usize),
+    String,
 }
 
 struct BoxNode {
@@ -57,14 +62,14 @@ impl TerminalTree {
     /// Inline output has natural height. The row limit clips the viewport after layout.
     // [spec:dtui:req:layout.cells]
     pub fn layout(&self, columns: usize, rows: usize) -> Frame {
-        self.layout_roots(self.roots(), columns, rows, None)
+        self.layout_roots(self.roots(), columns, Target::Viewport(rows), None)
     }
 
     pub(crate) fn layout_roots(
         &self,
         roots: &[NodeId],
         columns: usize,
-        rows: usize,
+        target: Target,
         selection: Option<(NodeId, &[NodeId])>,
     ) -> Frame {
         let mut scene = Scene {
@@ -99,7 +104,11 @@ impl TerminalTree {
             )
             .unwrap();
         scene.compute(root);
-        let height = rows.min(scene.flex.layout(root).unwrap().size.height as usize);
+        let natural = scene.flex.layout(root).unwrap().size.height as usize;
+        let (height, right) = match target {
+            Target::Viewport(rows) => (rows.min(natural), columns as i32),
+            Target::String => (natural, i32::MAX),
+        };
         let mut frame = Frame {
             rows: vec![vec![Cell::default(); columns]; height],
             ..Default::default()
@@ -107,7 +116,7 @@ impl TerminalTree {
         let clip = Clip {
             left: 0,
             top: 0,
-            right: columns as i32,
+            right,
             bottom: height as i32,
         };
         for node in &nodes {
@@ -123,7 +132,7 @@ impl TerminalTree {
                 &mut frame,
             );
         }
-        frame
+        frame.finish()
     }
 }
 
@@ -245,9 +254,52 @@ impl Scene<'_> {
             }
         }
         origin.scroll(node, rect, border);
+        let excess = self.baseline_excess(item, layout);
         for child in &item.children {
-            self.paint(child, origin, frame);
+            let mut child_origin = origin;
+            if excess > 0. {
+                let style = self.flex.style(child.flex).unwrap();
+                let alignment = style
+                    .align_self
+                    .unwrap_or(self.flex.style(item.flex).unwrap().align_items);
+                let shift = match alignment {
+                    AlignItems::FLEX_END => excess,
+                    AlignItems::CENTER => excess / 2.,
+                    _ => 0.,
+                };
+                if style.position != Position::Absolute && shift > 0. {
+                    let y = self.flex.unrounded_layout(child.flex).location.y;
+                    child_origin.y -= (y.floor() - (y - shift).floor()) as i32;
+                }
+            }
+            self.paint(child, child_origin, frame);
         }
+    }
+
+    // Yoga aligns a baseline row within the tallest item, even for a single
+    // line in a taller container. Taffy distributes the entire cross size.
+    fn baseline_excess(&self, item: &BoxNode, layout: &Layout) -> f32 {
+        let style = self.flex.style(item.flex).unwrap();
+        if !matches!(
+            style.flex_direction,
+            FlexDirection::Row | FlexDirection::RowReverse
+        ) || style.flex_wrap != FlexWrap::NoWrap
+            || !item.children.iter().any(|child| {
+                let child = self.flex.style(child.flex).unwrap();
+                child.position != Position::Absolute
+                    && child.align_self.unwrap_or(style.align_items) == AlignItems::BASELINE
+            })
+        {
+            return 0.;
+        }
+        let height = item
+            .children
+            .iter()
+            .filter(|child| self.flex.style(child.flex).unwrap().position != Position::Absolute)
+            .map(|child| self.flex.unrounded_layout(child.flex))
+            .map(|child| child.size.height + child.margin.top + child.margin.bottom)
+            .fold(0., f32::max);
+        (layout.content_box_height() - height).max(0.)
     }
 }
 
@@ -466,6 +518,67 @@ mod tests {
             }
         }
         assert_eq!(render_to_string(app, 6), "ab X");
+    }
+
+    #[test]
+    fn offsets_use_the_nearest_positioned_box() {
+        fn app() -> Element {
+            rsx! {
+                row { height: 5, border_style: "single",
+                    row { position: "relative", left: 1, top: 1, text { "B" } }
+                    text { "Z" }
+                    row { position: "absolute", bottom: 0, right: 1, text { "C" } }
+                }
+            }
+        }
+        let tree = mount(app);
+        let frame = tree.layout(8, 5);
+        let root = &tree[tree.roots()[0]];
+        assert_eq!(
+            frame.plain(),
+            "┌──────┐\n│ Z    │\n│ B    │\n│    C │\n└──────┘"
+        );
+        let bounds = frame.measure(root.children[0]).unwrap();
+        assert_eq!((bounds.x, bounds.y), (2, 2));
+    }
+
+    #[test]
+    fn baseline_row_aligns_siblings_within_line() {
+        fn app() -> Element {
+            rsx! {
+                row { height: 5, align_items: "flex-end",
+                    row { align_self: "baseline", text { "A" } }
+                    text { "B\nb" }
+                    text { "C" }
+                }
+            }
+        }
+        assert_eq!(render_to_string(app, 6), "AB\n bC\n\n\n");
+    }
+
+    #[test]
+    fn string_overflow_respects_explicit_clips() {
+        fn wide() -> Element {
+            rsx! { text { "a界b" } }
+        }
+        fn clipped() -> Element {
+            rsx! { row { overflow: "hidden", text { "a界b" } } }
+        }
+        fn oversized() -> Element {
+            rsx! {
+                row {
+                    row { width: 8, flex_shrink: 0, text { "A" } }
+                    text { "B" }
+                }
+            }
+        }
+        assert_eq!(render_to_string(wide, 1), "a\n界\nb");
+        assert_eq!(render_to_string(clipped, 1), "a\n\nb");
+        let viewport = mount(wide).layout(1, 3);
+        assert_eq!(viewport.plain(), "a\n\nb");
+        assert!(viewport.rows.iter().all(|row| row.len() == 1));
+        assert_eq!(render_to_string(oversized, 6), "A     B");
+        assert_eq!(mount(oversized).layout(6, 1).plain(), "A");
     }
 
     #[test]

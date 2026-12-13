@@ -1,6 +1,7 @@
 use crate::{
     Frame,
     ansi::move_to,
+    layout::Target,
     tree::{Kind, NodeId, TerminalTree},
 };
 use std::{
@@ -77,7 +78,7 @@ impl TerminalTree {
         self.pending(seen)
             .into_iter()
             .map(|(group, ids)| {
-                self.layout_roots(&[group], columns, usize::MAX, Some((group, &ids)))
+                self.layout_roots(&[group], columns, Target::String, Some((group, &ids)))
             })
             .collect()
     }
@@ -283,8 +284,13 @@ impl<W: Write> Output<W> {
             let lines = if opts.screen_reader {
                 tree.spoken(ids)
             } else {
-                tree.layout_roots(&[*group], opts.columns, usize::MAX, Some((*group, ids)))
-                    .lines(styled)
+                tree.layout_roots(
+                    &[*group],
+                    opts.columns,
+                    Target::Viewport(usize::MAX),
+                    Some((*group, ids)),
+                )
+                .lines(styled)
             };
             for line in lines {
                 permanent.push_str(&line);

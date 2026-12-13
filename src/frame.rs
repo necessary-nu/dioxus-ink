@@ -1,5 +1,5 @@
 use crate::tree::{Node, NodeId};
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use unicode_width::UnicodeWidthStr;
 
 #[derive(Default, Debug, Clone, PartialEq, Eq)]
@@ -89,6 +89,7 @@ pub(crate) struct Clip {
 pub struct Frame {
     pub rows: Vec<Vec<Cell>>,
     pub(crate) metrics: HashMap<NodeId, Metrics>,
+    pub(crate) overflow: BTreeMap<(usize, usize), Cell>,
 }
 
 impl Frame {
@@ -108,6 +109,21 @@ impl Frame {
             .join("\n")
     }
 
+    // Ink string rows include writes beyond the layout width, omitting unwritten
+    // gaps. Keep those cells sparse until overlapping writes have been resolved.
+    fn cell_mut(&mut self, x: usize, y: usize) -> &mut Cell {
+        self.rows[y]
+            .get_mut(x)
+            .unwrap_or_else(|| self.overflow.entry((y, x)).or_default())
+    }
+
+    pub(crate) fn finish(mut self) -> Self {
+        for ((y, _), cell) in std::mem::take(&mut self.overflow) {
+            self.rows[y].push(cell);
+        }
+        self
+    }
+
     pub(crate) fn put(&mut self, clip: Clip, x: i32, y: i32, symbol: &str, style: &TextStyle) {
         let width = symbol.width();
         if width == 0
@@ -118,21 +134,20 @@ impl Frame {
         {
             return;
         }
-        let row = &mut self.rows[y as usize];
+        let y = y as usize;
         let x = x as usize;
         // An overstrike on either half invalidates the entire old glyph.
-        for col in x..x + width {
-            if row[col].symbol.is_empty() && col > 0 {
-                row[col - 1] = Cell::default();
-            }
-            if row[col].symbol.width() == 2 && col + 1 < row.len() {
-                row[col + 1] = Cell::default();
-            }
+        if x > 0 && self.cell_mut(x, y).symbol.is_empty() {
+            *self.cell_mut(x - 1, y) = Cell::default();
         }
-        for cell in &mut row[x..x + width] {
+        if self.cell_mut(x + width - 1, y).symbol.width() == 2 {
+            *self.cell_mut(x + width, y) = Cell::default();
+        }
+        for col in x..x + width {
+            let cell = self.cell_mut(col, y);
             cell.symbol.clear();
             cell.style.clone_from(style);
         }
-        row[x].symbol.push_str(symbol);
+        self.cell_mut(x, y).symbol.push_str(symbol);
     }
 }

@@ -144,10 +144,13 @@ impl Node {
             ..Default::default()
         };
         self.apply_flex(&mut style);
-        if self.string("position") != Some("static") {
-            if self.string("position") == Some("absolute") {
-                style.position = Position::Absolute;
-            }
+        // Yoga boxes establish the containing block for absolute children by default.
+        style.position = match self.string("position") {
+            Some("static") => Position::Static,
+            Some("absolute") => Position::Absolute,
+            _ => Position::Relative,
+        };
+        if style.position != Position::Static {
             style.inset = Rect {
                 left: self.dimension("left", auto()),
                 right: self.dimension("right", auto()),
