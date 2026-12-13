@@ -23,6 +23,7 @@ import { width } from './width.mjs';
 import { geometry } from './geometry.mjs';
 import { boxObservers } from './box_observers.mjs';
 import { scheduler } from './scheduler.mjs';
+import { concurrent } from './concurrent.mjs';
 
 const {
     Spacer,
@@ -714,6 +715,7 @@ async function compare() {
     emit('streams', await streams(), rust('streams'));
     await compareFrames();
     emit('exit', await exits(), rust('exit'));
+    emit('concurrent', await concurrent(), rust('concurrent'));
     emit('suspense', await suspense(), rust('suspense'));
     emit('raw', await raw(observe), rust('raw'));
     emit('tty', await tty([process.execPath, 'compare.mjs', 'tty']), await tty([binary, 'tty']));

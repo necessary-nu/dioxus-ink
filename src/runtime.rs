@@ -1,3 +1,4 @@
+mod concurrent;
 mod frames;
 mod raw;
 mod refs;
@@ -5,6 +6,8 @@ mod scheduler;
 mod streams;
 mod window;
 mod writers;
+
+pub use concurrent::{Transition, start_transition, use_deferred_value, use_transition};
 
 pub(crate) use writers::Channel;
 pub use writers::{OutputStream, use_stderr, use_stdout};
@@ -49,6 +52,7 @@ pub struct App {
     size: Signal<(usize, usize)>,
     metrics: Signal<BTreeMap<String, Metrics>>,
     animations: CopyValue<scheduler::Scheduler>,
+    concurrent: CopyValue<concurrent::Concurrent>,
     pub(crate) screen_reader: bool,
 }
 
@@ -62,6 +66,7 @@ impl App {
                 scheduler::Scheduler::new(options.render_throttle()),
                 ScopeId::ROOT,
             ),
+            concurrent: CopyValue::new_in_scope(concurrent::Concurrent::default(), ScopeId::ROOT),
             screen_reader: options.screen_reader,
         }
     }
@@ -133,7 +138,7 @@ impl<W: Write> Renderer<W> {
     /// input. The host can call [Self::read_input] or deliver decoded [Input] events.
     // [spec:dtui:req:ink.runtime.streams]
     pub fn mount_with_streams(
-        mut dom: VirtualDom,
+        dom: VirtualDom,
         writer: W,
         stdin: impl Into<InputStream>,
         stderr: impl Write + 'static,
@@ -146,8 +151,7 @@ impl<W: Write> Renderer<W> {
         let app = dom.in_scope(ScopeId::ROOT, || App::new(options));
         dom.provide_root_context(app);
         let stdin = stdin.into().install(&dom);
-        let mut tree = TerminalTree::default();
-        dom.rebuild(&mut tree);
+        let tree = TerminalTree::default();
         let mut output = Output::new(writer, options)?;
         output.on_render = config.callback.take();
         let mut renderer = Self {
@@ -161,7 +165,9 @@ impl<W: Write> Renderer<W> {
             stderr: Box::new(stderr),
             box_refs: refs::Attached::default(),
         };
-        renderer.render()?;
+        if !options.concurrent {
+            renderer.mount_tree()?;
+        }
         Ok(renderer)
     }
 
@@ -171,6 +177,9 @@ impl<W: Write> Renderer<W> {
 
     /// Explicit renders commit immediately, including updates queued within a frame period.
     pub fn render(&mut self) -> io::Result<()> {
+        if !self.app.concurrent.peek().is_mounted() {
+            return self.mount_tree();
+        }
         self.update(Update::Flush)
     }
 
@@ -196,7 +205,7 @@ impl<W: Write> Renderer<W> {
             .set_paste(crate::input::paste_active(&self.dom))?;
         let dirty = self.tree.take_dirty();
         let changed = dirty || debug_commit || self.output.cursor != cursor;
-        if request == Update::Scheduled
+        if matches!(request, Update::Scheduled | Update::Concurrent)
             && (logged || (dirty && self.output.has_static_output(&self.tree)))
         {
             request = Update::Flush;
@@ -228,8 +237,11 @@ impl<W: Write> Renderer<W> {
             && matches!(&input,Input::Key(k) if k.ctrl && k.code == KeyCode::Char('c') && k.kind != KeyKind::Release)
         {
             self.app.exit(Ok(0));
-        } else {
+        } else if self.app.concurrent.peek().is_mounted() {
             dispatch_input(&mut self.dom, input);
+        }
+        if !self.app.concurrent.peek().is_mounted() {
+            return Ok(());
         }
         self.update(Update::Scheduled)
     }
@@ -237,12 +249,21 @@ impl<W: Write> Renderer<W> {
     /// A zero dimension indicates missing output information. The other axis stays authoritative.
     pub fn resize(&mut self, columns: usize, rows: usize) -> io::Result<()> {
         let (columns, rows) = window::resolve(columns, rows, window::detect);
+        let mounted = self.app.concurrent.peek().is_mounted();
         if (columns, rows) == *self.app.size.peek() {
-            return self.update(Update::Scheduled);
+            return if mounted {
+                self.update(Update::Scheduled)
+            } else {
+                Ok(())
+            };
         }
         self.output.resize(columns, rows)?;
         self.app.size.set((columns, rows));
-        self.update(Update::Resize)
+        if mounted {
+            self.update(Update::Resize)
+        } else {
+            Ok(())
+        }
     }
 
     /// Elapsed time since mount when the next animation is due. None means there are no subscribers.
@@ -252,6 +273,9 @@ impl<W: Write> Renderer<W> {
 
     pub fn tick(&mut self, elapsed: Duration) -> io::Result<()> {
         self.frames.advance(elapsed);
+        if !self.app.concurrent.peek().is_mounted() {
+            self.mount_tree()?;
+        }
         if self.frames.due()
             && self
                 .next_animation_tick()
@@ -260,7 +284,11 @@ impl<W: Write> Renderer<W> {
             self.update(Update::Scheduled)?;
         }
         self.app.animations.write().advance(elapsed);
-        self.update(Update::Scheduled)
+        self.update(Update::Scheduled)?;
+        if self.has_pending_concurrent_work() {
+            self.step_concurrent()?;
+        }
+        Ok(())
     }
 
     pub fn clear(&mut self) -> io::Result<()> {
@@ -282,7 +310,10 @@ impl<W: Write> Renderer<W> {
     // [spec:dtui:req:ink.host.alternate]
     pub fn unmount(mut self) -> io::Result<i32> {
         let logs = self.app.requests.peek().logs.clone();
-        if self.output.options.debug || self.frames.pending || !logs.borrow().is_empty() {
+        let mounted = self.app.concurrent.peek().is_mounted();
+        if mounted
+            && (self.output.options.debug || self.frames.pending || !logs.borrow().is_empty())
+        {
             self.render()?;
         }
         let exit = self.app.requests.write().exit.take();
@@ -333,6 +364,9 @@ pub fn run_with_options(app: fn() -> Element, config: impl Into<FrameOptions>) -
         && terminal::supports_keyboard_enhancement().unwrap_or(false);
     let period = options.frame_period();
     let mut renderer = Renderer::mount(VirtualDom::new(app), io::stdout(), config)?;
+    if !read_events {
+        renderer.flush_concurrent()?;
+    }
     let start = Instant::now();
     let mut last = start;
     while read_events && !renderer.exited() {
@@ -340,17 +374,11 @@ pub fn run_with_options(app: fn() -> Element, config: impl Into<FrameOptions>) -
         if let Some(next) = renderer.next_animation_tick() {
             timeout = timeout.min(next.saturating_sub(start.elapsed()));
         }
+        if renderer.has_pending_concurrent_work() {
+            timeout = Duration::ZERO;
+        }
         let input_ready = event::poll(timeout)?;
         let elapsed = start.elapsed();
-        if last.elapsed() >= period
-            || renderer.frames.due()
-            || renderer
-                .next_animation_tick()
-                .is_some_and(|next| next <= elapsed)
-        {
-            last = Instant::now();
-            renderer.tick(elapsed)?;
-        }
         if input_ready {
             renderer.app.animations.write().now = elapsed;
             match event::read()? {
@@ -366,6 +394,16 @@ pub fn run_with_options(app: fn() -> Element, config: impl Into<FrameOptions>) -
                 }
                 _ => {}
             }
+        } else if last.elapsed() >= period
+            || renderer.frames.due()
+            || renderer
+                .next_animation_tick()
+                .is_some_and(|next| next <= elapsed)
+        {
+            last = Instant::now();
+            renderer.tick(elapsed)?;
+        } else if renderer.has_pending_concurrent_work() {
+            renderer.step_concurrent()?;
         }
     }
     renderer.unmount()

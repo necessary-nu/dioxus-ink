@@ -23,6 +23,7 @@ pub struct Options {
     pub alternate_screen: bool,
     pub debug: bool,
     pub incremental: bool,
+    pub concurrent: bool,
     /// Defaults to whether `INK_SCREEN_READER` is exactly `true` when options are created.
     pub screen_reader: bool,
     pub kitty_keyboard: bool,
@@ -44,6 +45,7 @@ impl Default for Options {
             alternate_screen: false,
             debug: false,
             incremental: false,
+            concurrent: false,
             screen_reader: std::env::var("INK_SCREEN_READER").as_deref() == Ok("true"),
             kitty_keyboard: false,
             kitty_flags: KittyFlags::default(),

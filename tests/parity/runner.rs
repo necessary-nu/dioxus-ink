@@ -2,6 +2,7 @@ mod alternate;
 mod box_observers;
 mod children;
 mod colors;
+mod concurrent;
 mod coverage;
 mod debug;
 mod escapes;
@@ -182,6 +183,10 @@ const CASES: &[(&str, &str)] = &[
         "shared animation deadlines, coalescing and unsubscribe",
     ),
     (
+        "concurrent",
+        "concurrent mount scheduling, interruptible transitions, deferred values and suspense",
+    ),
+    (
         "suspense",
         "concurrent updates and suspense fallback/resolution",
     ),
@@ -259,6 +264,7 @@ fn main() -> std::io::Result<ExitCode> {
                 "raw" => raw::run(),
                 "labels" => labels::run(),
                 "reader-live" => reader_live::run(),
+                "concurrent" => concurrent::run(),
                 _ => scenes::run(name),
             }?;
             return Ok(ExitCode::SUCCESS);

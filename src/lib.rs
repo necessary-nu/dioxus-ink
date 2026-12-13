@@ -23,10 +23,10 @@ pub mod prelude {
     };
     pub use crate::output::{Options, use_static_items};
     pub use crate::runtime::{
-        BoxMetrics, BoxRef, InputStream, OutputStream, Renderer, Stdin, measure_element, run,
-        use_animation, use_app, use_box_metrics, use_box_ref, use_cursor,
-        use_is_screen_reader_enabled, use_stderr, use_stdin, use_stdin_data, use_stdout,
-        use_window_size,
+        BoxMetrics, BoxRef, InputStream, OutputStream, Renderer, Stdin, Transition,
+        measure_element, run, start_transition, use_animation, use_app, use_box_metrics,
+        use_box_ref, use_cursor, use_deferred_value, use_is_screen_reader_enabled, use_stderr,
+        use_stdin, use_stdin_data, use_stdout, use_transition, use_window_size,
     };
     pub use crate::{
         AriaState, BorderStyle,

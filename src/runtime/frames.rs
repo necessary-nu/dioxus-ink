@@ -51,6 +51,7 @@ impl FrameOptions {
 #[derive(PartialEq)]
 pub(super) enum Update {
     Scheduled,
+    Concurrent,
     Flush,
     Resize,
 }
@@ -105,7 +106,9 @@ impl Frames {
         if changed || request == Update::Flush {
             // A new burst can start after a quiet period even when its predecessor's
             // trailing draw was delayed until this same host tick.
-            let throttled = request == Update::Scheduled && now < self.next && now < self.idle_at;
+            let throttled = matches!(request, Update::Scheduled | Update::Concurrent)
+                && now < self.next
+                && now < self.idle_at;
             self.idle_at = now.saturating_add(self.period);
             if throttled {
                 self.pending = true;
