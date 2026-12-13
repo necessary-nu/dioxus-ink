@@ -1,5 +1,5 @@
 use crate::{
-    ACCENT, ACTION, BokstavCode, CYAN, OK,
+    ACCENT, ACTION, BORDER, BokstavCode, CYAN, GROUND, OK, SOFT, SUBTLE,
     engine::{
         CHUNK_BYTES, COMMANDS, ComposerState, DEMO_STREAM_MD, MarkdownStream, Mode, Screen,
         bokstav_markdown_theme, build_markdown_response, filtered_commands,
@@ -62,9 +62,15 @@ fn screen_mode_theme_and_command_helpers() {
     assert_eq!(Mode::Approval.next(), Mode::Plan);
 
     let theme = bokstav_markdown_theme();
+    assert_eq!(theme.text_fg.as_deref(), Some(SOFT));
+    assert_eq!(theme.surface_bg.as_deref(), Some(GROUND));
     assert_eq!(theme.headings[0].as_deref(), Some(ACCENT));
     assert_eq!(theme.headings[1].as_deref(), Some(ACTION));
     assert_eq!(theme.inline_code_fg.as_deref(), Some(CYAN));
+    assert_eq!(theme.inline_code_bg, None);
+    assert_eq!(theme.table_border.as_deref(), Some(BORDER));
+    assert_eq!(theme.task_checked.as_deref(), Some(OK));
+    assert_eq!(theme.task_unchecked.as_deref(), Some(SUBTLE));
     assert_eq!(theme.alert_tip.as_deref(), Some(OK));
 
     assert_eq!(filtered_commands("/de").len(), 1);

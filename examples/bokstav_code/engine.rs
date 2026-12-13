@@ -1,6 +1,6 @@
 use crate::{
-    ACCENT, ACTION, ACTION_TINT, BORDER, BORDER_STRONG, CYAN, DIFF_ADD_BG, DIM, GROUND, OK, PANEL,
-    SOFT, SUBTLE, SYNTAX_KW, WARN, WARN_BG,
+    ACCENT, ACTION, ACTION_TINT, BORDER, BORDER_STRONG, CYAN, DIFF_ADD_BG, DIM, GROUND, OK, SOFT,
+    SUBTLE, SYNTAX_KW, WARN, WARN_BG,
 };
 use dioxus_ink::prelude::*;
 use markdawn::{CorrelationId, InkTheme, Node, Parser, StreamItem, VecSink};
@@ -736,6 +736,8 @@ parser.push_str(chunk, &mut sink)?;\n\
 
 pub(crate) fn bokstav_markdown_theme() -> InkTheme {
     InkTheme {
+        text_fg: Some(Cow::Borrowed(SOFT)),
+        surface_bg: Some(Cow::Borrowed(GROUND)),
         headings: [
             Some(Cow::Borrowed(ACCENT)),
             Some(Cow::Borrowed(ACTION)),
@@ -745,10 +747,10 @@ pub(crate) fn bokstav_markdown_theme() -> InkTheme {
             Some(Cow::Borrowed(DIM)),
         ],
         inline_code_fg: Some(Cow::Borrowed(CYAN)),
-        inline_code_bg: Some(Cow::Borrowed(PANEL)),
+        inline_code_bg: None,
         code_block_fg: Some(Cow::Borrowed(SOFT)),
-        code_block_border: Some(Cow::Borrowed(BORDER_STRONG)),
-        code_block_label: Some(Cow::Borrowed(ACTION)),
+        code_block_border: Some(Cow::Borrowed(BORDER)),
+        code_block_label: Some(Cow::Borrowed(SUBTLE)),
         link_fg: Some(Cow::Borrowed(CYAN)),
         link_url: Some(Cow::Borrowed(SUBTLE)),
         blockquote_bar: Some(Cow::Borrowed(BORDER_STRONG)),
@@ -760,8 +762,10 @@ pub(crate) fn bokstav_markdown_theme() -> InkTheme {
         alert_important: Some(Cow::Borrowed(SYNTAX_KW)),
         alert_warning: Some(Cow::Borrowed(WARN)),
         alert_caution: Some(Cow::Borrowed(ACCENT)),
-        table_border: Some(Cow::Borrowed(BORDER_STRONG)),
+        table_border: Some(Cow::Borrowed(BORDER)),
         list_bullet: Some(Cow::Borrowed(CYAN)),
+        task_checked: Some(Cow::Borrowed(OK)),
+        task_unchecked: Some(Cow::Borrowed(SUBTLE)),
         thematic_break: Some(Cow::Borrowed(BORDER)),
     }
 }

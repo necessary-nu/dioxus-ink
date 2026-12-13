@@ -293,6 +293,7 @@ fn WelcomeBox(cols: usize) -> Element {
                 border_left: true,
                 border_right: true,
                 border_color: BORDER_STRONG,
+                border_background_color: GROUND,
                 column { width: left_w, padding_x: 1, padding_y: 1, gap: 1,
                     row { gap: 2,
                         column {
@@ -321,6 +322,7 @@ fn WelcomeBox(cols: usize) -> Element {
                     border_right: false,
                     border_left: true,
                     border_color: BORDER_STRONG,
+                    border_background_color: GROUND,
                     padding_x: 1,
                     row {
                         text { color: ACCENT, bold: true, "Ready in nplan" }

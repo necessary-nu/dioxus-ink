@@ -2124,4 +2124,33 @@ children (
             }
         )
     }
+
+    {
+        id bokstav-code-colors
+        title "Match Bokstav Doop palette in markdawn theme and bordered boxes"
+        kind @fix
+        sealed true
+        log (
+            {
+                at 2026-12-13T20:51:01.023651Z
+                author "brendan@necessary.nu"
+                kind @status
+                text "Todo → Doing (nplan start)"
+            }
+
+            {
+                at 2026-12-13T20:51:01.34326Z
+                author "brendan@necessary.nu"
+                kind @note
+                text "sealed — decomposition asserted complete (nplan seal)"
+            }
+
+            {
+                at 2026-12-13T20:52:37.600827Z
+                author "brendan@necessary.nu"
+                kind @status
+                text "Doing → Done (nplan complete)"
+            }
+        )
+    }
 )
