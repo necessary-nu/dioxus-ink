@@ -14,6 +14,9 @@ impl<W: Write> Output<W> {
         if !self.active {
             return Ok(());
         }
+        if restore && self.options.debug {
+            return self.debug_write(channel, data, stderr);
+        }
         let mut send = |output: &mut Self| {
             let target: &mut dyn Write = match channel {
                 Channel::Stdout => &mut output.writer,
@@ -21,14 +24,8 @@ impl<W: Write> Output<W> {
             };
             target.write_all(data).and_then(|_| target.flush())
         };
-        if !restore || !self.options.interactive || self.options.debug {
-            let result = send(self);
-            if restore && self.options.debug {
-                self.writer.write_all(self.history.as_bytes())?;
-                self.writer.write_all(self.live.join("\n").as_bytes())?;
-                self.writer.flush()?;
-            }
-            return result;
+        if !restore || !self.options.interactive {
+            return send(self);
         }
         let result = self.synchronized(|output| {
             let lines = output.live.clone();

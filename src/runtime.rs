@@ -32,6 +32,7 @@ use std::{
     collections::BTreeMap,
     io::{self, IsTerminal, Write},
     rc::Rc,
+    task::{Context, Waker},
     time::{Duration, Instant},
 };
 
@@ -175,18 +176,26 @@ impl<W: Write> Renderer<W> {
 
     // [spec:dtui:req:ink.runtime.frames]
     fn update(&mut self, mut request: Update) -> io::Result<()> {
+        // A debug commit can produce an empty DOM diff. Idle timer polls must stay silent.
+        let debug_commit = self.output.options.debug
+            && request == Update::Scheduled
+            && std::pin::pin!(self.dom.wait_for_work())
+                .poll(&mut Context::from_waker(Waker::noop()))
+                .is_ready();
         self.dom.render_immediate(&mut self.tree);
         self.stdin.settle()?;
         let requests = self.app.requests.peek();
         let messages = requests.logs.take();
         let cursor = requests.cursor;
         drop(requests);
-        let logged = !messages.is_empty();
+        let logged = messages.iter().any(|message| {
+            !self.output.options.debug || !matches!(message, writers::Message::Bytes { .. })
+        });
         writers::Delivery::Live.send(&mut self.output, &mut self.stderr, messages)?;
         self.output
             .set_paste(crate::input::paste_active(&self.dom))?;
         let dirty = self.tree.take_dirty();
-        let changed = dirty || self.output.cursor != cursor;
+        let changed = dirty || debug_commit || self.output.cursor != cursor;
         if request == Update::Scheduled
             && (logged || (dirty && self.output.has_static_output(&self.tree)))
         {
@@ -273,7 +282,7 @@ impl<W: Write> Renderer<W> {
     // [spec:dtui:req:ink.host.alternate]
     pub fn unmount(mut self) -> io::Result<i32> {
         let logs = self.app.requests.peek().logs.clone();
-        if self.frames.pending || !logs.borrow().is_empty() {
+        if self.output.options.debug || self.frames.pending || !logs.borrow().is_empty() {
             self.render()?;
         }
         let exit = self.app.requests.write().exit.take();

@@ -29,7 +29,7 @@ Ink 8.0.0 · [ink.js](https://unpkg.com/ink@8.0.0/build/ink.js) · [log-update.j
 | `Terminal.console` | Route console output around the live area with automatic restoration. | App logging is explicit. No interception of print macros or third-party logs. | Missing | — |
 | `Terminal.signal` | Run shutdown cleanup on process exit signals. | RawMode and Output rely on Rust drops. No signal-exit hook. | Missing | — |
 | `Terminal.cleanup` | Release keyboard modes, cursor, screen, listeners and stream ownership even as output shuts down. | Drop guards and explicit finish cover normal paths. A failed write can interrupt restoration. | Partial | [tty](cases.md#tty), [kitty](cases.md#kitty), [alternate](cases.md#alternate), [exit](cases.md#exit) |
-| `Terminal.debug` | Append diagnostic snapshots including static history. Bypass normal throttle. | Output keeps history. The host still paces timer work and suppresses identical snapshots. | Partial | [debug](cases.md#debug) |
+| `Terminal.debug` | Append diagnostic snapshots including static history. Bypass normal throttle. | `Output::debug_frame` appends each frame with the current permanent history. Replacing or removing the keyed list resets that history. | Mapped | [debug](cases.md#debug), [debug-updates](cases.md#debug-updates) |
 
 ## Element reference shape
 

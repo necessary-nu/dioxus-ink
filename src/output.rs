@@ -70,6 +70,7 @@ impl Options {
     }
 }
 
+mod debug;
 mod permanent;
 mod reader_live;
 mod sync;
@@ -147,6 +148,7 @@ pub struct Output<W: Write> {
     pub(crate) cursor: Option<(usize, usize)>,
     active: bool,
     history: String,
+    debug_group: Option<NodeId>,
     paste: bool,
 }
 
@@ -207,6 +209,7 @@ impl<W: Write> Output<W> {
             cursor: None,
             active: false,
             history: String::new(),
+            debug_group: None,
             paste: false,
         };
         output.resume()?;
@@ -223,7 +226,8 @@ impl<W: Write> Output<W> {
                 self.writer.write_all(b"\x1b[?1049h")?;
             }
             if self.options.stdout_is_tty
-                && (!self.options.live_reader() || self.options.alternate_screen)
+                && (self.options.alternate_screen
+                    || (!self.options.live_reader() && !self.options.debug))
             {
                 self.writer.write_all(b"\x1b[?25l")?;
             }
@@ -331,11 +335,17 @@ impl<W: Write> Output<W> {
         }
         let start = std::time::Instant::now();
         let opts = self.options;
-        let styled = opts.interactive && !opts.screen_reader;
+        let render_lines = |frame: &Frame| {
+            if opts.debug {
+                frame.string_rows()
+            } else {
+                frame.lines(opts.interactive)
+            }
+        };
         let depth = Depth::detect(Depth::TrueColor);
         let frame = tree.layout_at_depth(
             opts.columns,
-            if opts.interactive {
+            if opts.interactive && !opts.debug {
                 opts.rows
             } else {
                 usize::MAX
@@ -346,7 +356,7 @@ impl<W: Write> Output<W> {
         let live = if opts.screen_reader {
             tree.spoken(tree.roots())
         } else {
-            frame.lines(styled)
+            render_lines(&frame)
         };
         let pending = tree.pending(&self.lengths, opts.screen_reader);
         let mut permanent = String::new();
@@ -357,16 +367,15 @@ impl<W: Write> Output<W> {
             let lines = if opts.screen_reader {
                 tree.spoken(ids)
             } else {
-                tree.layout_roots(
+                render_lines(&tree.layout_roots(
                     opts.columns,
                     Target::Viewport(usize::MAX, depth),
                     Some((group, ids)),
-                )
-                .lines(styled)
+                ))
             };
             for line in lines {
                 permanent.push_str(&line);
-                permanent.push_str(if opts.interactive && !opts.live_reader() {
+                permanent.push_str(if opts.interactive && !opts.live_reader() && !opts.debug {
                     "\r\n"
                 } else {
                     "\n"
@@ -374,15 +383,25 @@ impl<W: Write> Output<W> {
             }
         }
         let duration = start.elapsed();
-        self.present(live, cursor, &permanent)?;
-        if let Some(callback) = &mut self.on_render {
-            callback(duration);
-        } else if let Some(callback) = opts.on_render {
-            callback(duration);
+        if opts.debug {
+            self.debug_frame(tree, &live, &pending, &permanent, duration)?;
+            self.live = live;
+            self.cursor = cursor;
+        } else {
+            self.present(live, cursor, &permanent)?;
+            self.report_frame(duration)?;
         }
-        self.writer.flush()?;
         tree.commit_items(&mut self.lengths, &pending);
         Ok(frame)
+    }
+
+    fn report_frame(&mut self, duration: std::time::Duration) -> io::Result<()> {
+        if let Some(callback) = &mut self.on_render {
+            callback(duration);
+        } else if let Some(callback) = self.options.on_render {
+            callback(duration);
+        }
+        self.writer.flush()
     }
 
     fn present(
@@ -398,27 +417,15 @@ impl<W: Write> Output<W> {
         }
         let mut out = String::new();
         let same = self.live == lines && self.cursor == cursor;
-        if self.options.debug {
-            self.history.push_str(permanent);
-            if !same || !permanent.is_empty() {
-                let snapshot = self.history.clone() + &lines.join("\n");
-                // Static commits and the ensuing live render are both visible in debug output.
-                if !permanent.is_empty() {
-                    out.push_str(&snapshot);
-                }
-                out.push_str(&snapshot);
+        if !permanent.is_empty() {
+            self.erase(&mut out);
+            out.push_str(permanent);
+            if self.options.alternate_screen {
+                self.history.push_str(permanent);
             }
-        } else {
-            if !permanent.is_empty() {
-                self.erase(&mut out);
-                out.push_str(permanent);
-                if self.options.alternate_screen {
-                    self.history.push_str(permanent);
-                }
-            }
-            if self.options.interactive && (!permanent.is_empty() || !same) {
-                self.redraw(&mut out, &lines, cursor);
-            }
+        }
+        if self.options.interactive && (!permanent.is_empty() || !same) {
+            self.redraw(&mut out, &lines, cursor);
         }
         if !out.is_empty() {
             self.synchronized(|output| output.writer.write_all(out.as_bytes()))?;
@@ -502,9 +509,7 @@ impl<W: Write> Output<W> {
         }
         self.active = false;
         let mut out = String::new();
-        if self.options.debug {
-            out.push_str(&self.history);
-            out.push_str(&self.live.join("\n"));
+        if self.options.debug && !self.options.interactive {
             out.push('\n');
         }
         if self.options.interactive {

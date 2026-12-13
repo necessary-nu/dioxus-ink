@@ -3,6 +3,7 @@ mod box_observers;
 mod children;
 mod colors;
 mod coverage;
+mod debug;
 mod escapes;
 mod frames;
 mod geometry;
@@ -150,6 +151,10 @@ const CASES: &[(&str, &str)] = &[
         "Static slices, absolute indices, shrinking and keyed remounts",
     ),
     ("debug", "debug output and custom writers"),
+    (
+        "debug-updates",
+        "debug writes and callbacks across identical renders, static history and exit",
+    ),
     ("host-mode", "stdout TTY, CI and interactive overrides"),
     (
         "sync",
@@ -236,6 +241,7 @@ fn main() -> std::io::Result<ExitCode> {
             match name {
                 "static-style" => static_style::run(),
                 "static-items" => static_items::run(),
+                "debug-updates" => debug::run(),
                 "children" => children::run(),
                 "width" => width::run(),
                 "palette" => colors::palette(),

@@ -13,6 +13,7 @@ import { readerLive } from './reader_live.mjs';
 import { raw } from './raw.mjs';
 import { labels } from './labels.mjs';
 import { staticStyle } from './static_style.mjs';
+import { debugUpdates } from './debug.mjs';
 import { staticItems } from './static_items.mjs';
 import { box, column, text, string, renderCases } from './strings.mjs';
 import { borderColors, custom, insets, metrics, refs } from './boxes.mjs';
@@ -679,6 +680,7 @@ async function compare() {
         rust('accessibility')
     );
     emit('static-style', ...await staticStyle(observe, terminal, rust));
+    emit('debug-updates', await debugUpdates(observe), rust('debug-updates'));
     emit('static-items', await staticItems(observe), rust('static-items'));
     emit('states', await readerStates(observe), rust('states'));
     emit('roles', await roles(observe), rust('roles'));
