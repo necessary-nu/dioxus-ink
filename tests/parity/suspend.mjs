@@ -13,7 +13,7 @@ import {
     useStdout,
 } from 'ink';
 
-function extractModes(bytes) {
+export function extractModes(bytes) {
     return {
         kitty: Array.from(bytes.matchAll(/\x1b\[([<>]\d*)u/g), (m) => m[1]),
         paste: Array.from(bytes.matchAll(/\x1b\[\?2004([hl])/g), (m) =>

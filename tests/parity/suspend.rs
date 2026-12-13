@@ -8,7 +8,7 @@ use std::{
 };
 
 #[derive(Clone, Default)]
-struct Gate(Rc<RefCell<GateState>>);
+pub(super) struct Gate(Rc<RefCell<GateState>>);
 
 #[derive(Default)]
 struct GateState {
@@ -17,7 +17,7 @@ struct GateState {
 }
 
 impl Gate {
-    fn resolve(&self) {
+    pub(super) fn resolve(&self) {
         let wakers = {
             let mut state = self.0.borrow_mut();
             state.ready = true;
@@ -28,7 +28,7 @@ impl Gate {
         }
     }
 
-    async fn wait(&self) {
+    pub(super) async fn wait(&self) {
         std::future::poll_fn(|cx| {
             let mut state = self.0.borrow_mut();
             if state.ready {
@@ -63,14 +63,14 @@ impl Write for Capture {
 }
 
 #[derive(Clone, Default)]
-struct ByteQueue(Rc<RefCell<VecDeque<u8>>>);
+pub(super) struct ByteQueue(Rc<RefCell<VecDeque<u8>>>);
 
 impl ByteQueue {
-    fn push(&self, text: &str) {
+    pub(super) fn push(&self, text: &str) {
         self.0.borrow_mut().extend(text.as_bytes());
     }
 
-    fn read_all(&self) -> String {
+    pub(super) fn read_all(&self) -> String {
         String::from_utf8(self.0.borrow_mut().drain(..).collect()).unwrap()
     }
 }
@@ -89,7 +89,7 @@ impl Read for ByteQueue {
     }
 }
 
-fn json_str(value: &str) -> String {
+pub(super) fn json_str(value: &str) -> String {
     let mut out = String::with_capacity(value.len() + 2);
     out.push('"');
     for ch in value.chars() {
@@ -107,7 +107,7 @@ fn json_str(value: &str) -> String {
     out
 }
 
-fn json_str_list(items: &[String]) -> String {
+pub(super) fn json_str_list(items: &[String]) -> String {
     let inner = items
         .iter()
         .map(|s| json_str(s))
@@ -166,7 +166,7 @@ fn extract_modes_json(bytes: &str) -> String {
     )
 }
 
-fn snapshot_json(label: &str, raw: &[String], chunk: &str) -> String {
+pub(super) fn snapshot_json(label: &str, raw: &[String], chunk: &str) -> String {
     format!(
         "{{\"label\":{},\"raw\":{},\"modes\":{}}}",
         json_str(label),

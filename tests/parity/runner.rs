@@ -34,6 +34,7 @@ mod reader_live;
 mod reader_order;
 mod refs;
 mod render_string;
+mod resume;
 mod roles;
 mod scenes;
 mod scheduler;
@@ -226,6 +227,10 @@ const CASES: &[(&str, &str)] = &[
         "useApp.suspendTerminal sync and async callbacks, mode release/restoration, silenced writes and input",
     ),
     (
+        "resume",
+        "useApp.suspendTerminal manual handle, repeated resume, repaint flush, scope disposal and nested rejection",
+    ),
+    (
         "buffers",
         "alternate screen eligibility, teardown writes, cursor and primary scrollback",
     ),
@@ -406,6 +411,7 @@ const RUNNERS: &[(&str, fn() -> std::io::Result<()>)] = &[
     ("viewport", viewport::run),
     ("clear", clear::run),
     ("suspend", suspend::run),
+    ("resume", resume::run),
     ("sync", sync::run),
     ("raw", raw::run),
     ("focus-identity", focus_identity::run),

@@ -1,5 +1,10 @@
+mod manual;
+#[cfg(test)]
+mod resume_tests;
 #[cfg(test)]
 mod tests;
+
+pub use manual::TerminalSuspension;
 
 use super::{App, Renderer, Update};
 use dioxus_core::prelude::*;
@@ -121,14 +126,24 @@ enum PendingRequest {
         start: AsyncStartFn,
         fail: Box<dyn FnOnce(io::Error)>,
     },
+    Manual {
+        accept: Box<dyn FnOnce(bool, u64)>,
+        fail: Box<dyn FnOnce(io::Error)>,
+    },
 }
 
 impl PendingRequest {
     fn fail(self, error: io::Error) {
         match self {
-            Self::Sync { fail, .. } | Self::Async { fail, .. } => fail(error),
+            Self::Sync { fail, .. } | Self::Async { fail, .. } | Self::Manual { fail, .. } => {
+                fail(error)
+            }
         }
     }
+}
+
+struct PendingResume {
+    finish: Option<FinishFn>,
 }
 
 struct ActiveCallback {
@@ -140,9 +155,18 @@ struct ActiveCallback {
 struct State {
     closed: bool,
     suspended: bool,
+    next_manual_id: u64,
+    active_manual: Option<u64>,
+    pending_resume: Option<PendingResume>,
     requests: VecDeque<PendingRequest>,
     active: Option<ActiveCallback>,
     pending_completions: Vec<FinishFn>,
+}
+
+impl State {
+    fn is_blocking_new_request(&self) -> bool {
+        self.suspended && self.pending_resume.is_none()
+    }
 }
 
 #[derive(Clone)]
@@ -159,6 +183,9 @@ impl Queue {
         Self(Rc::new(RefCell::new(State {
             closed: true,
             suspended: false,
+            next_manual_id: 0,
+            active_manual: None,
+            pending_resume: None,
             requests: VecDeque::new(),
             active: None,
             pending_completions: Vec::new(),
@@ -169,6 +196,9 @@ impl Queue {
         Self(Rc::new(RefCell::new(State {
             closed: false,
             suspended: false,
+            next_manual_id: 0,
+            active_manual: None,
+            pending_resume: None,
             requests: VecDeque::new(),
             active: None,
             pending_completions: Vec::new(),
@@ -185,7 +215,7 @@ impl Queue {
             drop(state);
             return SuspendFuture::ready(Ok(action()));
         }
-        if state.suspended {
+        if state.is_blocking_new_request() {
             return SuspendFuture::ready(Err(io::Error::other(NESTED_SUSPEND_ERROR)));
         }
         let slot = Completion::new();
@@ -213,7 +243,7 @@ impl Queue {
                 state: FutureState::DetachedAsync(Box::pin(action())),
             };
         }
-        if state.suspended {
+        if state.is_blocking_new_request() {
             return SuspendFuture::ready(Err(io::Error::other(NESTED_SUSPEND_ERROR)));
         }
         let slot = Completion::new();
@@ -307,18 +337,22 @@ impl Host {
         let state = self.0.0.borrow();
         state.suspended
             || state.active.is_some()
+            || state.active_manual.is_some()
+            || state.pending_resume.is_some()
             || !state.requests.is_empty()
             || !state.pending_completions.is_empty()
     }
 
     pub(super) fn close(&self) {
-        let (requests, active, completions) = {
+        let (requests, active, pending_resume, completions) = {
             let mut state = self.0.0.borrow_mut();
             state.closed = true;
             state.suspended = false;
+            state.active_manual = None;
             (
                 std::mem::take(&mut state.requests),
                 state.active.take(),
+                state.pending_resume.take(),
                 std::mem::take(&mut state.pending_completions),
             )
         };
@@ -330,6 +364,11 @@ impl Host {
         }
         if let Some(mut active) = active
             && let Some(finish) = active.finish.take()
+        {
+            finish();
+        }
+        if let Some(mut pending) = pending_resume
+            && let Some(finish) = pending.finish.take()
         {
             finish();
         }
@@ -387,6 +426,7 @@ impl<W: Write> Renderer<W> {
     pub(super) fn has_pending_suspend(&self) -> bool {
         self.suspend.has_pending_requests()
             || self.suspend.is_callback_done()
+            || self.suspend.has_pending_resume()
             || self.suspend.has_pending_completions()
     }
 
@@ -526,6 +566,7 @@ impl<W: Write> Renderer<W> {
         while !self.exit.is_started()
             && !self.is_suspended()
             && !self.suspend.has_active_callback()
+            && !self.suspend.has_pending_completions()
             && let Some(request) = self.suspend.pop_request()
         {
             match request {
@@ -537,6 +578,9 @@ impl<W: Write> Renderer<W> {
                             continue;
                         }
                     };
+                    if interactive {
+                        self.fail_queued_as_nested();
+                    }
                     match catch_unwind(AssertUnwindSafe(run)) {
                         Ok(finish) => {
                             if interactive {
@@ -566,6 +610,9 @@ impl<W: Write> Renderer<W> {
                             continue;
                         }
                     };
+                    if interactive {
+                        self.fail_queued_as_nested();
+                    }
                     let done = Rc::new(Cell::new(false));
                     let flag = done.clone();
                     let finish = self.dom.in_scope(ScopeId::ROOT, || {
@@ -587,15 +634,48 @@ impl<W: Write> Renderer<W> {
                     if self.suspend.is_callback_done() {
                         self.finish_async_suspend()?;
                     } else if self.is_suspended() {
-                        while let Some(nested) = self.suspend.pop_request() {
-                            nested.fail(io::Error::other(NESTED_SUSPEND_ERROR));
+                        self.fail_queued_as_nested();
+                        break;
+                    }
+                }
+                PendingRequest::Manual { accept, fail } => {
+                    let interactive = match self.begin_suspend() {
+                        Ok(value) => value,
+                        Err(error) => {
+                            fail(error);
+                            continue;
                         }
+                    };
+                    let id = if interactive {
+                        let id = self.suspend.activate_manual();
+                        self.fail_queued_as_nested();
+                        id
+                    } else {
+                        0
+                    };
+                    accept(interactive, id);
+                    self.dom.process_events();
+                    self.dom.render_immediate(&mut self.tree);
+                    crate::input::finish_commit(&self.dom);
+                    if self.is_suspended() {
+                        self.app.requests.peek().logs.borrow_mut().clear();
+                    }
+                    if self.suspend.has_pending_resume() {
+                        self.finish_manual_resume()?;
+                    } else if self.is_suspended() {
+                        self.fail_queued_as_nested();
                         break;
                     }
                 }
             }
         }
         Ok(())
+    }
+
+    fn fail_queued_as_nested(&self) {
+        while let Some(nested) = self.suspend.pop_request() {
+            nested.fail(io::Error::other(NESTED_SUSPEND_ERROR));
+        }
     }
 
     pub(super) fn release_suspend_completions(&mut self) {

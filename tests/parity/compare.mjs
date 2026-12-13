@@ -50,6 +50,7 @@ import { sessions } from './sessions.mjs';
 import { suspend } from './suspend.mjs';
 import { clear } from './clear.mjs';
 import { pipe } from './pipe.mjs';
+import { resume } from './resume.mjs';
 
 const {
     Spacer,
@@ -725,6 +726,7 @@ async function compare() {
     emit('viewport', ...await viewport(rust));
     emit('suspend', ...(await suspend(terminal, rust)));
     emit('clear', ...await clear(rust));
+    emit('resume', ...(await resume(terminal, rust)));
     emit('sync', ...await sync(observe, rust));
     for (const name of ['static', 'debug', 'inline', 'alternate']) {
         const analyze = async (bytes) => {

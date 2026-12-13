@@ -262,6 +262,12 @@ impl<W: Write> Renderer<W> {
                 }
                 if self.suspend.is_callback_done() {
                     self.finish_async_suspend()?;
+                    request = Update::Scheduled;
+                    debug_commit = false;
+                } else if self.suspend.has_pending_resume() {
+                    self.finish_manual_resume()?;
+                    request = Update::Scheduled;
+                    debug_commit = false;
                 } else if self.is_suspended() {
                     self.release_flush_waiters();
                     return Ok(());
@@ -287,7 +293,15 @@ impl<W: Write> Renderer<W> {
                 .cursor
                 .peek()
                 .has_pending_change(self.output.cursor);
-            if !dirty && !pending_logs && !cursor_changed && !self.frames.pending {
+            let pending_suspend = self.suspend.has_pending_requests()
+                || self.suspend.is_callback_done()
+                || self.suspend.has_pending_resume();
+            if !dirty
+                && !pending_logs
+                && !cursor_changed
+                && !self.frames.pending
+                && !pending_suspend
+            {
                 break;
             }
         }
@@ -296,10 +310,14 @@ impl<W: Write> Renderer<W> {
                 let had_suspend = self.suspend.has_pending_completions();
                 self.release_suspend_completions();
                 if had_suspend && !self.exit.is_started() && !self.is_suspended() {
+                    let dirty = self.has_dirty_dom();
                     self.dom.render_immediate(&mut self.tree);
                     crate::input::finish_commit(&self.dom);
-                    if !self.app.requests.peek().logs.borrow().is_empty() || self.has_dirty_dom() {
+                    if !self.app.requests.peek().logs.borrow().is_empty() || dirty {
                         self.deliver_and_draw(Update::Scheduled, false, false)?;
+                    }
+                    if self.suspend.has_pending_requests() {
+                        self.drain_suspend_requests()?;
                     }
                 }
                 if self.flush.is_unmounting() || self.exited() {

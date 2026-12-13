@@ -33,7 +33,7 @@ pub use string::{
     LayoutCleanup, LayoutEffectOutput, render_to_string, try_render_dom_to_string,
     try_render_to_string, use_layout_effect,
 };
-pub use suspend::SuspendFuture;
+pub use suspend::{SuspendFuture, TerminalSuspension};
 pub(crate) use writers::Channel;
 pub use writers::{OutputStream, use_stderr, use_stdout};
 
@@ -305,12 +305,17 @@ impl<W: Write> Renderer<W> {
         if self.handle_root_error()? {
             return Ok(());
         }
+        let mut resumed_now = false;
         if self.is_suspended() || self.suspend.has_active_callback() {
             if self.is_suspended() {
                 self.app.requests.peek().logs.borrow_mut().clear();
             }
             if self.suspend.is_callback_done() {
                 self.finish_async_suspend()?;
+                resumed_now = true;
+            } else if self.suspend.has_pending_resume() {
+                self.finish_manual_resume()?;
+                resumed_now = true;
             } else if self.is_suspended() {
                 if !self.flush.is_unmounting() && !self.exited() && self.flush.has_waiters() {
                     self.release_flush_waiters();
@@ -318,9 +323,19 @@ impl<W: Write> Renderer<W> {
                 return Ok(());
             }
         }
+        let commit_request = if resumed_now {
+            Update::Scheduled
+        } else {
+            request
+        };
+        let commit_debug = if resumed_now {
+            false
+        } else {
+            debug_commit || root_commit
+        };
         if !self.is_suspended() && self.suspend.has_pending_requests() {
             if !self.app.requests.peek().logs.borrow().is_empty() || self.frames.pending {
-                self.deliver_and_draw(Update::Flush, debug_commit || root_commit, true)?;
+                self.deliver_and_draw(Update::Flush, commit_debug, true)?;
             }
             self.drain_suspend_requests()?;
             if self.is_suspended() {
@@ -330,9 +345,9 @@ impl<W: Write> Renderer<W> {
         if (!self.flush.is_unmounting() && !self.exited() && self.flush.has_waiters())
             || self.suspend.has_pending_completions()
         {
-            return self.settle_flush(request, debug_commit || root_commit, drain_effects, false);
+            return self.settle_flush(commit_request, commit_debug, drain_effects, false);
         }
-        self.deliver_and_draw(request, debug_commit || root_commit, false)?;
+        self.deliver_and_draw(commit_request, commit_debug, false)?;
         Ok(())
     }
 

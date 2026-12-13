@@ -9,7 +9,7 @@ use std::{
 };
 
 #[derive(Clone, Default)]
-struct Gate(Rc<RefCell<GateState>>);
+pub(super) struct Gate(Rc<RefCell<GateState>>);
 
 #[derive(Default)]
 struct GateState {
@@ -18,7 +18,7 @@ struct GateState {
 }
 
 impl Gate {
-    fn resolve(&self) {
+    pub(super) fn resolve(&self) {
         let wakers = {
             let mut state = self.0.borrow_mut();
             state.ready = true;
@@ -29,7 +29,7 @@ impl Gate {
         }
     }
 
-    async fn wait(&self) {
+    pub(super) async fn wait(&self) {
         std::future::poll_fn(|cx| {
             let mut state = self.0.borrow_mut();
             if state.ready {
@@ -44,14 +44,14 @@ impl Gate {
 }
 
 #[derive(Clone, Default)]
-struct CaptureWriter {
+pub(super) struct CaptureWriter {
     bytes: Rc<RefCell<Vec<u8>>>,
-    hold_flush: Rc<Cell<bool>>,
+    pub(super) hold_flush: Rc<Cell<bool>>,
     pending_flush: Rc<Cell<bool>>,
 }
 
 impl CaptureWriter {
-    fn take(&self) -> String {
+    pub(super) fn take(&self) -> String {
         String::from_utf8(std::mem::take(&mut *self.bytes.borrow_mut())).unwrap()
     }
 }
@@ -77,14 +77,14 @@ impl Write for CaptureWriter {
 }
 
 #[derive(Clone, Default)]
-struct SharedQueue(Rc<RefCell<VecDeque<u8>>>);
+pub(super) struct SharedQueue(Rc<RefCell<VecDeque<u8>>>);
 
 impl SharedQueue {
-    fn push(&self, text: &str) {
+    pub(super) fn push(&self, text: &str) {
         self.0.borrow_mut().extend(text.as_bytes());
     }
 
-    fn drain_all(&self) -> String {
+    pub(super) fn drain_all(&self) -> String {
         String::from_utf8(self.0.borrow_mut().drain(..).collect()).unwrap()
     }
 }
