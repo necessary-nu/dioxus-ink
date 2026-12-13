@@ -14,6 +14,7 @@ mod scenes;
 mod scheduler;
 mod states;
 mod static_items;
+mod strings;
 mod width;
 mod writers;
 
@@ -212,7 +213,24 @@ fn main() -> std::io::Result<ExitCode> {
         Some("--full") => true,
         None => false,
         Some(name) => {
-            scenes::run(name)?;
+            match name {
+                "static-items" => static_items::run(),
+                "children" => children::run(),
+                "width" => width::run(),
+                "palette" => colors::palette(),
+                "states" => states::run(),
+                "roles" => roles::run(),
+                "geometry" => geometry::run(),
+                "refs" => refs::run(),
+                "scheduler" => scheduler::run(),
+                "render" => frames::run(),
+                "initial-streams" => initial_streams::run(),
+                "writers" => writers::run(),
+                "raw" => raw::run(),
+                "labels" => labels::run(),
+                "reader-live" => reader_live::run(),
+                _ => scenes::run(name),
+            }?;
             return Ok(ExitCode::SUCCESS);
         }
     };

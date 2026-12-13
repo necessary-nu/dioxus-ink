@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { PassThrough, Writable } from 'node:stream';
 import { setTimeout as delay } from 'node:timers/promises';
-import { createElement as h, useState, useRef, useLayoutEffect, Suspense } from 'react';
+import { createElement as h, useState, useLayoutEffect, Suspense } from 'react';
 import * as ink from 'ink';
 import xterm from '@xterm/headless';
 import { readerStates } from './states.mjs';
@@ -11,7 +11,8 @@ import { readerLive } from './reader_live.mjs';
 import { raw } from './raw.mjs';
 import { labels } from './labels.mjs';
 import { staticItems } from './static_items.mjs';
-import { escapes } from './escapes.mjs';
+import { box, column, text, string, renderCases } from './strings.mjs';
+import { borderColors, custom, insets, metrics, refs } from './boxes.mjs';
 import { depth, palette } from './colors.mjs';
 import { writers } from './writers.mjs';
 import { width } from './width.mjs';
@@ -19,13 +20,8 @@ import { geometry } from './geometry.mjs';
 import { scheduler } from './scheduler.mjs';
 
 const {
-    Box,
-    Text,
-    Newline,
     Spacer,
     Static,
-    Transform,
-    renderToString,
     render,
     useInput,
     usePaste,
@@ -36,8 +32,6 @@ const {
     useWindowSize,
     useCursor,
     useIsScreenReaderEnabled,
-    measureElement,
-    useBoxMetrics,
     useAnimation,
     useStdout,
     useStderr,
@@ -45,157 +39,7 @@ const {
     kittyModifiers,
 } = ink;
 const binary = process.argv[2];
-const text = (value, props) => h(Text, props, value);
-const box = (props, ...children) => h(Box, props, ...children);
-const column = (...children) => box({ flexDirection: 'column' }, ...children);
 const rust = (name) => execFileSync(binary, [name], { encoding: 'utf8', timeout: 8000 });
-const string = (element, columns) => renderToString(element, { columns });
-const renderCases = {
-    children: () => {
-        const between = (child) => box({ gap: 2 }, text('L'), child, text('R'));
-        const cases = [
-            between(h(Text)),
-            between(text('')),
-            between(''),
-            between(h(Text, null, 0, text(42))),
-            box({}, 'raw'),
-            ' ',
-            h(Text, null, 'x', text(box({}, text('bad')))),
-        ];
-        return cases.map((element) => {
-            try {
-                return string(element, 80);
-            } catch (error) {
-                return error.message;
-            }
-        }).join('\0');
-    },
-    components: () =>
-        string(
-            column(
-                box({}, h(Text, null, 'a', text('b')), h(Spacer), text('end')),
-                h(
-                    Transform,
-                    { transform: (s, i) => i + '-' + s },
-                    'line',
-                    h(Newline, { count: 2 }),
-                    'end'
-                )
-            ),
-            16
-        ),
-    flex: () =>
-        string(
-            box(
-                { paddingX: 1, gap: 1, height: 3, alignItems: 'center' },
-                box({ width: '50%', justifyContent: 'center' }, text('a')),
-                box({ marginLeft: 1, flexGrow: 1, justifyContent: 'flex-end' }, text('b'))
-            ),
-            16
-        ),
-    position: () =>
-        string(
-            box(
-                { flexDirection: 'row-reverse', flexWrap: 'wrap', gap: 1 },
-                ...['one', 'two', 'three'].map((s) => box({ width: 7 }, text(s))),
-                box({ display: 'none' }, text('hidden')),
-                box({ position: 'absolute', left: 0, top: 1 }, text('+'))
-            ),
-            16
-        ),
-    scroll: () =>
-        string(
-            box(
-                { width: 6, height: 1, overflow: 'hidden', contentOffsetX: 2, contentOffsetY: 1 },
-                box({ flexShrink: 0, width: 8, flexDirection: 'column' }, text('top\nA界bcdef'))
-            ),
-            8
-        ),
-    escapes,
-    wrap: () =>
-        string(
-            column(
-                h(Text, null, '界 e', text('\u0301'), ' test'),
-                text('a bcdefgh\nsecond', { wrap: 'hard' })
-            ),
-            6
-        ),
-    truncate: () =>
-        string(
-            column(
-                ...['truncate-start', 'truncate-middle', 'truncate-end', 'truncate'].map((wrap) =>
-                    text('abcdefgh\n1234567', { wrap })
-                )
-            ),
-            6
-        ),
-    borders: () =>
-        string(
-            column(
-                ...[
-                    'single',
-                    'round',
-                    'double',
-                    'bold',
-                    'singleDouble',
-                    'doubleSingle',
-                    'classic',
-                    'arrow',
-                ].map((borderStyle) =>
-                    box({ borderStyle, borderColor: 'red', borderBottom: false }, text('x'))
-                )
-            ),
-            6
-        ),
-    spans: () =>
-        string(
-            h(
-                Text,
-                { color: 'red', bold: true },
-                'R',
-                text('B', { color: 'blue', underline: true, backgroundColor: 'yellow' }),
-                text('I', { italic: true, strikethrough: true, dimColor: true, inverse: true })
-            ),
-            6
-        ),
-};
-
-async function borderColors() {
-    const frame = (stage) => box({
-        borderStyle: 'single',
-        width: 5,
-        height: 3,
-        borderColor: 'cyan',
-        borderBackgroundColor: 'magenta',
-        borderDimColor: stage !== 2,
-        ...(stage > 0 && stage < 4 ? {
-            borderTopColor: 'red',
-            borderRightColor: 'yellow',
-            borderBottomColor: 'green',
-            borderLeftColor: 'blue',
-            borderTopBackgroundColor: 'blue',
-            borderRightBackgroundColor: 'red',
-            borderBottomBackgroundColor: 'yellow',
-            borderLeftBackgroundColor: 'green',
-            borderTopDimColor: stage === 2,
-            borderRightDimColor: stage >= 2,
-            borderBottomDimColor: stage >= 2,
-            borderLeftDimColor: stage === 2,
-        } : {}),
-    }, text('x'));
-    const snapshots = [];
-    await observe(frame(0), { debug: true }, async (state, instance) => {
-        await instance.waitUntilRenderFlush();
-        snapshots.push(state.out);
-        for (let stage = 1; stage <= 4; stage++) {
-            state.out = '';
-            instance.rerender(frame(stage));
-            await instance.waitUntilRenderFlush();
-            snapshots.push(state.out);
-        }
-    });
-    return snapshots.join('\n');
-}
 
 async function observe(element, options = {}, drive = async () => {}) {
     const stdin = Object.assign(new PassThrough(), {
@@ -255,138 +99,6 @@ async function windowSize() {
         }
     });
     return sizes.join('|');
-}
-
-async function metrics() {
-    let element;
-    function Measured() {
-        const ref = useRef(null);
-        const b = useBoxMetrics(ref);
-        useLayoutEffect(() => {
-            element = measureElement(ref.current);
-        });
-        return column(
-            box(
-                { ref, marginLeft: 1, borderStyle: 'single', width: '50%', paddingX: 1 },
-                text('box')
-            ),
-            text([b.width, b.height, b.clientWidth, b.clientHeight].join(' '))
-        );
-    }
-    const result = await observe(h(Measured));
-    const { x, y, width, height, clientWidth, clientHeight } = element;
-    return (
-        [x, y, width, height, clientWidth, clientHeight].join(' ') + '\n' + result.out.slice(0, -1)
-    );
-}
-
-async function refs() {
-    const seen = new Map();
-    const lines = [];
-    let readings;
-    function Panel({ stage }) {
-        const primary = useRef(null);
-        const sibling = useRef(null);
-        const a = useBoxMetrics(primary);
-        const b = useBoxMetrics(sibling);
-        useLayoutEffect(() => {
-            readings = [[primary, a], [sibling, b]];
-        });
-        const order = ['ab', 'ba', 'bc', 'b', 'bc', 'bc', 'bc'][stage];
-        return box(
-            { marginLeft: 1, marginTop: 1, paddingLeft: 2, paddingTop: 1 },
-            ...[...order].map(key => box({
-                key,
-                id: 'duplicate',
-                borderStyle: 'single',
-                height: 3,
-                width: { a: 4, b: 6, c: 5 }[key],
-                ref: key === 'b' ? sibling : stage === 5 ? null : primary,
-            }))
-        );
-    }
-    await observe(h(Panel, { stage: 0 }), {}, async (_, app) => {
-        for (let stage = 0; stage <= 6; stage++) {
-            if (stage > 0) app.rerender(h(Panel, { stage }));
-            await app.waitUntilRenderFlush();
-            for (const [{ current }, local] of readings) {
-                if (!current) {
-                    if (local.hasMeasured) throw Error('Detached box still has metrics');
-                    lines.push('-');
-                    continue;
-                }
-                if (!local.hasMeasured) throw Error('Mounted box has no metrics');
-                if (!seen.has(current)) seen.set(current, seen.size);
-                const m = measureElement(current);
-                lines.push([
-                    seen.get(current), m.x, m.y, m.width, m.height, m.clientWidth, m.clientHeight,
-                    local.left, local.top, local.width, local.height, local.clientWidth, local.clientHeight,
-                ].join(' '));
-            }
-        }
-    });
-    return lines.join('\n') + '\n';
-}
-
-async function insets() {
-    async function snapshot(step, fresh) {
-        const panel = { current: null };
-        const marker = { current: null };
-        const view = (i) => box(
-            { borderStyle: 'single', height: 7 },
-            box(
-                {
-                    key: 'panel', ref: panel, marginLeft: 3, marginTop: 1,
-                    ...(i < 2 ? { position: ['static', 'relative'][i], width: 5, height: 3 } : {}),
-                    ...(i < 3 ? { top: 1, left: 1 } : {}),
-                },
-                text('O'), box({ ref: marker, position: 'absolute', top: 1, left: 1 }, text('+'))
-            )
-        );
-        let sizes;
-        const start = fresh ? step : 0;
-        const result = await observe(view(start), {}, async (_, instance) => {
-            for (let i = start + 1; i <= step; i++) {
-                instance.rerender(view(i));
-                await instance.waitUntilRenderFlush();
-            }
-            sizes = [panel, marker].map(ref => {
-                const m = measureElement(ref.current);
-                return [m.x, m.y, m.width, m.height].join(' ');
-            });
-        });
-        return sizes.join('\n') + '\n' + result.out;
-    }
-    let result = '';
-    for (let step = 0; step < 4; step++) {
-        const updated = await snapshot(step, false);
-        if (updated !== await snapshot(step, true)) throw Error('Ink style removal at step ' + step);
-        result += updated;
-    }
-    return result;
-}
-
-async function custom() {
-    const borderStyle = {
-        topLeft: 'AA', top: 'ab', topRight: 'TT', right: 'rt',
-        bottomRight: 'RB', bottom: '=-', bottomLeft: 'BL', left: 'lt',
-    };
-    const sizes = [];
-    function Panel({ index, width, ...options }) {
-        const ref = useRef(null);
-        useLayoutEffect(() => {
-            const m = measureElement(ref.current);
-            sizes[index] = [m.width, m.height, m.clientWidth, m.clientHeight].join(' ');
-        });
-        return box({ ref, borderStyle, width, height: 4, ...options }, text('x'));
-    }
-    const result = await observe(column(
-        h(Panel, { index: 0, width: 5 }),
-        h(Panel, { index: 1, width: 5, borderLeft: false, borderBottom: false }),
-        h(Panel, { index: 2, width: 2 }),
-        h(Panel, { index: 3, width: 4, borderRight: false, borderTop: false })
-    ));
-    return sizes.join('\n') + '\n' + result.out;
 }
 
 async function kitty() {
@@ -927,7 +639,7 @@ async function compare() {
         ];
     });
     emit('width', await width(observe), rust('width'));
-    emit('refs', await refs(), rust('refs'));
+    emit('refs', await refs(observe), rust('refs'));
     emit('geometry', await geometry(observe), rust('geometry'));
     emit('window', windows.map(([js]) => js), windows.map(([, rs]) => rs));
     const levels = ['0', '1', '2', '3'].map((level) => {
@@ -950,11 +662,12 @@ async function compare() {
     }
     emit(
         'border-colors',
-        await terminal([await borderColors()]),
+        await terminal([await borderColors(observe)]),
         await terminal([rust('border-colors')]),
     );
     emit('scheduler', await scheduler(observe, controlledClock), rust('scheduler'));
-    for (const fn of [metrics, keys, focus, clock, custom, insets]) emit(fn.name, await fn(), rust(fn.name));
+    for (const fn of [metrics, custom, insets]) emit(fn.name, await fn(observe), rust(fn.name));
+    for (const fn of [keys, focus, clock]) emit(fn.name, await fn(), rust(fn.name));
     emit(
         'accessibility',
         (await observe(h(Accessible), { isScreenReaderEnabled: true })).out,
