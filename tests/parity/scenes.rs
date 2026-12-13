@@ -688,6 +688,7 @@ pub fn run(name: &str) -> io::Result<()> {
         "kitty" => return kitty(),
         "clock" => return ticks(),
         "render" => return render_metrics(),
+        "host-mode" => return host_mode(),
         "streams" => return streams(),
         "incremental" => return incremental(),
         "exit" => return exits(),
@@ -727,6 +728,25 @@ fn logging() -> Element {
         app.log_error("warning");
     });
     rsx! {text { "live" }}
+}
+
+fn host_mode() -> io::Result<()> {
+    fn ready() -> Element {
+        use_app().exit(Ok(0));
+        rsx! { text { "ready" } }
+    }
+    match std::env::args().nth(2).as_deref() {
+        Some("auto") => dioxus_tui::runtime::run(ready)?,
+        Some(mode @ ("on" | "off")) => run_with_options(
+            ready,
+            Options {
+                interactive: mode == "on",
+                ..Default::default()
+            },
+        )?,
+        _ => return Err(io::Error::other("expected auto, on or off")),
+    };
+    Ok(())
 }
 
 fn streams() -> io::Result<()> {

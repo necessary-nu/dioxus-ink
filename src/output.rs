@@ -17,6 +17,9 @@ pub struct Options {
     pub columns: usize,
     pub rows: usize,
     pub interactive: bool,
+    /// Custom interactive writers are treated as terminals unless explicitly marked as pipes.
+    /// The built-in host detects stdout independently of the interactive override.
+    pub stdout_is_tty: bool,
     pub alternate_screen: bool,
     pub debug: bool,
     pub incremental: bool,
@@ -37,6 +40,7 @@ impl Default for Options {
             columns: 80,
             rows: 24,
             interactive: false,
+            stdout_is_tty: true,
             alternate_screen: false,
             debug: false,
             incremental: false,
@@ -46,6 +50,22 @@ impl Default for Options {
             exit_on_ctrl_c: true,
             max_fps: 30,
             on_render: None,
+        }
+    }
+}
+
+impl Options {
+    /// Select Ink's output defaults for a custom writer. Setting `interactive`
+    /// afterwards overrides CI and TTY detection without changing the writer's capabilities.
+    // [spec:dtui:req:ink.host.mode]
+    pub fn for_output(stdout_is_tty: bool) -> Self {
+        let ci = ["CI", "CONTINUOUS_INTEGRATION"]
+            .iter()
+            .any(|key| std::env::var_os(key).is_some_and(|value| value != "0" && value != "false"));
+        Self {
+            interactive: stdout_is_tty && !ci,
+            stdout_is_tty,
+            ..Self::default()
         }
     }
 }
@@ -223,7 +243,9 @@ impl<W: Write> Output<W> {
             if self.options.alternate_screen {
                 self.writer.write_all(b"\x1b[?1049h")?;
             }
-            self.writer.write_all(b"\x1b[?25l")?;
+            if self.options.stdout_is_tty {
+                self.writer.write_all(b"\x1b[?25l")?;
+            }
             if self.options.kitty_keyboard {
                 write!(
                     self.writer,
@@ -263,7 +285,7 @@ impl<W: Write> Output<W> {
 
     fn erase(&mut self, out: &mut String) {
         if self.options.interactive && !self.options.debug && !self.live.is_empty() {
-            if self.cursor.is_some() {
+            if self.options.stdout_is_tty && self.cursor.is_some() {
                 out.push_str("\x1b[?25l");
             }
             move_to(out, self.cursor_row, 0, 0);
@@ -428,7 +450,9 @@ impl<W: Write> Output<W> {
     }
 
     fn redraw(&mut self, out: &mut String, lines: &[String], cursor: Option<(usize, usize)>) {
-        out.push_str("\x1b[?25l");
+        if self.options.stdout_is_tty {
+            out.push_str("\x1b[?25l");
+        }
         if self.options.incremental && !self.live.is_empty() {
             self.update_rows(out, lines);
         } else {
@@ -436,7 +460,9 @@ impl<W: Write> Output<W> {
             out.push_str(&lines.join("\r\n"));
             self.cursor_row = lines.len().saturating_sub(1);
         }
-        if let Some((x, y)) = cursor.filter(|&(x, y)| x < self.options.columns && y < lines.len()) {
+        if let Some((x, y)) = cursor.filter(|&(x, y)| {
+            self.options.stdout_is_tty && x < self.options.columns && y < lines.len()
+        }) {
             move_to(out, self.cursor_row, y, x);
             self.cursor_row = y;
             out.push_str("\x1b[?25h");
@@ -478,7 +504,9 @@ impl<W: Write> Output<W> {
                 out.push_str("\x1b[?2004l");
                 self.paste = false;
             }
-            out.push_str("\x1b[?25h");
+            if self.options.stdout_is_tty {
+                out.push_str("\x1b[?25h");
+            }
             if self.options.alternate_screen {
                 out.push_str("\x1b[?1049l");
             }
@@ -525,6 +553,69 @@ mod tests {
             screen_reader: false,
             ..Options::default()
         }
+    }
+
+    // [spec:dtui:req:ink.host.mode/test]
+    #[test]
+    fn output_mode_respects_ci_and_explicit_overrides() -> Result<(), String> {
+        struct Writes {
+            tty: bool,
+            setting: Option<bool>,
+            output: String,
+        }
+
+        fn capture(tty: bool, setting: Option<bool>) -> Writes {
+            let mut options = Options::for_output(tty);
+            if let Some(interactive) = setting {
+                options.interactive = interactive;
+            }
+            let mut bytes = vec![];
+            let mut out = Output::new(&mut bytes, options).unwrap();
+            for frame in ["first", "last"] {
+                out.present(vec![frame.to_owned()], None, "").unwrap();
+            }
+            out.finish().unwrap();
+            drop(out);
+            Writes {
+                tty,
+                setting,
+                output: String::from_utf8(bytes).unwrap(),
+            }
+        }
+
+        fn verify(
+            Writes {
+                tty,
+                setting,
+                output,
+            }: Writes,
+        ) -> Result<(), String> {
+            let ci = ["CI", "CONTINUOUS_INTEGRATION"].iter().any(|key| {
+                !matches!(
+                    std::env::var(key).as_deref(),
+                    Err(std::env::VarError::NotPresent) | Ok("0" | "false")
+                )
+            });
+            let interactive = setting.unwrap_or(tty && !ci);
+            if output.contains("first") != interactive
+                || !output.contains("last")
+                || output.contains("\x1b[?25l") != (interactive && tty)
+                || output.contains("\x1b[?25h") != (interactive && tty)
+                || (!interactive && output != "last\n")
+            {
+                return Err(format!(
+                    "tty {tty}, setting {setting:?}, CI {ci}, output {output:?}"
+                ));
+            }
+            Ok(())
+        }
+
+        for tty in [false, true] {
+            for setting in [None, Some(true), Some(false)] {
+                verify(capture(tty, setting))?;
+            }
+        }
+        Ok(())
     }
 
     // [spec:dtui:req:output.inline/test]

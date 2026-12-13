@@ -185,6 +185,13 @@ impl_evidence (
     ), rule_versions_seen (
         {id dtui:req:ink.host.incremental, version 0}
     )}
+    {id ink.host.mode, covered_rules (
+        dtui:req:ink.host.mode
+    ), covered_claims (
+        {impl_name rust, rule dtui:req:ink.host.mode}
+    ), rule_versions_seen (
+        {id dtui:req:ink.host.mode, version 0}
+    )}
     {id ink.input.kitty-flags, covered_rules (
         dtui:req:ink.input.kitty-flags
     ), covered_claims (

@@ -81,6 +81,7 @@ const CASES: &[(&str, &str)] = &[
         "alternate screen and terminal suspension/resumption",
     ),
     ("debug", "debug output and custom writers"),
+    ("host-mode", "stdout TTY, CI and interactive overrides"),
     (
         "streams",
         "useStdout, useStderr, custom streams and logging during redraw",

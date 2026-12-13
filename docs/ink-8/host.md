@@ -16,7 +16,7 @@ Ink 8.0.0 · [ink.js](https://unpkg.com/ink@8.0.0/build/ink.js) · [log-update.j
 
 | Feature | Ink behavior | Dioxus counterpart or gap | Status | Comparisons |
 | --- | --- | --- | --- | --- |
-| `Terminal.CI` | CI detection selects non-interactive output by default even on a TTY. CI=false opts out. | run ignores CI and checks terminal status only. Set interactive explicitly on Options. | Missing | — |
+| `Terminal.CI` | CI detection selects non-interactive output by default even on a TTY. CI=false opts out. | `run` and `Options::for_output` check CI and CONTINUOUS_INTEGRATION. Values 0 and false disable each switch. | Mapped | [host-mode](cases.md#host-mode) |
 | `Terminal.pipe` | Write permanent items as they arrive. Write final live text at exit. | `Output::present` and finish implement this for a driven session. run unmounts immediately without a TTY. | Partial | [static](cases.md#static) |
 | `Terminal.inline` | Keep earlier terminal lines intact while replacing live rows. | `Output::erase` and redraw operate relative to the live region. | Mapped | [inline](cases.md#inline) |
 | `Terminal.alternate` | Require interactive output to a TTY. Enter a separate buffer and restore the primary buffer on exit. | Output trusts the interactive option, including for custom writers. | Partial | [alternate](cases.md#alternate) |

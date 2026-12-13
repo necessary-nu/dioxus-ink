@@ -207,32 +207,34 @@ impl Drop for RawMode {
 }
 
 pub fn run(app: fn() -> Element) -> io::Result<i32> {
-    let interactive = io::stdin().is_terminal() && io::stdout().is_terminal();
+    let options = Options::for_output(io::stdout().is_terminal());
     run_with_options(
         app,
         Options {
-            interactive,
             columns: 0,
             rows: 0,
-            ..Default::default()
+            ..options
         },
     )
 }
 
 pub fn run_with_options(app: fn() -> Element, mut options: Options) -> io::Result<i32> {
-    let raw = options.interactive && !terminal::is_raw_mode_enabled()?;
+    options.stdout_is_tty = io::stdout().is_terminal();
+    let read_events = options.interactive && io::stdin().is_terminal();
+    let raw = read_events && !terminal::is_raw_mode_enabled()?;
     if raw {
         terminal::enable_raw_mode()?;
     }
     let _guard = RawMode(raw);
-    if options.interactive && options.kitty_keyboard {
-        options.kitty_keyboard = terminal::supports_keyboard_enhancement().unwrap_or(false);
-    }
+    options.kitty_keyboard = options.kitty_keyboard
+        && read_events
+        && options.stdout_is_tty
+        && terminal::supports_keyboard_enhancement().unwrap_or(false);
     let mut renderer = Renderer::mount(VirtualDom::new(app), io::stdout(), options)?;
     let period = Duration::from_secs_f64(1. / f64::from(options.max_fps.clamp(1, 1000)));
     let start = Instant::now();
     let mut last = start;
-    while options.interactive && !renderer.exited() {
+    while read_events && !renderer.exited() {
         if event::poll(period.saturating_sub(last.elapsed()))? {
             match event::read()? {
                 Event::Resize(w, h) => renderer.resize(w.into(), h.into())?,

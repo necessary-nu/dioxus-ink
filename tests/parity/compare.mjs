@@ -579,6 +579,19 @@ async function clock() {
     return log;
 }
 
+async function hostModes(command) {
+    const cases = JSON.parse(execFileSync('python3', ['-B', 'host_mode.py', ...command], {
+        encoding: 'utf8',
+        timeout: 30000,
+    }));
+    for (const [name, bytes] of Object.entries(cases)) {
+        const modes = Array.from(bytes.matchAll(/\x1b\[\?25([lh])/g), (match) => match[1]);
+        const transitions = modes.filter((mode, i) => modes[i - 1] !== mode);
+        cases[name] = [transitions, await terminal([bytes], 40)];
+    }
+    return cases;
+}
+
 async function streams() {
     let log, error;
     function Logging() {
@@ -784,6 +797,11 @@ async function compare() {
         emit(name, await analyze(await jobs(name)), await analyze(rust(name)));
     }
     emit('incremental', await changes(await incremental()), await changes(rust('incremental')));
+    emit(
+        'host-mode',
+        await hostModes([process.execPath, 'compare.mjs', 'host-mode']),
+        await hostModes([binary, 'host-mode'])
+    );
     emit('streams', await streams(), rust('streams'));
     emit('render', await renderMetrics(), rust('render'));
     emit('exit', await exits(), rust('exit'));
@@ -796,6 +814,13 @@ if (binary === 'window') {
 } else if (binary === 'tty') {
     const app = render(h(Interactive), { interactive: true, kittyKeyboard: { mode: 'disabled' } });
     await app.waitUntilExit();
+} else if (binary === 'host-mode') {
+    const mode = process.argv[3];
+    const options = mode === 'auto' ? {} : { interactive: mode === 'on' };
+    const session = render(text('ready'), { patchConsole: false, ...options });
+    await session.waitUntilRenderFlush();
+    session.unmount();
+    await session.waitUntilExit();
 } else {
     await compare();
 }
