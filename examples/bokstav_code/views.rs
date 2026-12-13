@@ -88,7 +88,7 @@ const PLAN_ROWS: &[(&str, &str, &str, &str, &str, bool)] = &[
 const SHORTCUT_ROWS: &[(&str, &str, &str, &str)] = &[
     ("Shift+Tab ", "cycle mode     ", "^O   ", "toggle diffs"),
     ("Enter     ", "send / queue   ", "Esc  ", "cancel stream"),
-    ("PgUp/PgDn ", "switch turns   ", "/    ", "slash palette"),
+    ("PgUp/PgDn ", "scroll chat    ", "/    ", "slash palette"),
     ("F1-4      ", "switch screen  ", "^C   ", "quit (^Q)"),
 ];
 
@@ -461,6 +461,15 @@ pub(crate) fn WelcomeView(cols: usize, rows: usize, spin_idx: u64) -> Element {
     }
 }
 
+#[derive(Clone, PartialEq)]
+pub(crate) struct TurnSnapshot {
+    pub(crate) prompt: String,
+    pub(crate) time: &'static str,
+    pub(crate) show_sample_tools: bool,
+    pub(crate) blocks: Vec<StreamBlock>,
+    pub(crate) streaming: bool,
+}
+
 #[component]
 fn StreamingMarkdown(blocks: Vec<StreamBlock>, streaming: bool) -> Element {
     let mut renderer = InkRenderer::default()
@@ -470,7 +479,7 @@ fn StreamingMarkdown(blocks: Vec<StreamBlock>, streaming: bool) -> Element {
         renderer = renderer.with_highlighter(highlighter);
     }
     rsx! {
-        column { padding_left: 2, gap: 1, flex_shrink: 1,
+        column { padding_left: 2, gap: 1, flex_shrink: 0,
             for block in blocks.iter() {
                 column { key: "{block.id}",
                     {renderer.render_node(&block.node)}
@@ -485,67 +494,80 @@ fn StreamingMarkdown(blocks: Vec<StreamBlock>, streaming: bool) -> Element {
 
 #[component]
 pub(crate) fn SessionView(
-    prompt: String,
-    time: &'static str,
-    show_sample_tools: bool,
+    turns: Vec<TurnSnapshot>,
     expanded_tools: bool,
-    blocks: Vec<StreamBlock>,
     streaming: bool,
     cancelled: bool,
+    block_count: usize,
     provisional_blocks: usize,
     tokens: usize,
-    turn_index: usize,
-    turn_count: usize,
     queued_count: usize,
+    scroll_y: usize,
+    max_scroll: usize,
+    auto_follow: bool,
     spin_idx: u64,
     toast: Option<String>,
+    viewport_ref: BoxRef,
+    content_ref: BoxRef,
     tools_toggle_ref: BoxRef,
+    bottom_ref: BoxRef,
 ) -> Element {
     let spinner = ["✶", "✸", "✹", "✺", "✹", "✷"][(spin_idx as usize) % 6];
-    let block_count = blocks.len();
-    let turn_badge = if turn_count > 1 {
-        format!("turn {}/{turn_count} · PgUp/PgDn", turn_index + 1)
-    } else {
-        "^O toggle details".to_owned()
-    };
     let queue_label = match queued_count {
-        0 => "0 queued".to_owned(),
-        1 => "1 queued prompt".to_owned(),
-        n => format!("{n} queued prompts"),
+        0 => String::new(),
+        1 => " · 1 queued".to_owned(),
+        n => format!(" · {n} queued"),
+    };
+    let scroll_label = if max_scroll == 0 {
+        if queued_count == 0 {
+            "wheel / PgUp scroll".to_owned()
+        } else {
+            format!("{queued_count} queued")
+        }
+    } else if auto_follow {
+        format!("scroll {max_scroll}/{max_scroll}{queue_label}")
+    } else {
+        format!("↑ scroll {scroll_y}/{max_scroll} · ↓ bottom{queue_label}")
     };
 
     rsx! {
-        column { flex_grow: 1, padding_x: 1, padding_top: 1, overflow_y: "hidden",
-            PromptTurn { message: prompt, time, dimmed: false }
-            if show_sample_tools {
-                row { box_ref: tools_toggle_ref, padding_x: 1, margin_top: 1, flex_shrink: 0,
-                    text { color: WARN, "✦ " }
-                    text { color: SUBTLE, italic: true, "Thought for 2.4s — checked SessionHandle::on_key and ComposerState draft queue" }
-                    spacer {}
-                    text { color: SUBTLE, "{turn_badge}" }
-                }
-                if expanded_tools {
-                    column { padding_x: 1, flex_shrink: 0,
-                        ToolHead { dot_color: OK, name: "Update", target: "crates/bokstav-client/src/session.rs", meta: "+5 -1 · 31ms", dimmed: false }
-                        DiffBlock { lines: SESSION_DIFF, dimmed: false }
-                        ToolHead { dot_color: OK, name: "Bash", target: "./x test --filter cancel_turn", meta: "exit 0 · 2/2 passed", dimmed: false }
+        column { flex_grow: 1, flex_shrink: 1, padding_x: 1, padding_top: 1, overflow_y: "hidden",
+            column {
+                box_ref: viewport_ref,
+                flex_grow: 1,
+                flex_shrink: 1,
+                overflow_y: "hidden",
+                content_offset_y: scroll_y,
+                column { box_ref: content_ref, width: "100%", flex_shrink: 0, gap: 1,
+                    for (idx, turn) in turns.into_iter().enumerate() {
+                        column { key: "{idx}", width: "100%", flex_shrink: 0,
+                            PromptTurn { message: turn.prompt, time: turn.time, dimmed: false }
+                            if turn.show_sample_tools {
+                                row { box_ref: tools_toggle_ref, padding_x: 1, margin_top: 1, flex_shrink: 0,
+                                    text { color: WARN, "✦ " }
+                                    text { color: SUBTLE, italic: true, "Thought for 2.4s — checked SessionHandle::on_key and ComposerState draft queue" }
+                                    spacer {}
+                                    text { color: SUBTLE, "^O toggle details" }
+                                }
+                                if expanded_tools {
+                                    column { padding_x: 1, flex_shrink: 0,
+                                        ToolHead { dot_color: OK, name: "Update", target: "crates/bokstav-client/src/session.rs", meta: "+5 -1 · 31ms", dimmed: false }
+                                        DiffBlock { lines: SESSION_DIFF, dimmed: false }
+                                        ToolHead { dot_color: OK, name: "Bash", target: "./x test --filter cancel_turn", meta: "exit 0 · 2/2 passed", dimmed: false }
+                                    }
+                                } else {
+                                    row { padding_x: 1, flex_shrink: 0,
+                                        text { color: OK, "● " }
+                                        text { color: DIM, "2 tool calls collapsed (Update session.rs +5 -1 · Bash 2/2 passed)" }
+                                    }
+                                }
+                            }
+                            column { padding_x: 1, margin_top: 1, flex_shrink: 0,
+                                StreamingMarkdown { blocks: turn.blocks, streaming: turn.streaming }
+                            }
+                        }
                     }
-                } else {
-                    row { padding_x: 1, flex_shrink: 0,
-                        text { color: OK, "● " }
-                        text { color: DIM, "2 tool calls collapsed (Update session.rs +5 -1 · Bash 2/2 passed)" }
-                    }
                 }
-            } else if turn_count > 1 {
-                row { padding_x: 1, margin_top: 1, flex_shrink: 0,
-                    text { color: ACCENT, bold: true, "● " }
-                    text { color: DIM, "markdawn streaming response" }
-                    spacer {}
-                    text { color: SUBTLE, "{turn_badge}" }
-                }
-            }
-            column { padding_x: 1, margin_top: 1, flex_grow: 1, flex_shrink: 1, overflow_y: "hidden",
-                StreamingMarkdown { blocks, streaming }
             }
             row { width: "100%", padding_x: 1, flex_shrink: 0,
                 if let Some(msg) = toast {
@@ -563,7 +585,9 @@ pub(crate) fn SessionView(
                     text { color: DIM, "Done · {block_count} markdawn blocks committed (↓ {tokens} tok)" }
                 }
                 spacer {}
-                text { color: if queued_count > 0 { ACTION } else { SUBTLE }, "{queue_label}" }
+                row { box_ref: bottom_ref, flex_shrink: 0,
+                    text { color: if !auto_follow && max_scroll > 0 { ACTION } else if queued_count > 0 { ACTION } else { SUBTLE }, "{scroll_label}" }
+                }
             }
         }
     }

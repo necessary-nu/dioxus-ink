@@ -2182,4 +2182,33 @@ children (
             }
         )
     }
+
+    {
+        id bokstav-code-scroll-theme
+        title "Real scrollable transcript, Bokstav syntax theme, and long Rust/Silo/URL demo"
+        kind @feat
+        sealed true
+        log (
+            {
+                at 2026-12-13T21:24:49.936935Z
+                author "brendan@necessary.nu"
+                kind @status
+                text "Todo → Doing (nplan start)"
+            }
+
+            {
+                at 2026-12-13T21:24:50.237641Z
+                author "brendan@necessary.nu"
+                kind @note
+                text "sealed — decomposition asserted complete (nplan seal)"
+            }
+
+            {
+                at 2026-12-13T21:29:17.197451Z
+                author "brendan@necessary.nu"
+                kind @status
+                text "Doing → Done (nplan complete)"
+            }
+        )
+    }
 )

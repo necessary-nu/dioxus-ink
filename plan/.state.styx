@@ -75,6 +75,7 @@ rule_versions (
 derived_priorities (
     {id bokstav-code-colors, priority 0, derived_at 2026-12-13T20:52:44.075147Z}
     {id bokstav-code-example, priority 0, derived_at 2026-12-13T20:23:08.405408Z}
+    {id bokstav-code-scroll-theme, priority 0, derived_at 2026-12-13T21:29:29.084053Z}
     {id bokstav-code-streaming, priority 0, derived_at 2026-12-13T20:41:51.673388Z}
     {id comparison-doc, priority 1, derived_at 2026-12-13T19:01:38.817177Z}
     {id elements, priority 0, derived_at 2026-12-13T12:51:52.847681Z}
@@ -161,6 +162,7 @@ assertions (
     {id bokstav-code-streaming, kind @complete, author "brendan@necessary.nu", at 2026-12-13T20:38:34.667316Z}
     {id bokstav-code-colors, kind @complete, author "brendan@necessary.nu", at 2026-12-13T20:52:37.600827Z}
     {id ink-mouse-support, kind @complete, author "brendan@necessary.nu", at 2026-12-13T21:07:56.942932Z}
+    {id bokstav-code-scroll-theme, kind @complete, author "brendan@necessary.nu", at 2026-12-13T21:29:17.197451Z}
 )
 
 impl_evidence (

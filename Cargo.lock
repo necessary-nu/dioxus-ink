@@ -885,7 +885,7 @@ checksum = "b3bd0dd2cd90571056fdb71f6275fada10131182f84899f4b2a916e565d81d86"
 [[package]]
 name = "markdawn"
 version = "0.1.0"
-source = "git+https://github.com/necessary-nu/markdawn?rev=52a3bc16932578d55e56c7af49f0ccc34d2d0904#52a3bc16932578d55e56c7af49f0ccc34d2d0904"
+source = "git+https://github.com/necessary-nu/markdawn?rev=5e73d7f6ab5d52f62e4e6a1b0e9547f74c08c887#5e73d7f6ab5d52f62e4e6a1b0e9547f74c08c887"
 dependencies = [
  "base64",
  "block2",

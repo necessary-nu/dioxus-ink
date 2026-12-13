@@ -1,5 +1,5 @@
 use crate::{
-    ACCENT, ACTION, BORDER, BokstavCode, CYAN, GROUND, OK, SOFT, SUBTLE,
+    ACCENT, ACTION, BORDER, BokstavCode, CYAN, GROUND, OK, SOFT, SUBTLE, SURFACE, SYNTAX_KW, WARN,
     engine::{
         CHUNK_BYTES, COMMANDS, ComposerState, DEMO_STREAM_MD, MarkdownStream, Mode, Screen,
         bokstav_markdown_theme, build_markdown_response, filtered_commands,
@@ -64,6 +64,11 @@ fn screen_mode_theme_and_command_helpers() {
     let theme = bokstav_markdown_theme();
     assert_eq!(theme.text_fg.as_deref(), Some(SOFT));
     assert_eq!(theme.surface_bg.as_deref(), Some(GROUND));
+    assert_eq!(theme.code_block_bg.as_deref(), Some(SURFACE));
+    assert_eq!(theme.syntax_keyword.as_deref(), Some(SYNTAX_KW));
+    assert_eq!(theme.syntax_function.as_deref(), Some(ACTION));
+    assert_eq!(theme.syntax_type.as_deref(), Some(WARN));
+    assert_eq!(theme.syntax_string.as_deref(), Some(OK));
     assert_eq!(theme.headings[0].as_deref(), Some(ACCENT));
     assert_eq!(theme.headings[1].as_deref(), Some(ACTION));
     assert_eq!(theme.inline_code_fg.as_deref(), Some(CYAN));
@@ -190,15 +195,15 @@ fn streaming_markdawn_turn_queue_and_esc_cancel() -> io::Result<()> {
     type_text(&mut view, "queued follow up")?;
     view.input(Input::Key(Key::press(KeyCode::Enter)))?;
     let queued = view.frame.plain();
-    assert!(queued.contains("1 queued prompt"));
+    assert!(queued.contains("1 queued"));
     assert!(queued.contains("Queued prompt"));
 
-    for step in 61..=110u64 {
+    for step in 1..=25u64 {
         view.tick(Duration::from_millis(step * 45))?;
     }
     let next_turn = view.frame.plain();
     assert!(next_turn.contains("queued follow up"));
-    assert!(next_turn.contains("turn 3/3"));
+    assert!(next_turn.contains("3 turns"));
 
     type_text(&mut view, "keep this draft")?;
     view.input(Input::Key(Key::press(KeyCode::Escape)))?;
@@ -207,9 +212,8 @@ fn streaming_markdawn_turn_queue_and_esc_cancel() -> io::Result<()> {
     assert!(cancelled.contains("keep this draft"));
 
     view.input(Input::Key(Key::press(KeyCode::PageUp)))?;
-    assert!(view.frame.plain().contains("turn 2/3"));
+    assert!(view.frame.plain().contains("↑ scroll"));
     view.input(Input::Key(Key::press(KeyCode::PageDown)))?;
-    assert!(view.frame.plain().contains("turn 3/3"));
 
     view.unmount()?;
     Ok(())
@@ -235,14 +239,19 @@ fn session_tools_toggle_and_slash_commands() -> io::Result<()> {
 
     view.input(Input::Key(Key::press(KeyCode::Tab)))?;
     view.input(Input::Key(Key::press(KeyCode::Enter)))?;
-    for step in 1..=60u64 {
+    for step in 1..=140u64 {
         view.tick(Duration::from_millis(step * 45))?;
     }
-    let demo = view.frame.plain();
-    assert!(demo.contains("Streaming markdawn — Rust & Silo"));
-    assert!(demo.contains("pub fn apply_delta"));
-    assert!(demo.contains(":fn countdown"));
-    assert!(demo.contains("Done ·"));
+    let bottom = view.frame.plain();
+    assert!(bottom.contains("https://github.com/necessary-nu/markdawn"));
+    assert!(bottom.contains("Done ·"));
+
+    for _ in 0..4 {
+        view.input(Input::Key(Key::press(KeyCode::PageUp)))?;
+    }
+    let mid = view.frame.plain();
+    assert!(mid.contains(":fn countdown") || mid.contains("pub fn apply_delta"));
+    assert!(mid.contains("↑ scroll"));
 
     type_text(&mut view, "/clear")?;
     view.input(Input::Key(Key::press(KeyCode::Enter)))?;
@@ -426,11 +435,14 @@ fn live_resize_reflows_streaming_markdawn_layout() -> io::Result<()> {
     type_text(&mut view, "/demo")?;
     view.input(Input::Key(Key::press(KeyCode::Enter)))?;
 
-    for step in 1..=60u64 {
+    for step in 1..=140u64 {
         view.tick(Duration::from_millis(step * 45))?;
     }
-    assert!(view.frame.plain().contains("pub fn apply_delta"));
-    assert!(view.frame.plain().contains(":fn countdown"));
+    assert!(
+        view.frame
+            .plain()
+            .contains("https://github.com/necessary-nu/markdawn")
+    );
 
     view.resize(96, 28)?;
     let narrow = view.frame.plain();
@@ -441,7 +453,7 @@ fn live_resize_reflows_streaming_markdawn_layout() -> io::Result<()> {
     view.resize(136, 38)?;
     let wide = view.frame.plain();
     assert_eq!(view.frame.rows.len(), 38);
-    assert!(wide.contains("Streaming markdawn — Rust & Silo"));
+    assert!(wide.contains("https://github.com/necessary-nu/markdawn"));
 
     view.unmount()?;
     Ok(())
@@ -509,23 +521,44 @@ fn mouse_clicks_and_wheel_controls() -> io::Result<()> {
 
     let (dx, dy) = find_cell(&view.frame, "❯ /demo");
     view.input(Input::Mouse(Mouse::down(MouseButton::Left, dx + 1, dy)))?;
-    for step in 1..=60u64 {
+    for step in 1..=140u64 {
         view.tick(Duration::from_millis(step * 45))?;
     }
-    assert!(view.frame.plain().contains("pub fn apply_delta"));
-    assert!(view.frame.plain().contains(":fn countdown"));
-    assert!(view.frame.plain().contains("turn 2/2"));
+    assert!(
+        view.frame
+            .plain()
+            .contains("https://github.com/necessary-nu/markdawn")
+    );
+    assert!(view.frame.plain().contains("2 turns"));
 
-    view.input(Input::Mouse(Mouse::scroll_up(20, 10)))?;
-    assert!(view.frame.plain().contains("turn 1/2"));
+    let mut saw_silo = false;
+    let mut saw_rust = false;
+    for _ in 0..35 {
+        view.input(Input::Mouse(Mouse::scroll_up(20, 10)))?;
+        let text = view.frame.plain();
+        saw_silo |= text.contains(":fn countdown");
+        saw_rust |= text.contains("pub fn apply_delta");
+    }
+    assert!(saw_silo, "scrolling up should reveal Silo block");
+    assert!(saw_rust, "scrolling up should reveal Rust block");
+    assert!(view.frame.plain().contains("↑ scroll"));
+
     let (tx, ty) = find_cell(&view.frame, "Thought for 2.4s");
     view.input(Input::Mouse(Mouse::down(MouseButton::Left, tx + 2, ty)))?;
     assert!(view.frame.plain().contains("2 tool calls collapsed"));
 
+    let (bx, by) = find_cell(&view.frame, "↓ bottom");
+    view.input(Input::Mouse(Mouse::down(MouseButton::Left, bx + 2, by)))?;
+    assert!(
+        view.frame
+            .plain()
+            .contains("https://github.com/necessary-nu/markdawn")
+    );
+
     view.input(Input::Key(Key::press(KeyCode::Function(3))))?;
     let (ax, ay) = find_cell(&view.frame, "2. Yes, and don't ask again");
     view.input(Input::Mouse(Mouse::down(MouseButton::Left, ax + 3, ay)))?;
-    for step in 61..=110u64 {
+    for step in 141..=200u64 {
         view.tick(Duration::from_millis(step * 45))?;
     }
     assert!(

@@ -11,7 +11,8 @@ mod views;
 
 use engine::{Screen, SessionEngine, filtered_commands, initial_screen};
 use views::{
-    ApprovalView, ChoiceLine, Composer, FooterBar, PaletteView, SessionView, TopBar, WelcomeView,
+    ApprovalView, ChoiceLine, Composer, FooterBar, PaletteView, SessionView, TopBar, TurnSnapshot,
+    WelcomeView,
 };
 
 pub(crate) const GROUND: &str = "#14162c";
@@ -52,9 +53,18 @@ pub(crate) fn BokstavCode() -> Element {
     let claim_ref = use_box_ref();
     let mode_ref = use_box_ref();
     let composer_ref = use_box_ref();
+    let viewport_ref = use_box_ref();
+    let content_ref = use_box_ref();
     let tools_toggle_ref = use_box_ref();
+    let bottom_ref = use_box_ref();
     let approval_refs = [use_box_ref(), use_box_ref(), use_box_ref()];
     let palette_refs = [use_box_ref(), use_box_ref(), use_box_ref(), use_box_ref()];
+
+    let viewport_metrics = use_box_metrics(viewport_ref);
+    let content_metrics = use_box_metrics(content_ref);
+    if let (Some(vp), Some(content)) = (viewport_metrics, content_metrics) {
+        engine.write().sync_scroll_bounds(vp.height, content.height);
+    }
 
     let anim_active = {
         let eng = engine.read();
@@ -68,6 +78,9 @@ pub(crate) fn BokstavCode() -> Element {
     }
 
     use_input(true, move |key| {
+        if let (Some(vp), Some(content)) = (viewport_ref.measure(), content_ref.measure()) {
+            engine.write().sync_scroll_bounds(vp.height, content.height);
+        }
         engine.write().handle_key(key, app);
         rev += 1;
     });
@@ -77,6 +90,9 @@ pub(crate) fn BokstavCode() -> Element {
     });
     use_mouse(true, move |mouse| {
         let mut eng = engine.write();
+        if let (Some(vp), Some(content)) = (viewport_ref.measure(), content_ref.measure()) {
+            eng.sync_scroll_bounds(vp.height, content.height);
+        }
         match mouse.kind {
             MouseKind::ScrollUp => eng.handle_mouse_scroll(true),
             MouseKind::ScrollDown => eng.handle_mouse_scroll(false),
@@ -89,8 +105,13 @@ pub(crate) fn BokstavCode() -> Element {
                     eng.switch_screen(Screen::Palette);
                 } else if mode_ref.contains(mouse.x, mouse.y) {
                     eng.mode = eng.mode.next();
+                } else if eng.screen == Screen::Session && bottom_ref.contains(mouse.x, mouse.y) {
+                    eng.jump_to_bottom();
                 } else if eng.screen == Screen::Session
-                    && tools_toggle_ref.contains(mouse.x, mouse.y)
+                    && viewport_ref.contains(mouse.x, mouse.y)
+                    && tools_toggle_ref
+                        .measure()
+                        .is_some_and(|m| m.contains(mouse.x, mouse.y.saturating_add(eng.scroll_y)))
                 {
                     eng.expanded_tools = !eng.expanded_tools;
                 } else if eng.screen == Screen::Approval {
@@ -134,17 +155,26 @@ pub(crate) fn BokstavCode() -> Element {
         Vec::new()
     };
 
-    let turn = eng.active_turn();
-    let turn_prompt = turn.prompt.clone();
-    let turn_time = turn.time;
-    let turn_sample_tools = turn.show_sample_tools;
-    let turn_blocks = turn.stream.blocks.clone();
-    let turn_streaming = !turn.stream.finished;
-    let turn_cancelled = turn.cancelled;
-    let turn_provisional = turn.stream.provisional_count();
-    let turn_tokens = turn.stream.approx_tokens();
-    let turn_index = eng.viewing_turn;
+    let latest = eng.latest_turn();
+    let turn_blocks_len = latest.stream.blocks.len();
+    let turn_cancelled = latest.cancelled;
+    let turn_provisional = latest.stream.provisional_count();
+    let turn_tokens = latest.stream.approx_tokens();
     let turn_count = eng.turns.len();
+    let turns: Vec<TurnSnapshot> = eng
+        .turns
+        .iter()
+        .map(|turn| TurnSnapshot {
+            prompt: turn.prompt.clone(),
+            time: turn.time,
+            show_sample_tools: turn.show_sample_tools,
+            blocks: turn.stream.blocks.clone(),
+            streaming: !turn.stream.finished,
+        })
+        .collect();
+    let scroll_y = eng.scroll_y;
+    let max_scroll = eng.max_scroll;
+    let auto_follow = eng.auto_follow;
     let queued_count = eng.queued.len();
     let expanded_tools = eng.expanded_tools;
     let toast = eng.toast.clone();
@@ -158,19 +188,15 @@ pub(crate) fn BokstavCode() -> Element {
     };
     let context = match active {
         Screen::Welcome => "0/200k (0%) · ready".to_owned(),
-        Screen::Session => format!(
-            "{} blocks · {} tok · turn {}/{}",
-            turn_blocks.len(),
-            turn_tokens,
-            turn_index + 1,
-            turn_count
-        ),
+        Screen::Session => {
+            format!("{turn_blocks_len} blocks · {turn_tokens} tok · {turn_count} turns")
+        }
         Screen::Approval | Screen::Palette => "46k/200k (23%) · $0.61".to_owned(),
     };
     let footer_hints = match active {
         Screen::Welcome => "Enter send · Shift+Tab mode · F1-F4 screens · ^C quit",
-        Screen::Session if streaming => "Enter queue · Esc interrupt · ^O details · F1-F4",
-        Screen::Session => "Enter send · /demo · ^O details · F1-F4 screens",
+        Screen::Session if streaming => "Enter queue · Esc interrupt · Wheel/PgUp scroll",
+        Screen::Session => "Enter send · /demo · Wheel/PgUp scroll · ^O details",
         Screen::Approval => "1/2/3 choose · Enter confirm · Esc cancel · F1-F4",
         Screen::Palette => "↑/↓ select · Tab complete · Enter run · Esc close",
     };
@@ -189,21 +215,23 @@ pub(crate) fn BokstavCode() -> Element {
                 Screen::Welcome => rsx! { WelcomeView { cols, rows, spin_idx: anim.frame / 4 } },
                 Screen::Session => rsx! {
                     SessionView {
-                        prompt: turn_prompt,
-                        time: turn_time,
-                        show_sample_tools: turn_sample_tools,
+                        turns,
                         expanded_tools,
-                        blocks: turn_blocks,
-                        streaming: turn_streaming,
+                        streaming,
                         cancelled: turn_cancelled,
+                        block_count: turn_blocks_len,
                         provisional_blocks: turn_provisional,
                         tokens: turn_tokens,
-                        turn_index,
-                        turn_count,
                         queued_count,
+                        scroll_y,
+                        max_scroll,
+                        auto_follow,
                         spin_idx: anim.frame / 3,
                         toast,
+                        viewport_ref,
+                        content_ref,
                         tools_toggle_ref,
+                        bottom_ref,
                     }
                 },
                 Screen::Approval => rsx! {

@@ -1,12 +1,12 @@
 use crate::{
     ACCENT, ACTION, ACTION_TINT, BORDER, BORDER_STRONG, CYAN, DIFF_ADD_BG, DIM, GROUND, OK, SOFT,
-    SUBTLE, SYNTAX_KW, WARN, WARN_BG,
+    SUBTLE, SURFACE, SYNTAX_KW, WARN, WARN_BG,
 };
 use dioxus_ink::prelude::*;
 use markdawn::{CorrelationId, InkTheme, Node, Parser, StreamItem, VecSink};
 use std::{borrow::Cow, collections::VecDeque};
 
-pub(crate) const CHUNK_BYTES: usize = 16;
+pub(crate) const CHUNK_BYTES: usize = 28;
 
 pub(crate) const SESSION_STREAM_MD: &str = "\
 Updated `SessionHandle::on_key` and `ComposerState::restore_draft` so pressing **Esc** cancels the active `nrun` turn without dropping queued input:
@@ -24,29 +24,64 @@ Updated `SessionHandle::on_key` and `ComposerState::restore_draft` so pressing *
 ";
 
 pub(crate) const DEMO_STREAM_MD: &str = "\
-## Streaming `markdawn` — Rust & Silo
+## Streaming `markdawn` — Rust, Silo & Live Scrolling
 
-Incremental `markdawn::Parser::push_str` with live `ntreesitter` syntax highlighting:
+Rendered natively by [markdawn](https://github.com/necessary-nu/markdawn) inside [dioxus-ink](https://github.com/necessary-nu/dioxus-ink) (source: https://github.com/necessary-nu/dioxus-ink). Every chunk streams through `Parser::push_str`, emits keyed `CorrelationId` deltas, and highlights with `ntreesitter`.
+
+### 1. Rust — Incremental Stream Delta & Hit-Testing
 
 ```rust
+use dioxus_ink::prelude::*;
+use markdawn::{CorrelationId, Node, StreamItem};
+
+/// Apply one incremental markdawn delta to the live block list.
 pub fn apply_delta(blocks: &mut Vec<StreamBlock>, item: StreamItem<Node<()>>) {
     match item {
-        StreamItem::Upsert(e) => upsert_block(blocks, e.id, e.node),
+        StreamItem::Upsert(e) => {
+            if let Some(slot) = blocks.iter_mut().find(|b| b.id == e.id) {
+                slot.provisional = e.provisional;
+                slot.node = e.node;
+            } else {
+                blocks.push(StreamBlock::from_emission(e));
+            }
+        }
         StreamItem::Delete { id } => blocks.retain(|b| b.id != id),
     }
 }
+
+pub fn hit_test_scrolled(target: BoxRef, mouse: Mouse, scroll_y: usize) -> bool {
+    target
+        .measure()
+        .is_some_and(|m| m.contains(mouse.x, mouse.y.saturating_add(scroll_y)))
+}
 ```
 
+### 2. Silo — Stack Effects, Pattern Matching & Quotations
+
 ```silo
-# Stack-typed countdown with algebraic effects
+# Stack-typed classification and algebraic effect loop in Silo
 :fn describe ( IntKind -> Str )
   :match
     | 0     => \"zero\"
-    | 1..10 => \"a few\"
+    | 1     => \"one\"
+    | 2..10 => \"a few\"
     | _     => \"many\"
   :end
 :end
 
+:fn make-adder ( IntKind -> [IntKind -> IntKind] )
+  pop-> delta
+  [ delta + ]
+:end
+
+:fn distance ( F64 F64 F64 F64 -> F64 )
+  pop-> y2 pop-> x2 pop-> y1 pop-> x1
+  x2 x1 - pop-> dx
+  y2 y1 - pop-> dy
+  dx dx * dy dy * + sqrt
+:end
+
+# Loops with runtime exit conditions declare +Div alongside +Console
 :fn countdown ( IntKind -> ) +Console +Div
   :loop
     dup 0 <= :if drop :break :end
@@ -54,12 +89,34 @@ pub fn apply_delta(blocks: &mut Vec<StreamBlock>, item: StreamItem<Node<()>>) {
     1 -
   :end
 :end
+
+10 make-adder pop-> add10
+5 add10 .call
 ```
 
-| Stage | Engine | Behavior |
-| :--- | :--- | :--- |
-| Stream | `markdawn` | Keyed `CorrelationId` deltas |
-| Highlight | `ntreesitter` | Live `rust` + `silo` grammars |
+### 3. Renderer Pipeline Summary
+
+| Stage | Crate | Primitive | Behavior |
+| :--- | :--- | :--- | :--- |
+| Stream | `markdawn` | `Parser::push_str` | Emits `Upsert` / `Delete` deltas |
+| Highlight | `ntreesitter` | `rust` + `silo` | Bokstav pastel `InkTheme` spans |
+| Layout | `dioxus-ink` | `taffy` flexbox | Reflows live on terminal resize |
+| Viewport | `dioxus-ink` | `content_offset_y` | Smooth wheel & PgUp/PgDn scroll |
+| Mouse | `dioxus-ink` | `use_mouse` | SGR 1006 clicks & wheel events |
+
+### 4. Interactive Checklist
+
+- [x] Continuous scrollable transcript (wheel up/down, `PgUp`/`PgDn`)
+- [x] Live streaming `markdawn` blocks with auto-follow at bottom
+- [x] Harmonized Bokstav pastel syntax highlighting for Rust & Silo
+- [x] Clickable OSC 8 hyperlinks: [markdawn repo](https://github.com/necessary-nu/markdawn)
+- [ ] Type a follow-up prompt below while scrolling or streaming
+
+> [!TIP]
+> Scroll with your mouse wheel or `PgUp`/`PgDn` to inspect the full Rust and Silo blocks above, or scroll back to the bottom to re-enable auto-follow.
+
+> [!NOTE]
+> Bare GFM autolink URL: https://github.com/necessary-nu/markdawn — supported via OSC 8 terminal links.
 ";
 
 pub(crate) const APPROVAL_RESULT_MD: &str = "\
@@ -366,7 +423,10 @@ pub(crate) struct SessionEngine {
     pub(crate) selected: usize,
     pub(crate) expanded_tools: bool,
     pub(crate) turns: Vec<Turn>,
-    pub(crate) viewing_turn: usize,
+    pub(crate) scroll_y: usize,
+    pub(crate) auto_follow: bool,
+    pub(crate) max_scroll: usize,
+    pub(crate) viewport_height: usize,
     pub(crate) queued: VecDeque<String>,
     pub(crate) toast: Option<String>,
     pub(crate) decision: Option<String>,
@@ -407,7 +467,10 @@ impl SessionEngine {
             selected: 0,
             expanded_tools: true,
             turns: vec![initial_turn],
-            viewing_turn: 0,
+            scroll_y: 0,
+            auto_follow: true,
+            max_scroll: 0,
+            viewport_height: 24,
             queued: VecDeque::new(),
             toast: None,
             decision: None,
@@ -417,9 +480,34 @@ impl SessionEngine {
         }
     }
 
-    pub(crate) fn active_turn(&self) -> &Turn {
-        let idx = self.viewing_turn.min(self.turns.len().saturating_sub(1));
-        &self.turns[idx]
+    pub(crate) fn latest_turn(&self) -> &Turn {
+        self.turns.last().expect("at least one turn exists")
+    }
+
+    pub(crate) fn sync_scroll_bounds(&mut self, viewport_height: usize, content_height: usize) {
+        self.viewport_height = viewport_height.max(1);
+        self.max_scroll = content_height.saturating_sub(self.viewport_height);
+        if self.auto_follow {
+            self.scroll_y = self.max_scroll;
+        } else {
+            self.scroll_y = self.scroll_y.min(self.max_scroll);
+        }
+    }
+
+    pub(crate) fn scroll_by(&mut self, delta: isize) {
+        if self.max_scroll == 0 {
+            self.scroll_y = 0;
+            self.auto_follow = true;
+            return;
+        }
+        let next = (self.scroll_y as isize + delta).clamp(0, self.max_scroll as isize) as usize;
+        self.scroll_y = next;
+        self.auto_follow = next >= self.max_scroll;
+    }
+
+    pub(crate) fn jump_to_bottom(&mut self) {
+        self.scroll_y = self.max_scroll;
+        self.auto_follow = true;
     }
 
     pub(crate) fn is_streaming(&self) -> bool {
@@ -462,7 +550,7 @@ impl SessionEngine {
             }
             Screen::Session => {
                 self.mode = Mode::AcceptEdits;
-                self.viewing_turn = self.turns.len().saturating_sub(1);
+                self.auto_follow = true;
                 if self.turns.len() == 1 && self.turns[0].stream.finished && !self.snapshot_mode {
                     self.turns[0].stream = MarkdownStream::new(SESSION_STREAM_MD);
                     self.turns[0].stream.step(CHUNK_BYTES * 2);
@@ -508,7 +596,7 @@ impl SessionEngine {
             stream,
             cancelled: false,
         });
-        self.viewing_turn = self.turns.len() - 1;
+        self.auto_follow = true;
         self.screen = Screen::Session;
         self.mode = Mode::AcceptEdits;
         self.toast = None;
@@ -522,14 +610,7 @@ impl SessionEngine {
 
     pub(crate) fn handle_mouse_scroll(&mut self, up: bool) {
         match self.screen {
-            Screen::Session => {
-                if up {
-                    self.viewing_turn = self.viewing_turn.saturating_sub(1);
-                } else {
-                    let max = self.turns.len().saturating_sub(1);
-                    self.viewing_turn = (self.viewing_turn + 1).min(max);
-                }
-            }
+            Screen::Session => self.scroll_by(if up { -3 } else { 3 }),
             Screen::Approval | Screen::Palette => {
                 self.move_selection(if up { -1 } else { 1 });
             }
@@ -610,11 +691,12 @@ impl SessionEngine {
                 self.composer.cursor = self.composer.text.len();
             }
             KeyCode::PageUp if self.screen == Screen::Session => {
-                self.viewing_turn = self.viewing_turn.saturating_sub(1);
+                let page = (self.viewport_height / 2).max(4) as isize;
+                self.scroll_by(-page);
             }
             KeyCode::PageDown if self.screen == Screen::Session => {
-                let max = self.turns.len().saturating_sub(1);
-                self.viewing_turn = (self.viewing_turn + 1).min(max);
+                let page = (self.viewport_height / 2).max(4) as isize;
+                self.scroll_by(page);
             }
             KeyCode::Tab if self.screen == Screen::Palette => {
                 let list = filtered_commands(&self.composer.text);
@@ -697,7 +779,7 @@ impl SessionEngine {
                         stream,
                         cancelled: false,
                     });
-                    self.viewing_turn = self.turns.len() - 1;
+                    self.auto_follow = true;
                     self.screen = Screen::Session;
                     self.mode = Mode::AcceptEdits;
                     self.toast = Some(msg.to_owned());
@@ -746,7 +828,7 @@ impl SessionEngine {
                     stream,
                     cancelled: false,
                 });
-                self.viewing_turn = self.turns.len() - 1;
+                self.auto_follow = true;
                 self.screen = Screen::Session;
                 self.mode = Mode::AcceptEdits;
                 self.toast = None;
@@ -767,7 +849,8 @@ impl SessionEngine {
                 };
                 fresh.stream.step(CHUNK_BYTES * 2);
                 self.turns = vec![fresh];
-                self.viewing_turn = 0;
+                self.scroll_y = 0;
+                self.auto_follow = true;
                 self.queued.clear();
                 self.switch_screen(Screen::Welcome);
             }
@@ -812,8 +895,18 @@ pub(crate) fn bokstav_markdown_theme() -> InkTheme {
         inline_code_fg: Some(Cow::Borrowed(CYAN)),
         inline_code_bg: None,
         code_block_fg: Some(Cow::Borrowed(SOFT)),
-        code_block_border: Some(Cow::Borrowed(BORDER)),
+        code_block_bg: Some(Cow::Borrowed(SURFACE)),
+        code_block_border: Some(Cow::Borrowed(BORDER_STRONG)),
         code_block_label: Some(Cow::Borrowed(SUBTLE)),
+        syntax_keyword: Some(Cow::Borrowed(SYNTAX_KW)),
+        syntax_function: Some(Cow::Borrowed(ACTION)),
+        syntax_type: Some(Cow::Borrowed(WARN)),
+        syntax_string: Some(Cow::Borrowed(OK)),
+        syntax_comment: Some(Cow::Borrowed(SUBTLE)),
+        syntax_constant: Some(Cow::Borrowed(CYAN)),
+        syntax_attribute: Some(Cow::Borrowed(WARN)),
+        syntax_escape: Some(Cow::Borrowed(CYAN)),
+        syntax_label: Some(Cow::Borrowed(ACCENT)),
         link_fg: Some(Cow::Borrowed(CYAN)),
         link_url: Some(Cow::Borrowed(SUBTLE)),
         blockquote_bar: Some(Cow::Borrowed(BORDER_STRONG)),
