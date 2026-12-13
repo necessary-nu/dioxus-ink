@@ -4,7 +4,10 @@ use std::{
     rc::Rc,
 };
 
+mod focus;
 mod kitty;
+pub(crate) use focus::finish_focus_commit;
+pub use focus::{Focus, FocusOptions, use_focus};
 pub use kitty::{KittyFlags, KittyModifiers};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -74,7 +77,6 @@ pub enum Input {
 enum Target {
     Key(Callback<Key>),
     Paste(Callback<String>),
-    Focus(String),
 }
 
 #[derive(Clone)]
@@ -88,8 +90,7 @@ struct Registration {
 struct State {
     next: Cell<usize>,
     registrations: RefCell<Vec<Registration>>,
-    enabled: Cell<bool>,
-    focused: Signal<Option<String>>,
+    focus: focus::Registry,
 }
 
 impl State {
@@ -122,8 +123,7 @@ pub fn use_focus_manager() -> FocusManager {
         FocusManager(Rc::new(State {
             next: Cell::new(0),
             registrations: RefCell::default(),
-            enabled: Cell::new(true),
-            focused: Signal::new_in_scope(None, ScopeId::ROOT),
+            focus: focus::Registry::new(),
         }))
     })
 }
@@ -131,79 +131,23 @@ pub fn use_focus_manager() -> FocusManager {
 // [spec:dtui:req:input.focus]
 impl FocusManager {
     pub fn focused_id(&self) -> Option<String> {
-        self.0.focused.read().clone()
-    }
-
-    fn set(&self, id: Option<String>) {
-        let mut signal = self.0.focused;
-        if let Ok(mut current) = signal.try_write() {
-            *current = id;
-        }
-    }
-
-    fn active_ids(&self) -> Vec<String> {
-        let mut ids = Vec::new();
-        for entry in self.0.registrations.borrow().iter() {
-            if let Target::Focus(id) = &entry.target
-                && entry.active
-                && !ids.contains(id)
-            {
-                ids.push(id.clone());
-            }
-        }
-        ids
-    }
-
-    fn reconcile(&self) {
-        let invalid = self.0.focused.try_peek().is_ok_and(|value| {
-            value
-                .as_ref()
-                .is_some_and(|id| !self.active_ids().contains(id))
-        });
-        if invalid {
-            self.set(None);
-        }
+        self.0.focus.focused_id()
     }
 
     pub fn set_enabled(&self, enabled: bool) {
-        self.0.enabled.set(enabled);
-        if !enabled {
-            self.set(None);
-        }
+        self.0.focus.set_enabled(enabled);
     }
 
     pub fn focus(&self, id: &str) -> bool {
-        if self.0.enabled.get() && self.active_ids().iter().any(|entry| entry == id) {
-            self.set(Some(id.into()));
-            return true;
-        }
-        false
+        self.0.focus.focus(id)
     }
 
     pub fn focus_next(&self) {
-        self.traverse(false);
+        self.0.focus.traverse(false);
     }
 
     pub fn focus_previous(&self) {
-        self.traverse(true);
-    }
-
-    fn traverse(&self, reverse: bool) {
-        if !self.0.enabled.get() {
-            return;
-        }
-        let mut ids = self.active_ids();
-        if reverse {
-            ids.reverse();
-        }
-        if ids.is_empty() {
-            return;
-        }
-        let index = ids
-            .iter()
-            .position(|id| self.0.focused.peek().as_ref() == Some(id))
-            .map_or(0, |i| (i + 1) % ids.len());
-        self.set(Some(ids.swap_remove(index)));
+        self.0.focus.traverse(true);
     }
 
     fn dispatch(&self, event: Input) {
@@ -212,8 +156,8 @@ impl FocusManager {
             && !(k.ctrl || k.meta || k.super_key || k.hyper)
         {
             match k.code {
-                KeyCode::Tab => self.traverse(k.shift),
-                KeyCode::Escape if !k.shift => self.set(None),
+                KeyCode::Tab => self.0.focus.traverse(k.shift),
+                KeyCode::Escape if !k.shift => self.0.focus.clear(),
                 _ => {}
             }
         }
@@ -236,7 +180,7 @@ impl FocusManager {
     }
 }
 
-fn use_registration(active: bool, target: Target, auto_focus: bool) -> FocusManager {
+fn use_registration(active: bool, target: Target) -> FocusManager {
     let manager = use_focus_manager();
     let token = use_hook(|| {
         let next = manager.0.next.get();
@@ -250,41 +194,24 @@ fn use_registration(active: bool, target: Target, auto_focus: bool) -> FocusMana
             .registrations
             .borrow_mut()
             .retain(|r| r.token != token);
-        cleanup.reconcile();
     });
-    let old = manager.0.register(Registration {
+    manager.0.register(Registration {
         token,
         scope: dioxus_vdom::current_scope_id(),
         active,
-        target: target.clone(),
+        target,
     });
-    if let Target::Focus(id) = target {
-        manager.reconcile();
-        if auto_focus
-            && active
-            && manager.0.focused.peek().is_none()
-            && !matches!(old, Some(Registration { active: true, target: Target::Focus(previous), .. }) if previous == id)
-        {
-            manager.focus(&id);
-        }
-    }
     manager
-}
-
-pub fn use_focus(id: impl Into<String>, active: bool, auto_focus: bool) -> bool {
-    let id = id.into();
-    let manager = use_registration(active, Target::Focus(id.clone()), auto_focus);
-    active && manager.focused_id().as_ref() == Some(&id)
 }
 
 pub fn use_input(active: bool, handler: impl FnMut(Key) + 'static) {
     let callback = use_callback(handler);
-    use_registration(active, Target::Key(callback), false);
+    use_registration(active, Target::Key(callback));
 }
 
 pub fn use_paste(active: bool, handler: impl FnMut(String) + 'static) {
     let callback = use_callback(handler);
-    use_registration(active, Target::Paste(callback), false);
+    use_registration(active, Target::Paste(callback));
 }
 
 pub(crate) fn paste_active(dom: &VirtualDom) -> bool {
@@ -319,7 +246,13 @@ mod tests {
 
     #[component]
     fn Field(id: &'static str, active: bool) -> Element {
-        let focused = use_focus(id, active, id == "a");
+        let focused = use_focus(
+            FocusOptions::default()
+                .id(id)
+                .active(active)
+                .auto_focus(id == "a"),
+        )
+        .is_focused;
         let keys = consume_context::<Log>();
         let paste = keys.clone();
         use_input(active, move |key| {

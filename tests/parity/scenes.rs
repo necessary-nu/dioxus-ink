@@ -340,8 +340,8 @@ fn focused() -> Element {
         KeyCode::Char('x') => visible.set(false),
         _ => {}
     });
-    let _a = use_focus("a", true, true);
-    let _b = use_focus("b", false, false);
+    let _a = use_focus(FocusOptions::default().id("a").auto_focus(true));
+    let _b = use_focus(FocusOptions::default().id("b").active(false));
     let current = focus.focused_id().unwrap_or_else(|| "-".into());
     rsx! {
         if visible() { Last {} }
@@ -351,7 +351,7 @@ fn focused() -> Element {
 
 #[component]
 fn Last() -> Element {
-    use_focus("c", true, false);
+    use_focus("c");
     rsx! {}
 }
 

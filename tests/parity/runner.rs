@@ -6,6 +6,7 @@ mod concurrent;
 mod coverage;
 mod debug;
 mod escapes;
+mod focus_identity;
 mod frames;
 mod geometry;
 mod initial_streams;
@@ -127,6 +128,10 @@ const CASES: &[(&str, &str)] = &[
     (
         "focus",
         "useFocus, useFocusManager, autofocus, navigation and disabled or removed targets",
+    ),
+    (
+        "focus-identity",
+        "generated and explicit focus IDs, autofocus, targeted focus, order and raw mode",
     ),
     (
         "raw",
@@ -267,6 +272,7 @@ fn main() -> std::io::Result<ExitCode> {
                 "buffers" => alternate::run(),
                 "sync" => sync::run(),
                 "raw" => raw::run(),
+                "focus-identity" => focus_identity::run(),
                 "labels" => labels::run(),
                 "links" => links::run(),
                 "reader-live" => reader_live::run(),

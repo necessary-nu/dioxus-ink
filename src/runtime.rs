@@ -192,6 +192,7 @@ impl<W: Write> Renderer<W> {
                 .poll(&mut Context::from_waker(Waker::noop()))
                 .is_ready();
         self.dom.render_immediate(&mut self.tree);
+        crate::input::finish_focus_commit(&self.dom);
         self.stdin.settle()?;
         let requests = self.app.requests.peek();
         let messages = requests.logs.take();

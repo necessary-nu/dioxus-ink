@@ -11,6 +11,7 @@ import { readerStates } from './states.mjs';
 import { roles } from './roles.mjs';
 import { readerLive } from './reader_live.mjs';
 import { raw } from './raw.mjs';
+import { focusIdentity } from './focus_identity.mjs';
 import { labels } from './labels.mjs';
 import { links } from './links.mjs';
 import { staticStyle } from './static_style.mjs';
@@ -720,6 +721,7 @@ async function compare() {
     emit('concurrent', await concurrent(), rust('concurrent'));
     emit('suspense', await suspense(), rust('suspense'));
     emit('raw', await raw(observe), rust('raw'));
+    emit('focus-identity', await focusIdentity(observe), rust('focus-identity'));
     emit('tty', await tty([process.execPath, 'compare.mjs', 'tty']), await tty([binary, 'tty']));
 }
 

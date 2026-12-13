@@ -276,6 +276,13 @@ impl_evidence (
     ), rule_versions_seen (
         {id dtui:req:ink.host.sync, version 0}
     )}
+    {id ink.input.focus, covered_rules (
+        dtui:req:ink.input.focus
+    ), covered_claims (
+        {impl_name rust, rule dtui:req:ink.input.focus}
+    ), rule_versions_seen (
+        {id dtui:req:ink.input.focus, version 0}
+    )}
     {id ink.input.kitty-flags, covered_rules (
         dtui:req:ink.input.kitty-flags
     ), covered_claims (

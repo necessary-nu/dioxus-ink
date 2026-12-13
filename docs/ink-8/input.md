@@ -84,13 +84,13 @@ Ink 8.0.0 · [hooks/use-focus.js](https://unpkg.com/ink@8.0.0/build/hooks/use-fo
 
 | Feature | Ink behavior | Dioxus counterpart or gap | Status | Comparisons |
 | --- | --- | --- | --- | --- |
-| `useFocus` | Register a focusable component. Only request raw mode when supported and active. | `use_focus`(id, active, `auto_focus`) registers the target. Raw mode is global. | Partial | [focus](cases.md#focus) |
-| `useFocus.id` | Optional unique ID. Generate a stable ID when omitted. | Caller must supply an ID. | Partial | [focus](cases.md#focus) |
-| `useFocus.autoFocus` | Default false. On registration, claim focus if enabled and no target holds it. | `auto_focus` also runs on reactivation. Changes to the flag alone do not re-register the ID. | Partial | [focus](cases.md#focus) |
+| `useFocus` | Register a focusable component. Only request raw mode when supported and active. | `use_focus` registers the target with `FocusOptions` and balances raw mode requests through `use_stdin` only when supported and active. | Mapped | [focus](cases.md#focus), [focus-identity](cases.md#focus-identity) |
+| `useFocus.id` | Optional unique ID. Generate a stable ID when omitted. | `FocusOptions.id` is optional; omitting it generates a stable per-hook ID preserved across rerenders, reorders and explicit-ID toggles. | Mapped | [focus](cases.md#focus), [focus-identity](cases.md#focus-identity) |
+| `useFocus.autoFocus` | Default false. On registration, claim focus if enabled and no target holds it. | `FocusOptions.auto_focus` defaults to false, claims focus on registration without re-running on reactivation, and re-registers when toggled. | Mapped | [focus](cases.md#focus), [focus-identity](cases.md#focus-identity) |
 | `useFocus.isActive` | Default true. Disabled entries are skipped and lose focus. | active gates the registration. reconcile clears invalid IDs. | Mapped | [focus](cases.md#focus) |
-| `useFocus.isFocused` | Reactively report whether the current ID is focused. | Boolean returned by `use_focus`. | Mapped | — |
-| `useFocus.focus` | Focus another active target by ID. | Use the separate manager’s focus method. | Mapped | — |
-| `useFocus.order` | Registration order survives reordering keyed components. Avoid duplicate traversal of the same ID. | Stable tokens and `active_ids` deduplication. | Mapped | — |
+| `useFocus.isFocused` | Reactively report whether the current ID is focused. | `Focus.is_focused` reactively reports whether this target holds focus. | Mapped | [focus-identity](cases.md#focus-identity) |
+| `useFocus.focus` | Focus another active target by ID. | `Focus::focus` focuses another active target by explicit or generated ID. | Mapped | [focus-identity](cases.md#focus-identity) |
+| `useFocus.order` | Registration order survives reordering keyed components. Avoid duplicate traversal of the same ID. | Stable tokens preserve order across keyed reorders, child-before-parent mount ordering applies per commit, and duplicate IDs traverse once. | Mapped | [focus-identity](cases.md#focus-identity) |
 | `useFocus.removal` | Unmounting a focused component clears its ID. | `use_drop` unregisters and reconciles. | Mapped | [focus](cases.md#focus) |
 | `useFocusManager` | Access focus state and commands for the app. | `use_focus_manager` returns a root-scoped FocusManager. | Mapped | [focus](cases.md#focus) |
 | `useFocusManager.enableFocus` | Allow keyboard traversal again. | `set_enabled`(true). | Mapped | [focus](cases.md#focus) |
