@@ -174,7 +174,7 @@ impl<W: Write> Renderer<W> {
         if self.exit.is_started() {
             return self.try_finish_shutdown();
         }
-        self.start_teardown()?;
+        self.start_teardown();
         self.try_finish_shutdown()
     }
 }
@@ -265,9 +265,9 @@ impl Session {
             return renderer.exit.finish().into_code();
         }
         if !renderer.exit.is_started() {
-            renderer.start_teardown()?;
+            renderer.start_teardown();
         }
-        renderer.complete_shutdown(true)?.into_code()
+        renderer.complete_shutdown()?.into_code()
     }
 
     pub fn clear(&self) -> io::Result<()> {
