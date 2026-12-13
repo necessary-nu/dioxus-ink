@@ -7,6 +7,7 @@ import * as ink from 'ink';
 import xterm from '@xterm/headless';
 import { readerStates } from './states.mjs';
 import { roles } from './roles.mjs';
+import { readerLive } from './reader_live.mjs';
 import { staticItems } from './static_items.mjs';
 import { escapes } from './escapes.mjs';
 import { depth, palette } from './colors.mjs';
@@ -955,6 +956,7 @@ async function compare() {
     emit('states', await readerStates(observe), rust('states'));
     emit('roles', await roles(observe), rust('roles'));
     await readerModes();
+    emit('reader-live', ...await readerLive(observe, rust));
     await kitty();
     for (const name of ['static', 'debug', 'inline', 'alternate']) {
         const analyze = async (bytes) => {

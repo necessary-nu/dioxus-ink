@@ -4,6 +4,7 @@ mod coverage;
 mod escapes;
 mod frames;
 mod initial_streams;
+mod reader_live;
 mod refs;
 mod roles;
 mod scenes;
@@ -144,6 +145,10 @@ const CASES: &[(&str, &str)] = &[
     ),
     ("roles", "all ARIA roles and direct parent suppression"),
     ("reader-mode", "INK_SCREEN_READER and explicit overrides"),
+    (
+        "reader-live",
+        "reader wrapping, cursor handling and unthrottled output",
+    ),
     (
         "accessibility",
         "useIsScreenReaderEnabled, visibility, labels, roles and state",

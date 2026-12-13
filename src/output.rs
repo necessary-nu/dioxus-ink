@@ -71,6 +71,7 @@ impl Options {
 }
 
 mod permanent;
+mod reader_live;
 pub use permanent::use_static_items;
 
 impl TerminalTree {
@@ -217,7 +218,7 @@ impl<W: Write> Output<W> {
             if self.options.alternate_screen {
                 self.writer.write_all(b"\x1b[?1049h")?;
             }
-            if self.options.stdout_is_tty {
+            if self.options.stdout_is_tty && !self.options.live_reader() {
                 self.writer.write_all(b"\x1b[?25l")?;
             }
             if self.options.kitty_keyboard {
@@ -248,9 +249,15 @@ impl<W: Write> Output<W> {
 
     pub fn resize(&mut self, columns: usize, rows: usize) -> io::Result<()> {
         if (columns, rows) != (self.options.columns, self.options.rows) {
-            self.cursor_row = self.cursor_row.min(rows.saturating_sub(1));
-            self.live.truncate(rows);
-            self.clear()?;
+            if self.options.live_reader() {
+                if columns < self.options.columns {
+                    self.clear()?;
+                }
+            } else {
+                self.cursor_row = self.cursor_row.min(rows.saturating_sub(1));
+                self.live.truncate(rows);
+                self.clear()?;
+            }
             self.options.columns = columns;
             self.options.rows = rows;
         }
@@ -258,7 +265,9 @@ impl<W: Write> Output<W> {
     }
 
     fn erase(&mut self, out: &mut String) {
-        if self.options.interactive && !self.options.debug && !self.live.is_empty() {
+        if self.options.live_reader() {
+            self.erase_reader(out);
+        } else if self.options.interactive && !self.options.debug && !self.live.is_empty() {
             if self.options.stdout_is_tty && self.cursor.is_some() {
                 out.push_str("\x1b[?25l");
             }
@@ -345,7 +354,11 @@ impl<W: Write> Output<W> {
             };
             for line in lines {
                 permanent.push_str(&line);
-                permanent.push_str(if opts.interactive { "\r\n" } else { "\n" });
+                permanent.push_str(if opts.interactive && !opts.live_reader() {
+                    "\r\n"
+                } else {
+                    "\n"
+                });
             }
         }
         let duration = start.elapsed();
@@ -366,6 +379,11 @@ impl<W: Write> Output<W> {
         cursor: Option<(usize, usize)>,
         permanent: &str,
     ) -> io::Result<()> {
+        if self.options.live_reader() {
+            self.present_reader(lines, permanent)?;
+            self.cursor = cursor;
+            return Ok(());
+        }
         let mut out = String::new();
         let same = self.live == lines && self.cursor == cursor;
         if self.options.debug {
@@ -476,7 +494,10 @@ impl<W: Write> Output<W> {
             out.push('\n');
         }
         if self.options.interactive {
-            if self.cursor_row < self.live.len() && !self.options.debug {
+            if self.cursor_row < self.live.len()
+                && !self.options.debug
+                && !self.options.live_reader()
+            {
                 move_to(&mut out, self.cursor_row, self.live.len() - 1, 0);
                 out.push_str("\r\n");
             }

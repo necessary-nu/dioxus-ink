@@ -222,6 +222,26 @@ fn wrap(line: &[Glyph], width: usize, hard: bool, out: &mut Vec<Line>) {
     out.push(line[start..].to_vec());
 }
 
+pub(crate) fn wrap_spoken(lines: Vec<String>, width: usize) -> Vec<String> {
+    let width = width.max(1);
+    let mut output = Vec::new();
+    for line in lines {
+        if !line.contains('\t') && line.width() <= width {
+            output.push(line);
+            continue;
+        }
+        let mut rows = Vec::new();
+        for glyphs in split(&line, &[(line.len(), TextStyle::default())]) {
+            wrap(&glyphs, width, false, &mut rows);
+        }
+        output.extend(
+            rows.into_iter()
+                .map(|row| row.into_iter().map(|g| g.value).collect::<String>()),
+        );
+    }
+    output
+}
+
 fn truncate(line: &[Glyph], width: usize, mode: &str) -> Line {
     let mut left = match mode {
         "truncate-start" => 0,

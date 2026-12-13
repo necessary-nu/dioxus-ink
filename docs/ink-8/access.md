@@ -80,5 +80,5 @@ Ink 8.0.0 · [render-node-to-output.js](https://unpkg.com/ink@8.0.0/build/render
 | `Reader.inline` | Concatenate inline spans. Omit layout decoration and text styling. | describe concatenates text and transform children without ANSI decoration. | Mapped | [accessibility](cases.md#accessibility) |
 | `Reader.hidden` | Skip display-none elements and hidden ancestors of static content. | describe and groups check display. | Mapped | — |
 | `Reader.static` | Announce new static content separately ahead of live content. | `Output::draw` describes pending item IDs separately. | Mapped | — |
-| `Reader.interactive` | Wrap by terminal width, avoid duplicate announcements and use reader-specific cursor behavior. | spoken splits on explicit line breaks. Output still accepts normal cursor requests. | Partial | — |
-| `Reader.throttle` | Disable normal frame throttling for reader output. | run still paces timer work by `max_fps`. | Partial | — |
+| `Reader.interactive` | Wrap by terminal width, avoid duplicate announcements and use reader-specific cursor behavior. | Wrap spoken rows at the current width and compare the result before announcing. Cursor requests leave the reader position unchanged. | Mapped | [reader-live](cases.md#reader-live) |
+| `Reader.throttle` | Disable normal frame throttling for reader output. | The frame scheduler bypasses `max_fps` for spoken updates. | Mapped | [reader-live](cases.md#reader-live) |
