@@ -3,7 +3,8 @@
 A Rust library for building terminal applications with Dioxus 0.8. The goal is
 full behavioral parity with [Ink 8.0.0](https://github.com/vadimdemedes/ink/releases/tag/v8.0.0).
 Applications use RSX, components, hooks, and signals. Terminal libraries stay
-private. The public API must never require or expose Ratatui types.
+private. The public API must never require or expose Ratatui types. See
+[COMPARISON.md](COMPARISON.md) for side-by-side Ink and Rust syntax examples.
 
 ## Run an app
 

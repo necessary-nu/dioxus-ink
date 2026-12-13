@@ -1998,6 +1998,13 @@ children (
                 kind @status
                 text "Todo → Doing (nplan start)"
             }
+
+            {
+                at 2026-12-13T19:01:49.681386Z
+                author "brendan@necessary.nu"
+                kind @status
+                text "Doing → Done (nplan complete)"
+            }
         )
     }
 
@@ -2006,5 +2013,28 @@ children (
         title "Add Ink to dioxus-ink syntax comparison guide"
         kind @docs
         deps (rename-crate)
+        sealed true
+        log (
+            {
+                at 2026-12-13T19:01:49.752774Z
+                author "brendan@necessary.nu"
+                kind @note
+                text "sealed — decomposition asserted complete (nplan seal)"
+            }
+
+            {
+                at 2026-12-13T19:01:55.92791Z
+                author "brendan@necessary.nu"
+                kind @status
+                text "Todo → Doing (nplan start)"
+            }
+
+            {
+                at 2026-12-13T19:02:25.16476Z
+                author "brendan@necessary.nu"
+                kind @status
+                text "Doing → Done (nplan complete)"
+            }
+        )
     }
 )

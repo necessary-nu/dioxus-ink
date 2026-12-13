@@ -149,7 +149,8 @@ derived_priorities (
 assertions (
     {id ink-inventory, kind @complete, author "brendan@necessary.nu", at 2026-12-13T13:58:01.339837Z}
     {id ink.scope, kind @complete, author "brendan@necessary.nu", at 2026-12-13T14:25:23.723757Z}
-    {id rename-crate, kind @doing, author "brendan@necessary.nu", at 2026-12-13T18:59:04.255496Z}
+    {id rename-crate, kind @complete, author "brendan@necessary.nu", at 2026-12-13T19:01:49.681386Z}
+    {id comparison-doc, kind @complete, author "brendan@necessary.nu", at 2026-12-13T19:02:25.16476Z}
 )
 
 impl_evidence (
