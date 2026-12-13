@@ -12,11 +12,12 @@ fn panel() -> Element {
 }
 
 pub(super) fn run() -> io::Result<()> {
-    for (interactive, capability) in [
-        (true, Some(true)),
-        (true, Some(false)),
-        (false, Some(true)),
-        (true, None),
+    for (interactive, capability, debug) in [
+        (true, Some(true), false),
+        (true, Some(false), false),
+        (false, Some(true), false),
+        (true, None, false),
+        (true, Some(true), true),
     ] {
         let mut host = Renderer::mount(
             VirtualDom::new(panel),
@@ -24,6 +25,7 @@ pub(super) fn run() -> io::Result<()> {
             Options {
                 interactive,
                 stdout_is_tty: capability.unwrap_or(false),
+                debug,
                 max_fps: 0,
                 ..Options::default()
             },

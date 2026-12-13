@@ -13,14 +13,15 @@ export async function sync(observe, rust) {
             chunk.match(/\x1b\[\?2026[hl]|first|second|notice/g) ?? []);
     }
     const expected = [];
-    for (const [interactive, isTTY] of [
-        [true, true], [true, false], [false, true], [true, undefined],
+    for (const [interactive, isTTY, debug] of [
+        [true, true, false], [true, false, false], [false, true, false],
+        [true, undefined, false], [true, true, true],
     ]) {
         const stdout = Object.assign(new PassThrough(), {columns: 80, rows: 24});
         if (isTTY !== undefined) stdout.isTTY = isTTY;
         let bytes = '';
         stdout.on('data', data => { bytes += data; });
-        const options = {interactive, stdout, maxFps: 0};
+        const options = {interactive, stdout, debug, maxFps: 0};
         await observe(h(Panel, {name: 'first'}), options, async (_, app) => {
             for (const name of ['first', 'second']) {
                 bytes += '\0';
