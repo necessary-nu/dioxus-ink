@@ -45,6 +45,7 @@ import { paste } from './paste.mjs';
 import { inputPriority } from './input_priority.mjs';
 import { viewport } from './viewport.mjs';
 import { sessions } from './sessions.mjs';
+import { suspend } from './suspend.mjs';
 
 const {
     Spacer,
@@ -717,6 +718,7 @@ async function compare() {
     await kitty();
     emit('buffers', ...await buffers(observe, terminal, rust));
     emit('viewport', ...await viewport(rust));
+    emit('suspend', ...(await suspend(terminal, rust)));
     emit('sync', ...await sync(observe, rust));
     for (const name of ['static', 'debug', 'inline', 'alternate']) {
         const analyze = async (bytes) => {

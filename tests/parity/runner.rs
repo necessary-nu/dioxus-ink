@@ -39,6 +39,7 @@ mod states;
 mod static_items;
 mod static_style;
 mod strings;
+mod suspend;
 mod sync;
 mod transforms;
 mod viewport;
@@ -217,6 +218,10 @@ const CASES: &[(&str, &str)] = &[
         "alternate screen and terminal suspension/resumption",
     ),
     (
+        "suspend",
+        "useApp.suspendTerminal sync and async callbacks, mode release/restoration, silenced writes and input",
+    ),
+    (
         "buffers",
         "alternate screen eligibility, teardown writes, cursor and primary scrollback",
     ),
@@ -343,53 +348,59 @@ fn compare(transcript: &str) -> Vec<String> {
     failures
 }
 
-fn dispatch_case(name: &str) -> std::io::Result<()> {
-    match name {
-        "static-style" => static_style::run(),
-        "static-items" => static_items::run(),
-        "debug-updates" => debug::run(),
-        "errors" => errors::run(),
-        "children" => children::run(),
-        "width" => width::run(),
-        "palette" => colors::palette(),
-        "states" => states::run(),
-        "roles" => roles::run(),
-        "box-observers" => box_observers::run(),
-        "geometry" => geometry::run(),
-        "refs" => refs::run(),
-        "render-string" => render_string::run(),
-        "scheduler" => scheduler::run(),
-        "scroll-bounds" => scroll_bounds::run(),
-        "render" => frames::run(),
-        "flush" => flush::run(),
-        "exit-lifecycle" => exit_lifecycle::run(),
-        "exit-pty-idle" => exit_lifecycle::run_pty_idle(),
-        "cleanup" => cleanup::run(),
-        "cleanup-pty-signal" => cleanup::run_pty_signal(),
-        "initial-streams" => initial_streams::run(),
-        "sessions" => sessions::run(),
-        "input-chunks" => input_chunks::run(),
-        "input-keys" => input_keys::run(),
-        "kitty-mode" => kitty_mode::run(),
-        "kitty-events" => kitty_events::run(),
-        "input-listeners" => input_listeners::run(),
-        "paste" => paste::run(),
-        "input-priority" => input_priority::run(),
-        "writers" => writers::run(),
-        "buffers" => alternate::run(),
-        "viewport" => viewport::run(),
-        "sync" => sync::run(),
-        "raw" => raw::run(),
-        "focus-identity" => focus_identity::run(),
-        "focus-navigation" => focus_navigation::run(),
-        "labels" => labels::run(),
-        "links" => links::run(),
-        "transforms" => transforms::run(),
-        "reader-live" => reader_live::run(),
-        "reader-order" => reader_order::run(),
-        "concurrent" => concurrent::run(),
-        "cursor-commit" => cursor_commit::run(),
-        _ => scenes::run(name),
+const RUNNERS: &[(&str, fn() -> std::io::Result<()>)] = &[
+    ("static-style", static_style::run),
+    ("static-items", static_items::run),
+    ("debug-updates", debug::run),
+    ("errors", errors::run),
+    ("children", children::run),
+    ("width", width::run),
+    ("palette", colors::palette),
+    ("states", states::run),
+    ("roles", roles::run),
+    ("box-observers", box_observers::run),
+    ("geometry", geometry::run),
+    ("refs", refs::run),
+    ("render-string", render_string::run),
+    ("scheduler", scheduler::run),
+    ("scroll-bounds", scroll_bounds::run),
+    ("render", frames::run),
+    ("flush", flush::run),
+    ("exit-lifecycle", exit_lifecycle::run),
+    ("exit-pty-idle", exit_lifecycle::run_pty_idle),
+    ("cleanup", cleanup::run),
+    ("cleanup-pty-signal", cleanup::run_pty_signal),
+    ("initial-streams", initial_streams::run),
+    ("sessions", sessions::run),
+    ("input-chunks", input_chunks::run),
+    ("input-keys", input_keys::run),
+    ("kitty-mode", kitty_mode::run),
+    ("kitty-events", kitty_events::run),
+    ("input-listeners", input_listeners::run),
+    ("paste", paste::run),
+    ("input-priority", input_priority::run),
+    ("writers", writers::run),
+    ("buffers", alternate::run),
+    ("viewport", viewport::run),
+    ("suspend", suspend::run),
+    ("sync", sync::run),
+    ("raw", raw::run),
+    ("focus-identity", focus_identity::run),
+    ("focus-navigation", focus_navigation::run),
+    ("labels", labels::run),
+    ("links", links::run),
+    ("transforms", transforms::run),
+    ("reader-live", reader_live::run),
+    ("reader-order", reader_order::run),
+    ("concurrent", concurrent::run),
+    ("cursor-commit", cursor_commit::run),
+];
+
+fn run_case(name: &str) -> std::io::Result<()> {
+    if let Some((_, run)) = RUNNERS.iter().find(|&&(case, _)| case == name) {
+        run()
+    } else {
+        scenes::run(name)
     }
 }
 
@@ -398,7 +409,7 @@ fn main() -> std::io::Result<ExitCode> {
         Some("--full") => true,
         None => false,
         Some(name) => {
-            dispatch_case(name)?;
+            run_case(name)?;
             return Ok(ExitCode::SUCCESS);
         }
     };

@@ -13,6 +13,7 @@ mod scheduler;
 mod sessions;
 mod streams;
 pub(crate) mod string;
+mod suspend;
 mod window;
 mod writers;
 
@@ -26,6 +27,7 @@ pub use string::{
     LayoutCleanup, LayoutEffectOutput, render_to_string, try_render_dom_to_string,
     try_render_to_string, use_layout_effect,
 };
+pub use suspend::SuspendFuture;
 pub(crate) use writers::Channel;
 pub use writers::{OutputStream, use_stderr, use_stdout};
 
@@ -46,10 +48,7 @@ use crate::{
     output::{Options, Output},
     tree::TerminalTree,
 };
-use crossterm::{
-    event::{self, Event, KeyEvent, KeyEventKind, KeyEventState, KeyModifiers},
-    terminal,
-};
+use crossterm::event::{self, Event, KeyEvent, KeyEventKind, KeyEventState, KeyModifiers};
 use dioxus_core::prelude::*;
 use std::{
     cell::RefCell,
@@ -66,6 +65,7 @@ struct Requests {
     exit: Option<ExitResult>,
     exit_locked: bool,
     flush: flush::Queue,
+    suspend: suspend::Queue,
 }
 
 #[derive(Clone, Copy)]
@@ -134,6 +134,9 @@ impl App {
             return;
         }
         if let Ok(requests) = self.requests.try_read() {
+            if requests.suspend.is_suspended() {
+                return;
+            }
             requests.logs.borrow_mut().push(message);
         }
     }
@@ -170,6 +173,7 @@ pub struct Renderer<W: Write> {
     exit: exit::Host,
     root_slot: Option<sessions::RootSlot>,
     registration: Option<sessions::Registration>,
+    suspend: suspend::Host,
 }
 
 impl<W: Write> Renderer<W> {
@@ -205,7 +209,12 @@ impl<W: Write> Renderer<W> {
             window::resolve(options.columns, options.rows, window::detect);
         let mut app = dom.in_scope(ScopeId::ROOT, || App::new(options));
         let flush = flush::Host::new();
-        app.requests.write().flush = flush.queue();
+        let suspend = suspend::Host::new();
+        {
+            let mut requests = app.requests.write();
+            requests.flush = flush.queue();
+            requests.suspend = suspend.queue();
+        }
         dom.provide_root_context(app);
         let stdin = stdin.into().install(&dom);
         let tree = TerminalTree::default();
@@ -228,6 +237,7 @@ impl<W: Write> Renderer<W> {
             exit: exit::Host::default(),
             root_slot,
             registration: None,
+            suspend,
         };
         if !options.concurrent {
             renderer.mount_tree()?;
@@ -266,7 +276,8 @@ impl<W: Write> Renderer<W> {
         root_commit: bool,
     ) -> io::Result<()> {
         // A debug commit can produce an empty DOM diff. Idle timer polls must stay silent.
-        let debug_commit = self.output.options.debug
+        let debug_commit = !self.is_suspended()
+            && self.output.options.debug
             && request == Update::Scheduled
             && (root_commit
                 || std::pin::pin!(self.dom.wait_for_work())
@@ -277,7 +288,29 @@ impl<W: Write> Renderer<W> {
         if self.handle_root_error()? {
             return Ok(());
         }
-        if self.flush.has_waiters() {
+        if self.is_suspended() || self.suspend.has_active_callback() {
+            if self.is_suspended() {
+                self.app.requests.peek().logs.borrow_mut().clear();
+            }
+            if self.suspend.is_callback_done() {
+                self.finish_async_suspend()?;
+            } else if self.is_suspended() {
+                if self.flush.has_waiters() {
+                    self.release_flush_waiters();
+                }
+                return Ok(());
+            }
+        }
+        if !self.is_suspended() && self.suspend.has_pending_requests() {
+            if !self.app.requests.peek().logs.borrow().is_empty() || self.frames.pending {
+                self.deliver_and_draw(Update::Flush, debug_commit || root_commit, true)?;
+            }
+            self.drain_suspend_requests()?;
+            if self.is_suspended() {
+                return Ok(());
+            }
+        }
+        if self.flush.has_waiters() || self.suspend.has_pending_completions() {
             return self.settle_flush(request, debug_commit || root_commit, drain_effects, false);
         }
         self.deliver_and_draw(request, debug_commit || root_commit, false)?;
@@ -357,7 +390,7 @@ impl<W: Write> Renderer<W> {
 
     // [spec:dtui:req:ink.input.priority]
     pub fn input(&mut self, input: Input) -> io::Result<()> {
-        if self.exit.is_started() {
+        if self.exit.is_started() || self.is_suspended() {
             return Ok(());
         }
         let _priority = priority::enter(EventPriority::Discrete);
@@ -411,11 +444,13 @@ impl<W: Write> Renderer<W> {
             self.mount_tree()?;
         }
         if !self.exited()
+            && !self.is_suspended()
             && let Some(input) = self.input_decoder.flush_if_due(elapsed)
         {
             self.input(input)?;
         }
-        if self.frames.due()
+        if !self.is_suspended()
+            && self.frames.due()
             && self
                 .next_animation_tick()
                 .is_some_and(|next| next <= elapsed)
@@ -431,26 +466,10 @@ impl<W: Write> Renderer<W> {
     }
 
     pub fn clear(&mut self) -> io::Result<()> {
-        if self.exit.is_started() {
+        if self.exit.is_started() || self.is_suspended() {
             return Ok(());
         }
         self.output.clear()
-    }
-
-    pub fn suspend<T>(&mut self, action: impl FnOnce() -> T) -> io::Result<T> {
-        self.input_decoder.reset();
-        let interactive = self.output.options.interactive;
-        self.output.suspend()?;
-        if interactive {
-            self.stdin.close()?;
-        }
-        let result = action();
-        if interactive {
-            self.stdin.resume()?;
-        }
-        self.output.resume()?;
-        self.render()?;
-        Ok(result)
     }
 
     pub fn exited(&self) -> bool {
@@ -475,16 +494,6 @@ impl<W: Write> Renderer<W> {
     }
 }
 
-struct RawMode(bool);
-
-impl Drop for RawMode {
-    fn drop(&mut self) {
-        if std::mem::take(&mut self.0) {
-            let _ = terminal::disable_raw_mode();
-        }
-    }
-}
-
 pub fn run(app: fn() -> Element) -> io::Result<i32> {
     let options = Options::for_output(io::stdout().is_terminal());
     run_with_options(
@@ -504,11 +513,6 @@ pub fn run_with_options(app: fn() -> Element, config: impl Into<FrameOptions>) -
     let options = &mut config.options;
     options.stdout_is_tty = io::stdout().is_terminal();
     let read_events = options.interactive && io::stdin().is_terminal();
-    let raw = read_events && !terminal::is_raw_mode_enabled()?;
-    if raw {
-        terminal::enable_raw_mode()?;
-    }
-    let raw_guard = RawMode(raw);
     let period = options.frame_period();
     let mut renderer = Renderer::mount(VirtualDom::new(app), io::stdout(), config)?;
     if !read_events {
@@ -517,7 +521,14 @@ pub fn run_with_options(app: fn() -> Element, config: impl Into<FrameOptions>) -
     let start = Instant::now();
     let mut last = start;
     while read_events && !renderer.exited() && !renderer.is_idle() && signals.pending().is_none() {
-        let mut timeout = if renderer.has_pending_flush() {
+        if renderer.is_suspended() {
+            if !renderer.has_dirty_dom() && !renderer.has_pending_suspend() {
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            renderer.tick(start.elapsed())?;
+            continue;
+        }
+        let mut timeout = if renderer.has_pending_flush() || renderer.has_pending_suspend() {
             Duration::ZERO
         } else {
             renderer.frames.wait(period.saturating_sub(last.elapsed()))
@@ -564,6 +575,7 @@ pub fn run_with_options(app: fn() -> Element, config: impl Into<FrameOptions>) -
         } else if last.elapsed() >= period
             || renderer.frames.due()
             || renderer.has_pending_flush()
+            || renderer.has_pending_suspend()
             || renderer
                 .next_animation_tick()
                 .is_some_and(|next| next <= elapsed)
@@ -578,7 +590,6 @@ pub fn run_with_options(app: fn() -> Element, config: impl Into<FrameOptions>) -
         }
     }
     let result = renderer.unmount();
-    drop(raw_guard);
     let received = signals.take();
     drop(signals);
     if let Some(sig) = received {

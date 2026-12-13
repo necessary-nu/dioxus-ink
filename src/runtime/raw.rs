@@ -20,6 +20,7 @@ struct Source {
     requests: Cell<usize>,
     raw: Cell<bool>,
     closed: Cell<bool>,
+    paused: Cell<bool>,
 }
 
 impl Source {
@@ -35,6 +36,7 @@ impl Source {
             requests: Cell::new(0),
             raw: Cell::new(false),
             closed: Cell::new(false),
+            paused: Cell::new(false),
         }
     }
 
@@ -151,6 +153,9 @@ impl InputStream {
     }
 
     pub(super) fn settle(&self) -> io::Result<bool> {
+        if self.0.paused.get() {
+            return Ok(false);
+        }
         // Defer the physical release until after reconciliation. A replacement
         // owner in the same commit can keep raw mode enabled.
         if self.0.requests.get() == 0 && self.0.raw.get() {
@@ -160,7 +165,16 @@ impl InputStream {
         Ok(false)
     }
 
+    pub(super) fn pause(&self) -> io::Result<()> {
+        self.0.paused.set(true);
+        if self.0.raw.get() {
+            self.0.set_raw(false)?;
+        }
+        Ok(())
+    }
+
     pub(super) fn resume(&self) -> io::Result<()> {
+        self.0.paused.set(false);
         if self.0.requests.get() > 0 && !self.0.raw.get() {
             self.0.set_raw(true)?;
         }
@@ -168,6 +182,7 @@ impl InputStream {
     }
 
     pub(super) fn close(&self) -> io::Result<()> {
+        self.0.paused.set(false);
         if self.0.raw.get() {
             self.0.set_raw(false)?;
         }
@@ -265,7 +280,12 @@ impl Stdin {
         let count = self.requests.get().ok_or(io::ErrorKind::BrokenPipe)?;
         let total = &self.source.requests;
         if enabled {
-            self.source.set_raw(true)?;
+            if !self.is_raw_mode_supported() {
+                return self.source.set_raw(true);
+            }
+            if !self.source.paused.get() {
+                self.source.set_raw(true)?;
+            }
             total.set(total.get() + 1);
             self.requests.set(Some(count + 1));
         } else if !self.is_raw_mode_supported() {

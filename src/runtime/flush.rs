@@ -165,7 +165,17 @@ impl<W: Write> Renderer<W> {
     }
 
     pub(super) fn has_pending_flush(&self) -> bool {
-        self.flush.has_waiters() || self.output.flush_pending
+        self.flush.has_waiters()
+            || self.output.flush_pending
+            || self.suspend.has_pending_completions()
+    }
+
+    pub(super) fn release_flush_waiters(&mut self) {
+        let waiters = self.flush.take_waiters();
+        if !waiters.is_empty() {
+            release(waiters);
+            self.dom.process_events();
+        }
     }
 
     pub(super) fn has_dirty_dom(&mut self) -> bool {
@@ -198,6 +208,27 @@ impl<W: Write> Renderer<W> {
                 };
             }
             run_dom = true;
+            if self.is_suspended() || self.suspend.has_active_callback() {
+                if self.is_suspended() {
+                    self.app.requests.peek().logs.borrow_mut().clear();
+                }
+                if self.suspend.is_callback_done() {
+                    self.finish_async_suspend()?;
+                } else if self.is_suspended() {
+                    self.release_flush_waiters();
+                    return Ok(());
+                }
+            }
+            if !self.is_suspended() && self.suspend.has_pending_requests() {
+                if !self.app.requests.peek().logs.borrow().is_empty() || self.frames.pending {
+                    self.deliver_and_draw(Update::Flush, debug_commit, true)?;
+                }
+                self.drain_suspend_requests()?;
+                if self.is_suspended() {
+                    self.release_flush_waiters();
+                    return Ok(());
+                }
+            }
             self.deliver_and_draw(request, debug_commit, true)?;
             request = Update::Scheduled;
             debug_commit = false;
@@ -214,12 +245,17 @@ impl<W: Write> Renderer<W> {
         }
         match self.output.flush() {
             Ok(()) => {
-                // Take waiters before waking so continuations requesting another flush join the next barrier.
-                let waiters = self.flush.take_waiters();
-                if !waiters.is_empty() {
-                    release(waiters);
-                    self.dom.process_events();
+                let had_suspend = self.suspend.has_pending_completions();
+                self.release_suspend_completions();
+                if had_suspend && !self.exit.is_started() && !self.is_suspended() {
+                    self.dom.render_immediate(&mut self.tree);
+                    crate::input::finish_commit(&self.dom);
+                    if !self.app.requests.peek().logs.borrow().is_empty() || self.has_dirty_dom() {
+                        self.deliver_and_draw(Update::Scheduled, false, false)?;
+                    }
                 }
+                // Take waiters before waking so continuations requesting another flush join the next barrier.
+                self.release_flush_waiters();
                 Ok(())
             }
             Err(error) if !propagate_would_block && error.kind() == io::ErrorKind::WouldBlock => {

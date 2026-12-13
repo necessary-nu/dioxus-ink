@@ -297,6 +297,7 @@ impl<W: Write> Renderer<W> {
             || self.input_decoder.next_flush().is_some()
             || self.next_animation_tick().is_some()
             || self.app.concurrent.peek().has_active_transitions()
+            || self.suspend.is_busy()
     }
 
     fn has_runnable_work(&mut self) -> bool {

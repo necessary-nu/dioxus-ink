@@ -135,6 +135,7 @@ impl<W: Write> Renderer<W> {
         let mounted = self.app.concurrent.peek().is_mounted();
         self.output.begin_unmount();
         if mounted
+            && !self.is_suspended()
             && (self.output.options.debug
                 || self.frames.pending
                 || !logs.borrow().is_empty()
@@ -172,6 +173,7 @@ impl<W: Write> Renderer<W> {
             &mut self.dom,
             VirtualDom::new(|| VNode::empty()),
         ));
+        self.suspend.close();
         let _ = writers::Delivery::Cleanup.send(&mut self.output, &mut self.stderr, logs.take());
         self.stderr = Box::new(io::sink());
         let _ = self.stdin.shutdown();

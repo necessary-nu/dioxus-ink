@@ -231,7 +231,7 @@ impl<W: Write> Output<W> {
             {
                 self.writer.write_all(b"\x1b[?25l")?;
             }
-            if self.options.alternate_screen {
+            if self.options.alternate_screen && !self.options.debug {
                 self.writer.write_all(self.history.as_bytes())?;
             }
             self.kitty.restore(&mut self.writer)?;
@@ -255,8 +255,14 @@ impl<W: Write> Output<W> {
 
     pub fn resize(&mut self, columns: usize, rows: usize) -> io::Result<()> {
         if (columns, rows) != (self.options.columns, self.options.rows) {
-            if self.options.live_reader() {
-                if columns < self.options.columns {
+            if self.active {
+                if self.options.live_reader() {
+                    if columns < self.options.columns {
+                        self.clear()?;
+                    }
+                } else {
+                    self.cursor_row = self.cursor_row.min(rows.saturating_sub(1));
+                    self.live.truncate(rows);
                     self.clear()?;
                 }
                 self.viewport.last_columns = columns;
@@ -293,6 +299,9 @@ impl<W: Write> Output<W> {
     }
 
     pub fn clear(&mut self) -> io::Result<()> {
+        if !self.active {
+            return Ok(());
+        }
         let mut out = String::new();
         self.erase(&mut out);
         self.writer.write_all(out.as_bytes())?;
@@ -300,6 +309,9 @@ impl<W: Write> Output<W> {
     }
 
     pub fn log(&mut self, message: &str) -> io::Result<()> {
+        if !self.active {
+            return Ok(());
+        }
         self.clear()?;
         self.write_log(message)
     }

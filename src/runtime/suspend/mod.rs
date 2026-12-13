@@ -1,0 +1,606 @@
+#[cfg(test)]
+mod tests;
+
+use super::{App, Renderer, Update};
+use dioxus_core::prelude::*;
+use std::{
+    cell::{Cell, RefCell},
+    collections::VecDeque,
+    future::Future,
+    io::{self, Write},
+    panic::{AssertUnwindSafe, catch_unwind, resume_unwind},
+    pin::Pin,
+    rc::Rc,
+    task::{Context, Poll, Waker},
+};
+
+pub(super) const NESTED_SUSPEND_ERROR: &str =
+    "The terminal is already suspended. Resume the current suspension before suspending again.";
+
+type BoxFuture = Pin<Box<dyn Future<Output = ()>>>;
+type FinishFn = Box<dyn FnOnce()>;
+type AsyncStartFn = Box<dyn FnOnce(Rc<Cell<bool>>) -> (BoxFuture, FinishFn)>;
+
+struct Completion<T> {
+    result: Option<io::Result<T>>,
+    waker: Option<Waker>,
+}
+
+impl<T> Completion<T> {
+    fn new() -> Rc<RefCell<Self>> {
+        Rc::new(RefCell::new(Self {
+            result: None,
+            waker: None,
+        }))
+    }
+
+    fn resolve(slot: &Rc<RefCell<Self>>, result: io::Result<T>) {
+        let waker = {
+            let mut state = slot.borrow_mut();
+            if state.result.is_some() {
+                return;
+            }
+            state.result = Some(result);
+            state.waker.take()
+        };
+        if let Some(waker) = waker {
+            waker.wake();
+        }
+    }
+}
+
+enum FutureState<T> {
+    Ready(Option<io::Result<T>>),
+    DetachedAsync(Pin<Box<dyn Future<Output = T>>>),
+    Managed(Rc<RefCell<Completion<T>>>),
+    Done,
+}
+
+/// Future resolved after a component terminal suspension finishes, restores modes and repaints.
+// [spec:dtui:req:ink.runtime.suspend]
+pub struct SuspendFuture<T> {
+    state: FutureState<T>,
+}
+
+impl<T> SuspendFuture<T> {
+    fn ready(result: io::Result<T>) -> Self {
+        Self {
+            state: FutureState::Ready(Some(result)),
+        }
+    }
+
+    fn managed(slot: Rc<RefCell<Completion<T>>>) -> Self {
+        Self {
+            state: FutureState::Managed(slot),
+        }
+    }
+}
+
+impl<T: Unpin> Unpin for SuspendFuture<T> {}
+
+impl<T> Future for SuspendFuture<T> {
+    type Output = io::Result<T>;
+
+    fn poll(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Self::Output> {
+        let this = unsafe { self.get_unchecked_mut() };
+        match &mut this.state {
+            FutureState::Ready(result) => {
+                let output = result.take().expect("SuspendFuture ready value missing");
+                this.state = FutureState::Done;
+                Poll::Ready(output)
+            }
+            FutureState::DetachedAsync(future) => match future.as_mut().poll(cx) {
+                Poll::Ready(value) => {
+                    this.state = FutureState::Done;
+                    Poll::Ready(Ok(value))
+                }
+                Poll::Pending => Poll::Pending,
+            },
+            FutureState::Managed(slot) => {
+                let mut state = slot.borrow_mut();
+                if let Some(result) = state.result.take() {
+                    drop(state);
+                    this.state = FutureState::Done;
+                    Poll::Ready(result)
+                } else {
+                    state.waker = Some(cx.waker().clone());
+                    Poll::Pending
+                }
+            }
+            FutureState::Done => panic!("SuspendFuture polled after completion"),
+        }
+    }
+}
+
+enum PendingRequest {
+    Sync {
+        run: Box<dyn FnOnce() -> FinishFn>,
+        fail: Box<dyn FnOnce(io::Error)>,
+    },
+    Async {
+        start: AsyncStartFn,
+        fail: Box<dyn FnOnce(io::Error)>,
+    },
+}
+
+impl PendingRequest {
+    fn fail(self, error: io::Error) {
+        match self {
+            Self::Sync { fail, .. } | Self::Async { fail, .. } => fail(error),
+        }
+    }
+}
+
+struct ActiveCallback {
+    done: Rc<Cell<bool>>,
+    finish: Option<FinishFn>,
+    interactive: bool,
+}
+
+struct State {
+    closed: bool,
+    suspended: bool,
+    requests: VecDeque<PendingRequest>,
+    active: Option<ActiveCallback>,
+    pending_completions: Vec<FinishFn>,
+}
+
+#[derive(Clone)]
+pub(super) struct Queue(Rc<RefCell<State>>);
+
+impl Default for Queue {
+    fn default() -> Self {
+        Self::detached()
+    }
+}
+
+impl Queue {
+    fn detached() -> Self {
+        Self(Rc::new(RefCell::new(State {
+            closed: true,
+            suspended: false,
+            requests: VecDeque::new(),
+            active: None,
+            pending_completions: Vec::new(),
+        })))
+    }
+
+    fn live() -> Self {
+        Self(Rc::new(RefCell::new(State {
+            closed: false,
+            suspended: false,
+            requests: VecDeque::new(),
+            active: None,
+            pending_completions: Vec::new(),
+        })))
+    }
+
+    pub(super) fn is_suspended(&self) -> bool {
+        self.0.borrow().suspended
+    }
+
+    fn enqueue_sync<T: 'static>(&self, action: impl FnOnce() -> T + 'static) -> SuspendFuture<T> {
+        let mut state = self.0.borrow_mut();
+        if state.closed {
+            drop(state);
+            return SuspendFuture::ready(Ok(action()));
+        }
+        if state.suspended {
+            return SuspendFuture::ready(Err(io::Error::other(NESTED_SUSPEND_ERROR)));
+        }
+        let slot = Completion::new();
+        let ok_slot = slot.clone();
+        let fail_slot = slot.clone();
+        state.requests.push_back(PendingRequest::Sync {
+            run: Box::new(move || {
+                let value = action();
+                Box::new(move || Completion::resolve(&ok_slot, Ok(value)))
+            }),
+            fail: Box::new(move |error| Completion::resolve(&fail_slot, Err(error))),
+        });
+        SuspendFuture::managed(slot)
+    }
+
+    fn enqueue_async<F, T>(&self, action: impl FnOnce() -> F + 'static) -> SuspendFuture<T>
+    where
+        F: Future<Output = T> + 'static,
+        T: 'static,
+    {
+        let mut state = self.0.borrow_mut();
+        if state.closed {
+            drop(state);
+            return SuspendFuture {
+                state: FutureState::DetachedAsync(Box::pin(action())),
+            };
+        }
+        if state.suspended {
+            return SuspendFuture::ready(Err(io::Error::other(NESTED_SUSPEND_ERROR)));
+        }
+        let slot = Completion::new();
+        let ok_slot = slot.clone();
+        let fail_slot = slot.clone();
+        let value_cell: Rc<RefCell<Option<T>>> = Rc::new(RefCell::new(None));
+        state.requests.push_back(PendingRequest::Async {
+            start: Box::new(move |done_flag| {
+                let future = action();
+                let store = value_cell.clone();
+                let driver = Box::pin(async move {
+                    let value = future.await;
+                    *store.borrow_mut() = Some(value);
+                    done_flag.set(true);
+                });
+                let finish = Box::new(move || {
+                    let outcome = value_cell.borrow_mut().take().ok_or_else(|| {
+                        io::Error::new(io::ErrorKind::Interrupted, "suspension cancelled")
+                    });
+                    Completion::resolve(&ok_slot, outcome);
+                });
+                (driver, finish)
+            }),
+            fail: Box::new(move |error| Completion::resolve(&fail_slot, Err(error))),
+        });
+        SuspendFuture::managed(slot)
+    }
+}
+
+pub(super) struct Host(Queue);
+
+impl Host {
+    pub(super) fn new() -> Self {
+        Self(Queue::live())
+    }
+
+    pub(super) fn queue(&self) -> Queue {
+        self.0.clone()
+    }
+
+    pub(super) fn is_suspended(&self) -> bool {
+        self.0.is_suspended()
+    }
+
+    fn set_suspended(&self, suspended: bool) {
+        self.0.0.borrow_mut().suspended = suspended;
+    }
+
+    pub(super) fn has_pending_requests(&self) -> bool {
+        !self.0.0.borrow().requests.is_empty()
+    }
+
+    fn pop_request(&self) -> Option<PendingRequest> {
+        self.0.0.borrow_mut().requests.pop_front()
+    }
+
+    pub(super) fn has_active_callback(&self) -> bool {
+        self.0.0.borrow().active.is_some()
+    }
+
+    pub(super) fn is_callback_done(&self) -> bool {
+        self.0
+            .0
+            .borrow()
+            .active
+            .as_ref()
+            .is_some_and(|active| active.done.get())
+    }
+
+    fn set_active_callback(&self, active: ActiveCallback) {
+        self.0.0.borrow_mut().active = Some(active);
+    }
+
+    fn take_active_callback(&self) -> Option<ActiveCallback> {
+        self.0.0.borrow_mut().active.take()
+    }
+
+    fn push_pending_completion(&self, finish: FinishFn) {
+        self.0.0.borrow_mut().pending_completions.push(finish);
+    }
+
+    pub(super) fn take_pending_completions(&self) -> Vec<FinishFn> {
+        std::mem::take(&mut self.0.0.borrow_mut().pending_completions)
+    }
+
+    pub(super) fn has_pending_completions(&self) -> bool {
+        !self.0.0.borrow().pending_completions.is_empty()
+    }
+
+    pub(super) fn is_busy(&self) -> bool {
+        let state = self.0.0.borrow();
+        state.suspended
+            || state.active.is_some()
+            || !state.requests.is_empty()
+            || !state.pending_completions.is_empty()
+    }
+
+    pub(super) fn close(&self) {
+        let (requests, active, completions) = {
+            let mut state = self.0.0.borrow_mut();
+            state.closed = true;
+            state.suspended = false;
+            (
+                std::mem::take(&mut state.requests),
+                state.active.take(),
+                std::mem::take(&mut state.pending_completions),
+            )
+        };
+        for request in requests {
+            request.fail(io::Error::new(
+                io::ErrorKind::BrokenPipe,
+                "session unmounted before suspension started",
+            ));
+        }
+        if let Some(mut active) = active
+            && let Some(finish) = active.finish.take()
+        {
+            finish();
+        }
+        for finish in completions {
+            finish();
+        }
+    }
+}
+
+impl Drop for Host {
+    fn drop(&mut self) {
+        self.close();
+    }
+}
+
+impl App {
+    /// Temporarily yield terminal ownership to run a synchronous callback, then restore
+    /// terminal modes and force a full repaint.
+    // [spec:dtui:req:ink.runtime.suspend]
+    pub fn suspend_terminal<T: 'static>(
+        self,
+        action: impl FnOnce() -> T + 'static,
+    ) -> SuspendFuture<T> {
+        match self.requests.try_peek() {
+            Ok(requests) => requests.suspend.enqueue_sync(action),
+            Err(_) => SuspendFuture::ready(Ok(action())),
+        }
+    }
+
+    /// Temporarily yield terminal ownership to run an asynchronous callback, then restore
+    /// terminal modes and force a full repaint once the future completes.
+    // [spec:dtui:req:ink.runtime.suspend]
+    pub fn suspend_terminal_async<F, T>(
+        self,
+        action: impl FnOnce() -> F + 'static,
+    ) -> SuspendFuture<T>
+    where
+        F: Future<Output = T> + 'static,
+        T: 'static,
+    {
+        match self.requests.try_peek() {
+            Ok(requests) => requests.suspend.enqueue_async(action),
+            Err(_) => SuspendFuture {
+                state: FutureState::DetachedAsync(Box::pin(action())),
+            },
+        }
+    }
+}
+
+impl<W: Write> Renderer<W> {
+    pub fn is_suspended(&self) -> bool {
+        self.suspend.is_suspended()
+    }
+
+    pub(super) fn has_pending_suspend(&self) -> bool {
+        self.suspend.has_pending_requests()
+            || self.suspend.is_callback_done()
+            || self.suspend.has_pending_completions()
+    }
+
+    // [spec:dtui:req:ink.runtime.suspend]
+    pub fn suspend<T>(&mut self, action: impl FnOnce() -> T) -> io::Result<T> {
+        self.input_decoder.reset();
+        if !self.is_suspended()
+            && (!self.app.requests.peek().logs.borrow().is_empty() || self.frames.pending)
+        {
+            self.deliver_and_draw(Update::Flush, false, true)?;
+        }
+        let interactive = self.begin_suspend()?;
+        let outcome = catch_unwind(AssertUnwindSafe(action));
+        let resumed = if interactive {
+            self.end_suspend()
+        } else {
+            self.render()
+        };
+        match outcome {
+            Ok(value) => {
+                resumed?;
+                Ok(value)
+            }
+            Err(payload) => resume_unwind(payload),
+        }
+    }
+
+    /// Yield terminal ownership for interactive sessions. Returns `Ok(true)` when terminal
+    /// modes were released, or `Ok(false)` when non-interactive mode skipped the handoff.
+    // [spec:dtui:req:ink.runtime.suspend]
+    pub(super) fn begin_suspend(&mut self) -> io::Result<bool> {
+        if !self.output.options.interactive {
+            return Ok(false);
+        }
+        if self.is_suspended() {
+            return Err(io::Error::other(NESTED_SUSPEND_ERROR));
+        }
+        self.output.cancel_kitty_probe();
+        self.suspend.set_suspended(true);
+        if self.exit.is_started() {
+            return Ok(true);
+        }
+        self.frames.pending = false;
+        self.input_decoder.reset();
+        if let Err(error) = self.output.suspend() {
+            self.suspend.set_suspended(false);
+            let _ = self.output.resume();
+            let _ = self.output.set_paste(crate::input::paste_active(&self.dom));
+            return Err(error);
+        }
+        if let Err(error) = self.stdin.pause() {
+            self.suspend.set_suspended(false);
+            let _ = self.stdin.resume();
+            let _ = self.output.resume();
+            let _ = self.output.set_paste(crate::input::paste_active(&self.dom));
+            return Err(error);
+        }
+        Ok(true)
+    }
+
+    // [spec:dtui:req:ink.runtime.suspend]
+    pub(super) fn end_suspend(&mut self) -> io::Result<()> {
+        if !self.is_suspended() {
+            return Ok(());
+        }
+        if !self.exit.is_started() {
+            // Reconcile state updates made during suspension while still silenced so
+            // ref-counted input/paste owners are current before modes are restored.
+            self.dom.render_immediate(&mut self.tree);
+            crate::input::finish_commit(&self.dom);
+            self.app.requests.peek().logs.borrow_mut().clear();
+        }
+        self.suspend.set_suspended(false);
+        if !self.output.options.interactive || self.exit.is_started() {
+            return Ok(());
+        }
+        self.stdin.resume()?;
+        self.output.resume()?;
+        self.output
+            .set_paste(crate::input::paste_active(&self.dom))?;
+        if self.handle_root_error()? {
+            return Ok(());
+        }
+        self.deliver_and_draw(Update::Flush, self.output.options.debug, true)?;
+        Ok(())
+    }
+
+    fn complete_interactive_resume(&mut self, finish: FinishFn) -> io::Result<()> {
+        let _ = self.end_suspend();
+        if !self.output.options.interactive || self.exit.is_started() {
+            finish();
+            return Ok(());
+        }
+        match self.output.flush() {
+            Ok(()) => {
+                finish();
+                self.dom.process_events();
+                Ok(())
+            }
+            Err(error) if error.kind() == io::ErrorKind::WouldBlock => {
+                self.suspend.push_pending_completion(finish);
+                Ok(())
+            }
+            Err(_) => {
+                finish();
+                self.dom.process_events();
+                Ok(())
+            }
+        }
+    }
+
+    pub(super) fn finish_async_suspend(&mut self) -> io::Result<()> {
+        let Some(mut active) = self.suspend.take_active_callback() else {
+            return Ok(());
+        };
+        let Some(finish) = active.finish.take() else {
+            return Ok(());
+        };
+        if active.interactive {
+            self.complete_interactive_resume(finish)?;
+        } else {
+            finish();
+            self.dom.process_events();
+        }
+        if !self.exit.is_started() && !self.is_suspended() {
+            self.dom.render_immediate(&mut self.tree);
+            crate::input::finish_commit(&self.dom);
+        }
+        Ok(())
+    }
+
+    pub(super) fn drain_suspend_requests(&mut self) -> io::Result<()> {
+        while !self.exit.is_started()
+            && !self.is_suspended()
+            && !self.suspend.has_active_callback()
+            && let Some(request) = self.suspend.pop_request()
+        {
+            match request {
+                PendingRequest::Sync { run, fail } => {
+                    let interactive = match self.begin_suspend() {
+                        Ok(value) => value,
+                        Err(error) => {
+                            fail(error);
+                            continue;
+                        }
+                    };
+                    match catch_unwind(AssertUnwindSafe(run)) {
+                        Ok(finish) => {
+                            if interactive {
+                                self.complete_interactive_resume(finish)?;
+                            } else {
+                                finish();
+                                self.dom.process_events();
+                            }
+                            if !self.exit.is_started() && !self.is_suspended() {
+                                self.dom.render_immediate(&mut self.tree);
+                                crate::input::finish_commit(&self.dom);
+                            }
+                        }
+                        Err(payload) => {
+                            if interactive {
+                                let _ = self.end_suspend();
+                            }
+                            resume_unwind(payload);
+                        }
+                    }
+                }
+                PendingRequest::Async { start, fail } => {
+                    let interactive = match self.begin_suspend() {
+                        Ok(value) => value,
+                        Err(error) => {
+                            fail(error);
+                            continue;
+                        }
+                    };
+                    let done = Rc::new(Cell::new(false));
+                    let flag = done.clone();
+                    let finish = self.dom.in_scope(ScopeId::ROOT, || {
+                        let (driver, finish) = start(flag);
+                        spawn(driver);
+                        finish
+                    });
+                    self.suspend.set_active_callback(ActiveCallback {
+                        done,
+                        finish: Some(finish),
+                        interactive,
+                    });
+                    self.dom.process_events();
+                    self.dom.render_immediate(&mut self.tree);
+                    crate::input::finish_commit(&self.dom);
+                    if self.is_suspended() {
+                        self.app.requests.peek().logs.borrow_mut().clear();
+                    }
+                    if self.suspend.is_callback_done() {
+                        self.finish_async_suspend()?;
+                    } else if self.is_suspended() {
+                        while let Some(nested) = self.suspend.pop_request() {
+                            nested.fail(io::Error::other(NESTED_SUSPEND_ERROR));
+                        }
+                        break;
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+
+    pub(super) fn release_suspend_completions(&mut self) {
+        let completions = self.suspend.take_pending_completions();
+        if !completions.is_empty() {
+            for finish in completions {
+                finish();
+            }
+            self.dom.process_events();
+        }
+    }
+}

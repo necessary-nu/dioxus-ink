@@ -136,7 +136,7 @@ impl<W: Write> Renderer<W> {
     // [spec:dtui:req:ink.input.chunks]
     // [spec:dtui:req:ink.input.priority]
     pub fn read_input(&mut self) -> io::Result<bool> {
-        if self.exited() {
+        if self.exited() || self.is_suspended() {
             return Ok(false);
         }
         let Some(chunk) = self.stdin.next_chunk()? else {
@@ -173,7 +173,7 @@ impl<W: Write> Renderer<W> {
 
     /// Returns false when no incomplete escape is buffered or after an exit request.
     pub fn flush_pending_input(&mut self) -> io::Result<bool> {
-        if self.exited() {
+        if self.exited() || self.is_suspended() {
             self.input_decoder.reset();
             return Ok(false);
         }

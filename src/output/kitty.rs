@@ -146,6 +146,10 @@ impl<W: Write> Output<W> {
         self.kitty.expire_probe(now);
     }
 
+    pub(crate) fn cancel_kitty_probe(&mut self) {
+        self.kitty.cancel_probe();
+    }
+
     pub(crate) fn next_kitty_timeout(&self) -> Option<Duration> {
         self.kitty.next_timeout()
     }
