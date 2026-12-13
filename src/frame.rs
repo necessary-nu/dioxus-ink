@@ -3,6 +3,44 @@ use crate::tree::{Node, NodeId};
 use std::collections::{BTreeMap, HashMap};
 use unicode_width::UnicodeWidthStr;
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Hyperlink {
+    pub uri: String,
+    pub params: String,
+    pub(crate) st: bool,
+}
+
+impl Hyperlink {
+    pub fn new(uri: impl Into<String>) -> Self {
+        Self {
+            uri: uri.into(),
+            params: String::new(),
+            st: false,
+        }
+    }
+
+    pub fn with_params(uri: impl Into<String>, params: impl Into<String>) -> Self {
+        Self {
+            uri: uri.into(),
+            params: params.into(),
+            st: false,
+        }
+    }
+
+    pub(crate) fn open(&self) -> String {
+        let end = if self.st { "\x1b\\" } else { "\x07" };
+        format!("\x1b]8;{};{}{end}", self.params, self.uri)
+    }
+
+    pub(crate) fn close(&self) -> &'static str {
+        if self.st {
+            "\x1b]8;;\x1b\\"
+        } else {
+            "\x1b]8;;\x07"
+        }
+    }
+}
+
 #[derive(Default, Debug, Clone, PartialEq, Eq)]
 pub struct TextStyle {
     pub color: Option<String>,
@@ -13,9 +51,39 @@ pub struct TextStyle {
     pub underline: bool,
     pub strikethrough: bool,
     pub inverse: bool,
+    pub link: Option<Hyperlink>,
 }
 
 impl TextStyle {
+    pub(crate) fn without_link(&self) -> Self {
+        Self {
+            link: None,
+            ..self.clone()
+        }
+    }
+
+    pub(crate) fn same_sgr(&self, other: &Self) -> bool {
+        self.color == other.color
+            && self.background == other.background
+            && self.bold == other.bold
+            && self.dim == other.dim
+            && self.italic == other.italic
+            && self.underline == other.underline
+            && self.strikethrough == other.strikethrough
+            && self.inverse == other.inverse
+    }
+
+    pub(crate) fn has_sgr(&self) -> bool {
+        self.color.is_some()
+            || self.background.is_some()
+            || self.bold
+            || self.dim
+            || self.italic
+            || self.underline
+            || self.strikethrough
+            || self.inverse
+    }
+
     pub(crate) fn inherit(&self, node: &Node, depth: Depth) -> Self {
         if depth == Depth::Plain {
             return Self::default();
@@ -34,6 +102,7 @@ impl TextStyle {
             underline: node.flag("underline", self.underline),
             strikethrough: node.flag("strikethrough", self.strikethrough),
             inverse: node.flag("inverse", self.inverse),
+            link: self.link.clone(),
         }
     }
 
@@ -133,12 +202,19 @@ impl Frame {
 
     pub(crate) fn put(&mut self, clip: Clip, x: i32, y: i32, symbol: &str, style: &TextStyle) {
         let width = symbol.width();
-        if width == 0
-            || y < clip.top
-            || y >= clip.bottom
-            || x < clip.left
-            || x as i64 + width as i64 > clip.right as i64
-        {
+        if width == 0 || y < clip.top || y >= clip.bottom {
+            return;
+        }
+        let end = x as i64 + width as i64;
+        if end <= clip.left as i64 || x >= clip.right {
+            return;
+        }
+        if x < clip.left || end > clip.right as i64 {
+            let visible_start = x.max(clip.left);
+            let visible_end = end.min(clip.right as i64) as i32;
+            for col in visible_start..visible_end {
+                self.put(clip, col, y, " ", style);
+            }
             return;
         }
         let y = y as usize;

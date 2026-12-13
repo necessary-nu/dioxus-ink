@@ -157,6 +157,9 @@ pub struct Output<W: Write> {
 // Frame::lines emits complete styles separated by resets. The suffix must
 // reestablish the active one even if its opening escape is in the skipped text.
 fn changed_suffix<'a>(old: &str, new: &'a str, columns: usize) -> (usize, &'a str, &'a str) {
+    if old.contains("\x1b]") || new.contains("\x1b]") {
+        return (0, "", new);
+    }
     if old.is_ascii() && new.is_ascii() && !old.contains('\x1b') && !new.contains('\x1b') {
         let common = old
             .bytes()

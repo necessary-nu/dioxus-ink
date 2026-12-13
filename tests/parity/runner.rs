@@ -10,6 +10,7 @@ mod frames;
 mod geometry;
 mod initial_streams;
 mod labels;
+mod links;
 mod raw;
 mod reader_live;
 mod refs;
@@ -79,6 +80,10 @@ const CASES: &[(&str, &str)] = &[
     (
         "escapes",
         "colon SGR across wraps and removal of ESC and C1 cursor controls",
+    ),
+    (
+        "links",
+        "OSC 8 hyperlinks across wraps, explicit newlines, wide cells, styles and truncation",
     ),
     (
         "wrap",
@@ -263,6 +268,7 @@ fn main() -> std::io::Result<ExitCode> {
                 "sync" => sync::run(),
                 "raw" => raw::run(),
                 "labels" => labels::run(),
+                "links" => links::run(),
                 "reader-live" => reader_live::run(),
                 "concurrent" => concurrent::run(),
                 _ => scenes::run(name),

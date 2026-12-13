@@ -1,4 +1,4 @@
-use crate::{Frame, TextStyle};
+use crate::{Frame, Hyperlink, TextStyle};
 use std::fmt::Write;
 
 const BASIC: [&str; 8] = [
@@ -7,6 +7,7 @@ const BASIC: [&str; 8] = [
 
 mod color;
 mod escapes;
+mod links;
 pub(crate) use color::Depth;
 use color::color;
 
@@ -116,23 +117,33 @@ impl TextStyle {
     }
 }
 
-// Only SGR affects cell style. Never forward cursor movement or other escape
-// sequences from user text or transform results to the output stream.
-pub(crate) fn parse_runs(input: &str, base: &TextStyle, mut emit: impl FnMut(&str, &TextStyle)) {
+// Only SGR and OSC 8 hyperlinks affect cell style. Never forward cursor
+// movement or other escape sequences from user text to the output stream.
+// [spec:dtui:req:ink.text.links]
+pub(crate) fn parse_runs_with_link(
+    input: &str,
+    base: &TextStyle,
+    active_link: &mut Option<Hyperlink>,
+    link_opened: &mut bool,
+    mut emit: impl FnMut(&str, &TextStyle, bool),
+) {
     let mut chars = input.char_indices().peekable();
     let mut style = base.clone();
+    style.link.clone_from(active_link);
     let mut start = 0;
     while let Some((offset, c)) = chars.next() {
         if !c.is_control() || matches!(c, '\t' | '\n') {
             continue;
         }
         if start < offset {
-            emit(&input[start..offset], &style);
+            let opened = std::mem::take(link_opened);
+            emit(&input[start..offset], &style, opened);
         }
         let control = match c {
             '\x1b' => escapes::escape(&mut chars),
             '\u{9b}' => Some('['),
             '\u{9d}' => Some(']'),
+            '\u{90}' | '\u{98}' | '\u{9e}' | '\u{9f}' => Some('P'),
             _ => None,
         };
         match control {
@@ -143,26 +154,46 @@ pub(crate) fn parse_runs(input: &str, base: &TextStyle, mut emit: impl FnMut(&st
                 };
                 if end == 'm' {
                     style.apply_sgr(&input[begin..i], base);
-                }
-            }
-            Some(']' | 'P' | '^' | '_') => {
-                while let Some((_, c)) = chars.next() {
-                    if matches!(c, '\x07' | '\u{9c}')
-                        || (c == '\x1b' && chars.next_if(|&(_, c)| c == '\\').is_some())
-                    {
-                        break;
+                    if style.link != *active_link {
+                        active_link.clone_from(&style.link);
+                        *link_opened = false;
                     }
                 }
             }
+            Some(']') => {
+                if let Some((payload, st)) = links::osc(&mut chars, input) {
+                    if let Some(next_link) = links::parse_link(payload, st) {
+                        *link_opened = next_link.is_some();
+                        style.link = next_link;
+                        active_link.clone_from(&style.link);
+                    }
+                }
+            }
+            Some('P' | '^' | '_' | 'X') => links::control_string(&mut chars),
             _ => {}
         }
         start = chars.peek().map_or(input.len(), |&(i, _)| i);
     }
     if start < input.len() {
-        emit(&input[start..], &style);
+        let opened = std::mem::take(link_opened);
+        emit(&input[start..], &style, opened);
     }
 }
 
+#[cfg(test)]
+fn parse_runs(input: &str, base: &TextStyle, mut emit: impl FnMut(&str, &TextStyle)) {
+    let mut active_link = base.link.clone();
+    let mut link_opened = false;
+    parse_runs_with_link(
+        input,
+        base,
+        &mut active_link,
+        &mut link_opened,
+        |text, style, _| emit(text, style),
+    );
+}
+
+// [spec:dtui:req:ink.text.links]
 pub(crate) fn styled_string<'a>(runs: impl Iterator<Item = (&'a str, &'a TextStyle)>) -> String {
     let mut out = String::new();
     let plain = TextStyle::default();
@@ -171,6 +202,12 @@ pub(crate) fn styled_string<'a>(runs: impl Iterator<Item = (&'a str, &'a TextSty
     for run in runs.map(Some).chain([None]) {
         let (text, style) = run.unwrap_or(("", &plain));
         if last != style {
+            let link_changed = last.link != style.link;
+            if link_changed && style.link.is_none() {
+                if let Some(old_link) = &last.link {
+                    out.push_str(old_link.close());
+                }
+            }
             let next = style.attributes();
             let mut closed = Vec::new();
             for code in active.iter().rev() {
@@ -186,6 +223,11 @@ pub(crate) fn styled_string<'a>(runs: impl Iterator<Item = (&'a str, &'a TextSty
                 let (open, close) = code;
                 if !active.contains(code) || closed.contains(close) {
                     write!(out, "\x1b[{open}m").unwrap();
+                }
+            }
+            if link_changed {
+                if let Some(new_link) = &style.link {
+                    out.push_str(&new_link.open());
                 }
             }
             active = next;
@@ -214,22 +256,41 @@ impl Frame {
             .map(|row| {
                 let end = row
                     .iter()
-                    .rposition(|c| c.symbol != " " || (styled && c.style.background.is_some()))
+                    .rposition(|c| {
+                        c.symbol != " "
+                            || (styled && (c.style.background.is_some() || c.style.link.is_some()))
+                    })
                     .map_or(0, |i| i + 1);
                 let mut line = String::new();
                 let default = TextStyle::default();
                 let mut style = &default;
                 for cell in &row[..end] {
                     if styled && style != &cell.style {
-                        if style != &default {
-                            line.push_str("\x1b[0m");
+                        let link_changed = style.link != cell.style.link;
+                        if link_changed && cell.style.link.is_none() {
+                            if let Some(old_link) = &style.link {
+                                line.push_str(old_link.close());
+                            }
+                        }
+                        if !style.same_sgr(&cell.style) {
+                            if style.has_sgr() {
+                                line.push_str("\x1b[0m");
+                            }
+                            line.push_str(&cell.style.sgr());
+                        }
+                        if link_changed {
+                            if let Some(new_link) = &cell.style.link {
+                                line.push_str(&new_link.open());
+                            }
                         }
                         style = &cell.style;
-                        line.push_str(&style.sgr());
                     }
                     line.push_str(&cell.symbol);
                 }
-                if style != &default {
+                if let Some(active_link) = &style.link {
+                    line.push_str(active_link.close());
+                }
+                if style.has_sgr() {
                     line.push_str("\x1b[0m");
                 }
                 line
@@ -284,5 +345,35 @@ mod tests {
             |s, _| output.push_str(s),
         );
         assert_eq!(output, "abc!");
+    }
+
+    #[test]
+    fn osc8_parses_terminators_params_and_resets() {
+        let mut spans = Vec::new();
+        parse_runs(
+            "\x1b]8;id=1;https://a.test\x07A\u{9d}8;;https://b.test\u{9c}B\x1b[0mC\x1b]8;nosemi\x07D\x1b]8;;https://cut",
+            &TextStyle::default(),
+            |text, style| spans.push((text.to_owned(), style.clone())),
+        );
+        assert_eq!(spans.len(), 4);
+        assert_eq!(
+            spans[0].1.link,
+            Some(Hyperlink {
+                uri: "https://a.test".into(),
+                params: "id=1".into(),
+                st: false,
+            })
+        );
+        assert_eq!(
+            spans[1].1.link,
+            Some(Hyperlink {
+                uri: "https://b.test".into(),
+                params: String::new(),
+                st: true,
+            })
+        );
+        assert_eq!(spans[2].1.link, None);
+        assert_eq!(spans[3].0, "D");
+        assert_eq!(spans[3].1.link, None);
     }
 }

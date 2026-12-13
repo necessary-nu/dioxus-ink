@@ -1,6 +1,6 @@
 use crate::{
-    TextStyle,
-    ansi::{Depth, parse_runs, styled_string},
+    Hyperlink, TextStyle,
+    ansi::{Depth, parse_runs_with_link, styled_string},
     tree::{Kind, NodeId, TerminalTree},
 };
 use dioxus_core::dioxus_vdom::AttributeValue;
@@ -14,6 +14,7 @@ pub(crate) struct Glyph {
     pub value: String,
     pub style: TextStyle,
     pub width: usize,
+    pub link_opened: bool,
 }
 
 type Line = Vec<Glyph>;
@@ -37,6 +38,7 @@ impl Subcell {
 
 pub(crate) struct Text {
     lines: Vec<Line>,
+    base: TextStyle,
     subcell: Subcell,
     row_truncation: bool,
     wrap: String,
@@ -55,15 +57,23 @@ fn transform_for(tree: &TerminalTree, id: NodeId) -> Option<LineTransform> {
 #[derive(Default)]
 struct Inline {
     value: String,
-    spans: Vec<(usize, TextStyle)>,
+    spans: Vec<(usize, TextStyle, bool)>,
+    active_link: Option<Hyperlink>,
+    link_opened: bool,
 }
 
 impl Inline {
     fn append(&mut self, input: &str, base: &TextStyle) {
-        parse_runs(input, base, |value, style| {
-            self.value.push_str(value);
-            self.spans.push((self.value.len(), style.clone()));
-        });
+        parse_runs_with_link(
+            input,
+            base,
+            &mut self.active_link,
+            &mut self.link_opened,
+            |value, style, opened| {
+                self.value.push_str(value);
+                self.spans.push((self.value.len(), style.clone(), opened));
+            },
+        );
     }
 
     fn flatten(&mut self, tree: &TerminalTree, id: NodeId, parent: &TextStyle, depth: Depth) {
@@ -88,11 +98,12 @@ impl Inline {
                         nested.flatten(tree, child, &TextStyle::default(), depth);
                         if !nested.value.is_empty() {
                             let mut start = 0;
-                            let input = styled_string(nested.spans.iter().map(|(end, style)| {
-                                let segment = &nested.value[start..*end];
-                                start = *end;
-                                (segment, style)
-                            }));
+                            let input =
+                                styled_string(nested.spans.iter().map(|(end, style, _)| {
+                                    let segment = &nested.value[start..*end];
+                                    start = *end;
+                                    (segment, style)
+                                }));
                             for (i, line) in input.split('\n').enumerate() {
                                 if i > 0 {
                                     self.append("\n", &style);
@@ -109,19 +120,27 @@ impl Inline {
     }
 }
 
-fn split(value: &str, spans: &[(usize, TextStyle)]) -> Vec<Line> {
+fn split(value: &str, spans: &[(usize, TextStyle, bool)]) -> Vec<Line> {
     if value.is_empty() {
         return Vec::new();
     }
     let mut lines = vec![vec![]];
     let mut col = 0;
+    let mut last_span = usize::MAX;
+    let mut pending_open = false;
     for (offset, g) in value.grapheme_indices(true) {
+        let span_idx = spans.partition_point(|(end, _, _)| *end <= offset);
+        if span_idx != last_span {
+            last_span = span_idx;
+            pending_open = spans[span_idx].2;
+        }
         if g == "\n" {
             lines.push(vec![]);
             col = 0;
+            pending_open = false;
             continue;
         }
-        let style = &spans[spans.partition_point(|(end, _)| *end <= offset)].1;
+        let style = &spans[span_idx].1;
         let (g, n) = if g == "\t" {
             (" ", 8 - col % 8)
         } else {
@@ -129,14 +148,15 @@ fn split(value: &str, spans: &[(usize, TextStyle)]) -> Vec<Line> {
         };
         let width = g.width();
         if width > 0 {
-            lines.last_mut().unwrap().extend(std::iter::repeat_n(
-                Glyph {
+            let line = lines.last_mut().unwrap();
+            for i in 0..n {
+                line.push(Glyph {
                     value: g.into(),
                     style: style.clone(),
                     width,
-                },
-                n,
-            ));
+                    link_opened: i == 0 && std::mem::take(&mut pending_open),
+                });
+            }
             col += width * n;
         }
     }
@@ -147,8 +167,9 @@ impl Text {
     pub(crate) fn reader(value: String, wrap: Option<&str>) -> Self {
         Self {
             subcell: Subcell::default(),
+            base: TextStyle::default(),
             row_truncation: false,
-            lines: split(&value, &[(value.len(), TextStyle::default())]),
+            lines: split(&value, &[(value.len(), TextStyle::default(), false)]),
             wrap: wrap.unwrap_or("wrap").to_owned(),
             transform: None,
         }
@@ -160,6 +181,7 @@ impl Text {
         content.flatten(tree, id, parent, depth);
         Self {
             lines: split(&content.value, &content.spans),
+            base: parent.inherit(&tree[id], depth),
             subcell: tree.subcell.borrow().get(&id).copied().unwrap_or_default(),
             row_truncation: tree[id]
                 .string("wrap")
@@ -221,6 +243,7 @@ impl Text {
     }
 
     // [spec:dtui:req:ink.text.width]
+    // [spec:dtui:req:ink.text.links]
     fn wrap_lines(&self, width: usize) -> Vec<Line> {
         if width == 0 {
             if !self.wrap.starts_with("truncate") {
@@ -234,16 +257,69 @@ impl Text {
             };
         }
         let mut out = vec![];
+        let mut bel_carry = None;
         for line in &self.lines {
+            if self.wrap.starts_with("truncate") {
+                if columns(line) <= width {
+                    out.push(line.clone());
+                } else {
+                    out.push(truncate(line, width, &self.wrap, &self.base));
+                }
+                continue;
+            }
+            let start = out.len();
             if columns(line) <= width {
                 out.push(line.clone());
-            } else if self.wrap.starts_with("truncate") {
-                out.push(truncate(line, width, &self.wrap));
             } else {
                 wrap(line, width, self.wrap == "hard", &mut out);
             }
+            normalize_wrapped_links(&mut out[start..], &mut bel_carry);
         }
         out
+    }
+}
+
+// Ink's wrap-ansi reopens hyperlinks across wrapped breaks with BEL, so an ST
+// link opened on a wrapped line switches to BEL on continuation rows and on
+// subsequent explicit lines until closed or replaced.
+fn normalize_wrapped_links(rows: &mut [Line], bel_carry: &mut Option<Hyperlink>) {
+    let wrapped = rows.len() > 1;
+    let mut opened_on_line: Option<Hyperlink> = None;
+    for (row_idx, row) in rows.iter_mut().enumerate() {
+        for glyph in row.iter_mut() {
+            if glyph.link_opened {
+                *bel_carry = None;
+                opened_on_line = glyph.style.link.clone();
+            }
+            let Some(link) = glyph.style.link.as_mut() else {
+                *bel_carry = None;
+                opened_on_line = None;
+                continue;
+            };
+            if let Some(carried) = bel_carry.as_ref() {
+                if link == carried {
+                    link.st = false;
+                    continue;
+                }
+                *bel_carry = None;
+            }
+            if wrapped && row_idx > 0 && opened_on_line.as_ref() == Some(link) && link.st {
+                link.st = false;
+            }
+        }
+    }
+    if wrapped {
+        if let Some(last_link) = rows
+            .last()
+            .and_then(|r| r.last())
+            .and_then(|g| g.style.link.as_ref())
+        {
+            if let Some(opened) = opened_on_line.as_ref() {
+                if opened.st && opened.uri == last_link.uri && opened.params == last_link.params {
+                    *bel_carry = Some(opened.clone());
+                }
+            }
+        }
     }
 }
 
@@ -285,7 +361,7 @@ pub(crate) fn wrap_spoken(lines: Vec<String>, width: usize) -> Vec<String> {
             continue;
         }
         let mut rows = Vec::new();
-        for glyphs in split(&line, &[(line.len(), TextStyle::default())]) {
+        for glyphs in split(&line, &[(line.len(), TextStyle::default(), false)]) {
             wrap(&glyphs, width, false, &mut rows);
         }
         output.extend(
@@ -296,7 +372,15 @@ pub(crate) fn wrap_spoken(lines: Vec<String>, width: usize) -> Vec<String> {
     output
 }
 
-fn truncate(line: &[Glyph], width: usize, mode: &str) -> Line {
+fn truncate(line: &[Glyph], width: usize, mode: &str, base: &TextStyle) -> Line {
+    if width == 1 {
+        return vec![Glyph {
+            value: "…".into(),
+            width: 1,
+            style: base.without_link(),
+            link_opened: false,
+        }];
+    }
     let mut left = match mode {
         "truncate-start" => 0,
         "truncate-middle" => width / 2,
@@ -311,16 +395,22 @@ fn truncate(line: &[Glyph], width: usize, mode: &str) -> Line {
         true
     };
     let mut result: Line = line.iter().take_while(&mut fits).cloned().collect();
-    result.push(Glyph {
-        value: "…".into(),
-        width: 1,
-        style: line[0].style.clone(),
-    });
     let mut tail = line.len();
     while tail > 0 && line[tail - 1].width <= right {
         tail -= 1;
         right -= line[tail].width;
     }
+    let ellipsis_style = match mode {
+        "truncate-start" => line.get(tail).map_or(base, |g| &g.style).without_link(),
+        "truncate-middle" => base.without_link(),
+        _ => result.last().map_or(base, |g| &g.style).without_link(),
+    };
+    result.push(Glyph {
+        value: "…".into(),
+        width: 1,
+        style: ellipsis_style,
+        link_opened: false,
+    });
     result.extend_from_slice(&line[tail..]);
     result
 }

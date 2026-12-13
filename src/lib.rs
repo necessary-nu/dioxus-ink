@@ -10,7 +10,7 @@ pub mod runtime;
 mod style;
 mod text;
 pub use aria_state::AriaState;
-pub use frame::{Cell, Frame, Metrics, TextStyle};
+pub use frame::{Cell, Frame, Hyperlink, Metrics, TextStyle};
 pub use style::BorderStyle;
 pub use text::LineTransform;
 pub mod tree;

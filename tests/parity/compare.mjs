@@ -12,6 +12,7 @@ import { roles } from './roles.mjs';
 import { readerLive } from './reader_live.mjs';
 import { raw } from './raw.mjs';
 import { labels } from './labels.mjs';
+import { links } from './links.mjs';
 import { staticStyle } from './static_style.mjs';
 import { debugUpdates } from './debug.mjs';
 import { staticItems } from './static_items.mjs';
@@ -662,6 +663,7 @@ async function compare() {
         await terminal([rust('palette')]),
     );
     emit('depth', levels.map(([js]) => js), levels.map(([, rs]) => rs));
+    emit('links', ...links(rust('links')));
     for (const [name, fixture] of Object.entries(renderCases)) {
         const styled = ['borders', 'spans', 'escapes'].includes(name);
         const render = async (s) => (styled ? terminal([s]) : s.normalize('NFC'));

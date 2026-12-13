@@ -46,7 +46,7 @@ Ink 8.0.0 · [components/Text.js](https://unpkg.com/ink@8.0.0/build/components/T
 | `Text.wrap.truncate-start` | Ellipsis followed by the tail. | truncate-start. | Mapped | [truncate](cases.md#truncate), [S100](observations.md#s100) |
 | `Text.wrap.truncate-middle` | Keep both ends around the ellipsis. | truncate-middle. | Mapped | [truncate](cases.md#truncate), [S101](observations.md#s101) |
 | `Text.wrap.zero` | At zero width keep natural wrapped text but truncate to empty. Fresh positive fractions below one occupy one cell. | Wrapping preserves explicit lines at zero width. Truncation keeps only line breaks. An unchanged run can reuse a previous zero-width measurement below half a cell. | Mapped | [width](cases.md#width) |
-| `Text.wrap.multiline` | Break each line independently. Reopen styles and links across breaks. | Per-line glyph styles persist. No embedded hyperlink model. | Partial | [S101](observations.md#s101) |
+| `Text.wrap.multiline` | Break each line independently. Reopen styles and links across breaks. | Per-line glyph styles and OSC 8 hyperlinks close before line breaks and reopen on each continuation row. | Mapped | [links](cases.md#links), [S101](observations.md#s101) |
 | `Text.wide` | Use display columns. A wide glyph may exceed one available column. | A one-column string can contain a two-cell glyph. Physical frames and explicit clips remain bounded. | Mapped | [wrap](cases.md#wrap), [S102](observations.md#s102) |
 | `Text.combining` | Keep marks with their base even at a style boundary. | Split extended graphemes after joining spans. Comparisons normalize to NFC. | Mapped | [wrap](cases.md#wrap), [S103](observations.md#s103) |
 | `Text.emoji` | Account for multi-code-point emoji in width and line breaks. | unicode-segmentation and unicode-width determine glyphs and columns. | Mapped | [S104](observations.md#s104) |
@@ -86,7 +86,7 @@ Ink 8.0.0 · [colorize.js](https://unpkg.com/ink@8.0.0/build/colorize.js) · [sa
 | `Text.controls` | Remove nonprinting control characters except tab and LF. | Control characters filtered in flatten. | Mapped | [S107](observations.md#s107) |
 | `Text.ansi` | SGR sequences in input can carry styling without taking up columns. | Embedded SGR changes cell styles before measurement. String rendering emits individual style reset codes. | Mapped | [S122](observations.md#s122) |
 | `Text.ansi.colon` | Normalize colon-form indexed colors, truecolor and underline before measuring. | Indexed and RGB forms accept the default color space. Underline variants become plain underline and reset independently. Unsupported colon groups are discarded. | Mapped | [escapes](cases.md#escapes) |
-| `Text.ansi.osc` | Accept OSC including OSC 8 links and preserve links through wrapping. | No link or OSC representation. | Missing | — |
+| `Text.ansi.osc` | Accept OSC including OSC 8 links and preserve links through wrapping. | OSC 8 hyperlinks track URI, parameters and terminator on cells across wrapping, newlines, clipping and truncation; non-link and unterminated OSC sequences are discarded. | Mapped | [links](cases.md#links) |
 | `Text.ansi.cursor` | Discard cursor movement and screen clearing sequences as units, including C1 forms. | The text parser discards ESC and C1 cursor and screen operations, including intermediate bytes. | Mapped | [escapes](cases.md#escapes) |
 
 ## Spacing and transformation
