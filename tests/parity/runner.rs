@@ -10,6 +10,7 @@ mod focus_identity;
 mod frames;
 mod geometry;
 mod initial_streams;
+mod input_chunks;
 mod labels;
 mod links;
 mod raw;
@@ -120,6 +121,10 @@ const CASES: &[(&str, &str)] = &[
     (
         "keys",
         "useInput, usePaste, active handlers, modifiers, repeats, releases and Ctrl+C",
+    ),
+    (
+        "input-chunks",
+        "text runs, split controls, fragmented CSI/SS3 sequences, escape timeouts and terminal replies",
     ),
     (
         "kitty",
@@ -268,6 +273,7 @@ fn main() -> std::io::Result<ExitCode> {
                 "scheduler" => scheduler::run(),
                 "render" => frames::run(),
                 "initial-streams" => initial_streams::run(),
+                "input-chunks" => input_chunks::run(),
                 "writers" => writers::run(),
                 "buffers" => alternate::run(),
                 "sync" => sync::run(),

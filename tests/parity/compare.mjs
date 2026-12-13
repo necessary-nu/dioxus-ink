@@ -26,6 +26,7 @@ import { geometry } from './geometry.mjs';
 import { boxObservers } from './box_observers.mjs';
 import { scheduler } from './scheduler.mjs';
 import { concurrent } from './concurrent.mjs';
+import { inputChunks } from './input_chunks.mjs';
 
 const {
     Spacer,
@@ -722,6 +723,7 @@ async function compare() {
     emit('suspense', await suspense(), rust('suspense'));
     emit('raw', await raw(observe), rust('raw'));
     emit('focus-identity', await focusIdentity(observe), rust('focus-identity'));
+    emit('input-chunks', await inputChunks(observe, controlledClock), rust('input-chunks'));
     emit('tty', await tty([process.execPath, 'compare.mjs', 'tty']), await tty([binary, 'tty']));
 }
 

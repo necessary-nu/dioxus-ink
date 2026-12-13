@@ -28,10 +28,10 @@ Ink 8.0.0 · [hooks/use-input.js](https://unpkg.com/ink@8.0.0/build/hooks/use-in
 | `useInput.priority` | Apply discrete event priority to keyboard updates. | `Renderer::input` calls render after dispatch. No event priority API. | Partial | — |
 | `useInput.ctrlC` | Intercept Ctrl+C presses and repeats by default. Allow releases and opt-out. | `Renderer::input` skips listeners on intercepted events. Direct `dispatch_input` bypasses the policy. | Mapped | [keys](cases.md#keys), [tty](cases.md#tty) |
 | `useInput.control` | Convert Ctrl+letter and Ctrl+Space to their logical text with ctrl set. | Terminal decoder supplies character and modifiers. Check Ctrl+Space separately. | Partial | [keys](cases.md#keys) |
-| `useInput.chunks` | Split repeated backspaces and Ctrl+C out of plain text chunks. Preserve ordinary runs. | `use_stdin_data` observes reads, but `read_input` still dispatches one character at a time. | Partial | — |
-| `useInput.escapeSequences` | Parse legacy CSI and SS3 key sequences including modified keys. | Terminal library decodes events. Hosts using Renderer supply decoded Input. | Partial | [tty](cases.md#tty) |
-| `useInput.incomplete` | Buffer split escapes and eventually flush an isolated or partial escape. | Timeout and partial-sequence behavior delegated to the terminal reader. | Partial | — |
-| `useInput.replies` | Consume keyboard queries and discard unsupported complete terminal replies. | run drops unsupported events. Custom hosts must filter responses themselves. | Partial | — |
+| `useInput.chunks` | Split repeated backspaces and Ctrl+C out of plain text chunks. Preserve ordinary runs. | `read_input` reads raw chunks, splits DEL, BS and Ctrl+C, and preserves ordinary runs in `KeyCode::Text`. | Mapped | [input-chunks](cases.md#input-chunks) |
+| `useInput.escapeSequences` | Parse legacy CSI and SS3 key sequences including modified keys. | `InputParser` and `decode_event` parse legacy CSI, SS3, rxvt, double-ESC and Kitty sequences on raw reads. | Mapped | [input-chunks](cases.md#input-chunks), [tty](cases.md#tty) |
+| `useInput.incomplete` | Buffer split escapes and eventually flush an isolated or partial escape. | `InputParser` buffers partial CSI, SS3 and paste sequences across reads and flushes pending escapes after 20 ms via `tick`. | Mapped | [input-chunks](cases.md#input-chunks) |
+| `useInput.replies` | Consume keyboard queries and discard unsupported complete terminal replies. | `decode_event` consumes Kitty query replies and discards unsupported complete CSI and SS3 terminal replies. | Mapped | [input-chunks](cases.md#input-chunks) |
 | `useInput.functional` | Nonprinting keys can signal an event with no printable input. | KeyCode includes Function and Insert. Some unsupported events are dropped. | Partial | — |
 
 ## Key fields

@@ -124,6 +124,7 @@ pub struct Renderer<W: Write> {
     app: App,
     output: Output<W>,
     stdin: InputStream,
+    input_decoder: streams::InputDecoder,
     stderr: Box<dyn Write>,
     box_refs: refs::Attached,
 }
@@ -162,6 +163,7 @@ impl<W: Write> Renderer<W> {
             frame: Frame::default(),
             output,
             stdin,
+            input_decoder: streams::InputDecoder::default(),
             stderr: Box::new(stderr),
             box_refs: refs::Attached::default(),
         };
@@ -277,6 +279,11 @@ impl<W: Write> Renderer<W> {
         if !self.app.concurrent.peek().is_mounted() {
             self.mount_tree()?;
         }
+        if !self.exited()
+            && let Some(input) = self.input_decoder.flush_if_due(elapsed)
+        {
+            self.input(input)?;
+        }
         if self.frames.due()
             && self
                 .next_animation_tick()
@@ -297,6 +304,7 @@ impl<W: Write> Renderer<W> {
     }
 
     pub fn suspend<T>(&mut self, action: impl FnOnce() -> T) -> io::Result<T> {
+        self.input_decoder.reset();
         self.output.suspend()?;
         let result = action();
         self.output.resume()?;

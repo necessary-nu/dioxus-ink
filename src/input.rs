@@ -5,14 +5,19 @@ use std::{
 };
 
 mod focus;
+mod keypress;
 mod kitty;
+mod parser;
+pub(crate) use keypress::{DecodedEvent, decode_event, decode_key};
 pub(crate) use focus::finish_focus_commit;
 pub use focus::{Focus, FocusOptions, use_focus};
 pub use kitty::{KittyFlags, KittyModifiers};
+pub(crate) use parser::{InputParser, PENDING_ESCAPE_DELAY};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum KeyCode {
     Char(char),
+    Text(String),
     Enter,
     Escape,
     Tab,
@@ -28,6 +33,8 @@ pub enum KeyCode {
     Home,
     End,
     Function(u8),
+    Clear,
+    Null,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

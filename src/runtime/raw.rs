@@ -103,13 +103,9 @@ impl InputStream {
         self
     }
 
-    pub(super) fn next_char(&self) -> io::Result<Option<char>> {
+    pub(super) fn next_chunk(&self) -> io::Result<Option<String>> {
         let mut reader = self.0.reader.borrow_mut();
-        let ch = reader.next_char()?;
-        if let Some(ch) = ch {
-            self.0.notify(ch.encode_utf8(&mut [0; 4]).as_bytes());
-        }
-        Ok(ch)
+        reader.next_chunk(|bytes| self.0.notify(bytes))
     }
 
     pub(super) fn settle(&self) -> io::Result<()> {

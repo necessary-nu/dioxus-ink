@@ -1,41 +1,61 @@
-use super::{Input, Key, KeyCode, Renderer};
-use std::io::{self, BufReader, Read, Write};
+use super::Renderer;
+use crate::input::{
+    DecodedEvent, Input, InputParser, PENDING_ESCAPE_DELAY, decode_event, decode_key,
+};
+use std::{
+    io::{self, Read, Write},
+    time::Duration,
+};
 
 pub(super) struct Reader {
-    input: BufReader<Box<dyn Read>>,
+    input: Box<dyn Read>,
     pending: Vec<u8>,
 }
 
 impl Reader {
     pub(super) fn new(input: impl Read + 'static) -> Self {
         Self {
-            input: BufReader::new(Box::new(input)),
+            input: Box::new(input),
             pending: Vec::new(),
         }
     }
 
-    pub(super) fn next_char(&mut self) -> io::Result<Option<char>> {
-        // Preserve a partial UTF-8 scalar across WouldBlock errors.
-        for byte in self.input.by_ref().bytes() {
-            self.pending.push(byte?);
+    pub(super) fn next_chunk(
+        &mut self,
+        mut on_bytes: impl FnMut(&[u8]),
+    ) -> io::Result<Option<String>> {
+        let mut buffer = [0u8; 4096];
+        loop {
+            let count = self.input.read(&mut buffer)?;
+            if count == 0 {
+                if self.pending.is_empty() {
+                    return Ok(None);
+                }
+                self.pending.clear();
+                return Err(io::ErrorKind::UnexpectedEof.into());
+            }
+            on_bytes(&buffer[..count]);
+            self.pending.extend_from_slice(&buffer[..count]);
+            // Preserve a trailing incomplete UTF-8 scalar across chunk boundaries and WouldBlock.
             match std::str::from_utf8(&self.pending) {
                 Ok(text) => {
-                    let ch = text.chars().next();
+                    let chunk = text.to_owned();
                     self.pending.clear();
-                    return Ok(ch);
+                    return Ok(Some(chunk));
                 }
-                Err(error) if error.error_len().is_none() => continue,
+                Err(error) if error.error_len().is_none() => {
+                    let valid = error.valid_up_to();
+                    if valid > 0 {
+                        let chunk = String::from_utf8(self.pending.drain(..valid).collect())
+                            .expect("valid_up_to is a UTF-8 boundary");
+                        return Ok(Some(chunk));
+                    }
+                }
                 Err(error) => {
                     self.pending.clear();
                     return Err(io::Error::new(io::ErrorKind::InvalidData, error));
                 }
             }
-        }
-        if self.pending.is_empty() {
-            Ok(None)
-        } else {
-            self.pending.clear();
-            Err(io::ErrorKind::UnexpectedEof.into())
         }
     }
 }
@@ -52,36 +72,90 @@ impl Read for Reader {
     }
 }
 
-fn key_for(ch: char) -> Key {
-    let code = match ch {
-        '\r' | '\n' => KeyCode::Enter,
-        '\t' => KeyCode::Tab,
-        '\x1b' => KeyCode::Escape,
-        '\x08' | '\x7f' => KeyCode::Backspace,
-        '\x01'..='\x1a' => {
-            let mut key = Key::press(KeyCode::Char((ch as u8 + b'a' - 1) as char));
-            key.ctrl = true;
-            return key;
+#[derive(Default)]
+pub(super) struct InputDecoder {
+    parser: InputParser,
+    flush_at: Option<Duration>,
+}
+
+impl InputDecoder {
+    pub(super) fn push(&mut self, chunk: &str, now: Duration) -> Vec<DecodedEvent> {
+        self.flush_at = None;
+        let events = self
+            .parser
+            .push(chunk)
+            .into_iter()
+            .map(decode_event)
+            .collect();
+        if self.parser.has_pending_escape() {
+            self.flush_at = Some(now.saturating_add(PENDING_ESCAPE_DELAY));
         }
-        _ => KeyCode::Char(ch),
-    };
-    let mut key = Key::press(code);
-    key.shift = ch.is_ascii_uppercase();
-    key
+        events
+    }
+
+    pub(super) fn flush_if_due(&mut self, now: Duration) -> Option<Input> {
+        if self.flush_at.is_some_and(|due| now >= due) {
+            return self.flush_now();
+        }
+        None
+    }
+
+    pub(super) fn flush_now(&mut self) -> Option<Input> {
+        self.flush_at = None;
+        self.parser
+            .flush_pending_escape()
+            .filter(|sequence| !sequence.is_empty())
+            .map(|sequence| Input::Key(decode_key(&sequence)))
+    }
+
+    pub(super) fn next_flush(&self) -> Option<Duration> {
+        self.flush_at
+    }
+
+    pub(super) fn reset(&mut self) {
+        self.parser.reset();
+        self.flush_at = None;
+    }
 }
 
 impl<W: Write> Renderer<W> {
-    /// Read and dispatch one UTF-8 character or ASCII control key from this session.
-    /// This may block on the reader. Returns false at EOF or after an exit request.
-    /// For decoded terminal sequences and pastes, use [Self::input].
+    /// Read one raw chunk, buffering incomplete escapes and filtering terminal replies.
+    /// Returns false at EOF or after an exit request.
+    // [spec:dtui:req:ink.input.chunks]
     pub fn read_input(&mut self) -> io::Result<bool> {
         if self.exited() {
             return Ok(false);
         }
-        let Some(ch) = self.stdin.next_char()? else {
+        let Some(chunk) = self.stdin.next_chunk()? else {
             return Ok(false);
         };
-        self.input(Input::Key(key_for(ch)))?;
+        let now = self.frames.now();
+        for event in self.input_decoder.push(&chunk, now) {
+            if self.exited() {
+                break;
+            }
+            if let DecodedEvent::Input(input) = event {
+                self.input(input)?;
+            }
+        }
+        Ok(true)
+    }
+
+    /// Elapsed time since mount when a buffered incomplete escape sequence will flush.
+    pub fn next_input_flush(&self) -> Option<Duration> {
+        self.input_decoder.next_flush()
+    }
+
+    /// Returns false when no incomplete escape is buffered or after an exit request.
+    pub fn flush_pending_input(&mut self) -> io::Result<bool> {
+        if self.exited() {
+            self.input_decoder.reset();
+            return Ok(false);
+        }
+        let Some(input) = self.input_decoder.flush_now() else {
+            return Ok(false);
+        };
+        self.input(input)?;
         Ok(true)
     }
 }
@@ -105,15 +179,15 @@ mod tests {
         let chunks = (&b"\xc3"[..]).chain(Pause(true)).chain(&b"\xa9\xe2"[..]);
         let mut reader = Reader::new(chunks);
         assert_eq!(
-            reader.next_char().unwrap_err().kind(),
+            reader.next_chunk(|_| {}).unwrap_err().kind(),
             io::ErrorKind::WouldBlock
         );
-        assert_eq!(reader.next_char().unwrap(), Some('é'));
+        assert_eq!(reader.next_chunk(|_| {}).unwrap().as_deref(), Some("é"));
         assert_eq!(
-            reader.next_char().unwrap_err().kind(),
+            reader.next_chunk(|_| {}).unwrap_err().kind(),
             io::ErrorKind::UnexpectedEof
         );
-        assert!(reader.next_char().unwrap().is_none());
+        assert!(reader.next_chunk(|_| {}).unwrap().is_none());
     }
 
     #[test]
@@ -133,5 +207,31 @@ mod tests {
         assert!(session.exited());
         assert!(!session.read_input().unwrap());
         assert_eq!(session.unmount().unwrap(), 0);
+    }
+
+    #[test]
+    fn classifies_kitty_and_terminal_replies() {
+        let mut decoder = InputDecoder::default();
+        let events = decoder.push(
+            "ab\x1b[?0u\x1b[?31u\x1b[?62;22c\x1b[>0;276;0c\x1b[12;34R\x1b[I\x1b[O\x1b[<0;1;2M\x1b[?2026;1$y\x1bOZcd",
+            Duration::ZERO,
+        );
+        assert_eq!(
+            events,
+            vec![
+                DecodedEvent::Input(Input::Key(Key::press(KeyCode::Text("ab".into())))),
+                DecodedEvent::KittyQueryReply,
+                DecodedEvent::KittyQueryReply,
+                DecodedEvent::Discarded,
+                DecodedEvent::Discarded,
+                DecodedEvent::Discarded,
+                DecodedEvent::Discarded,
+                DecodedEvent::Discarded,
+                DecodedEvent::Discarded,
+                DecodedEvent::Discarded,
+                DecodedEvent::Discarded,
+                DecodedEvent::Input(Input::Key(Key::press(KeyCode::Text("cd".into())))),
+            ]
+        );
     }
 }

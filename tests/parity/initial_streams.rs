@@ -22,10 +22,10 @@ fn session(name: &'static str) -> Element {
     let app = use_app();
     use_hook(move || app.log_error(format!("{name} started")));
     let mut keys = use_signal(String::new);
-    use_input(true, move |key| {
-        if let KeyCode::Char(ch) = key.code {
-            keys.write().push(ch);
-        }
+    use_input(true, move |key| match &key.code {
+        KeyCode::Char(ch) => keys.write().push(*ch),
+        KeyCode::Text(text) => keys.write().push_str(text),
+        _ => {}
     });
     rsx! { text { "{name} {keys}" } }
 }

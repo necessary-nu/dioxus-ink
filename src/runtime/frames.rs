@@ -88,7 +88,7 @@ impl Frames {
         }
     }
 
-    fn now(&self) -> Duration {
+    pub(super) fn now(&self) -> Duration {
         if let Some(clock) = &self.clock {
             clock()
         } else {
