@@ -162,6 +162,12 @@ impl Host {
         matches!(self.lifecycle, Lifecycle::Settled)
     }
 
+    pub(super) fn begin_flushing(&mut self, outcome: ExitResult) {
+        if matches!(self.lifecycle, Lifecycle::Active) {
+            self.lifecycle = Lifecycle::Flushing(Some(outcome));
+        }
+    }
+
     pub(super) fn finish(&mut self) -> ExitResult {
         let outcome = match &mut self.lifecycle {
             Lifecycle::Flushing(pending) => pending.take().unwrap_or(ExitResult::Empty),

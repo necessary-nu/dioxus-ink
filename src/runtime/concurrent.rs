@@ -319,6 +319,9 @@ impl<W: Write> Renderer<W> {
     /// Advances one concurrent turn (initial mount, deferred values, transitions, or woken tasks).
     // [spec:dtui:req:ink.runtime.concurrent]
     pub fn step_concurrent(&mut self) -> io::Result<bool> {
+        if self.exit.is_started() {
+            return Ok(false);
+        }
         if !self.app.concurrent.peek().is_mounted() {
             self.mount_tree()?;
             return Ok(true);

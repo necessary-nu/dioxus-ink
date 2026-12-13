@@ -6,6 +6,7 @@ mod concurrent;
 mod coverage;
 mod cursor_commit;
 mod debug;
+mod errors;
 mod escapes;
 mod exit_lifecycle;
 mod flush;
@@ -249,6 +250,10 @@ const CASES: &[(&str, &str)] = &[
         "concurrent mount scheduling, interruptible transitions, deferred values and suspense",
     ),
     (
+        "errors",
+        "caught and uncaught render errors in normal and debug modes, error overview, context, source, stack and session failure",
+    ),
+    (
         "suspense",
         "concurrent updates and suspense fallback/resolution",
     ),
@@ -317,6 +322,7 @@ fn main() -> std::io::Result<ExitCode> {
                 "static-style" => static_style::run(),
                 "static-items" => static_items::run(),
                 "debug-updates" => debug::run(),
+                "errors" => errors::run(),
                 "children" => children::run(),
                 "width" => width::run(),
                 "palette" => colors::palette(),

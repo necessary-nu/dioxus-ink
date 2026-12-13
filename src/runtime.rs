@@ -1,5 +1,6 @@
 mod concurrent;
 mod cursor;
+mod errors;
 mod exit;
 
 mod flush;
@@ -13,6 +14,7 @@ mod writers;
 
 pub use concurrent::{Transition, start_transition, use_deferred_value, use_transition};
 pub use cursor::use_cursor;
+pub use errors::{ErrorOverview, ErrorReport, StackFrame};
 pub use exit::{ExitResult, ExitValue, ExitWaiter};
 pub use flush::RenderFlush;
 pub(crate) use writers::Channel;
@@ -209,6 +211,9 @@ impl<W: Write> Renderer<W> {
                 .is_ready();
         self.dom.render_immediate(&mut self.tree);
         crate::input::finish_commit(&self.dom);
+        if self.handle_root_error()? {
+            return Ok(());
+        }
         if self.flush.has_waiters() {
             return self.settle_flush(request, debug_commit, drain_effects, false);
         }

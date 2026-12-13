@@ -40,8 +40,8 @@ Ink 8.0.0 · [render.js](https://unpkg.com/ink@8.0.0/build/render.js) · [ink.js
 | `render.suspense` | Show a fallback while data is pending and reveal the resolved view. | SuspenseBoundary works in a manually driven DOM. The comparison does not exercise concurrent mode end to end. | Mapped | [suspense](cases.md#suspense) |
 | `render.transitions` | Allow urgent updates to interrupt a concurrent transition. | `use_transition` and `start_transition` queue synchronous and async transitions so urgent input commits ahead of pending work. | Mapped | [concurrent](cases.md#concurrent) |
 | `render.deferredValues` | Let urgent input render ahead of deferred values. | `use_deferred_value` retains the committed value (or optional initial value) during urgent renders and catches up on the deferred pass. | Mapped | [concurrent](cases.md#concurrent) |
-| `render.errorBoundary` | Surface an uncaught component error and settle the session with failure. | Dioxus owns boundaries. No demonstrated conversion of root render errors to exit errors. | Partial | — |
-| `render.debugErrors` | Show component context, source excerpt and stack on render errors. | No terminal-specific error view for this path. | Missing | — |
+| `render.errorBoundary` | Surface an uncaught component error and settle the session with failure. | Root render errors render `ErrorOverview`, run component and terminal cleanup, and settle `ExitWaiter`, `wait_until_exit` and `unmount` with `ExitResult::Error`; user `ErrorBoundary` still catches subtree errors. | Mapped | [errors](cases.md#errors) |
+| `render.debugErrors` | Show component context, source excerpt and stack on render errors. | `ErrorOverview` and `ErrorReport` render the `ERROR` badge, message, component context, dim origin, highlighted source excerpt, stack frames and screen-reader labels in normal and debug modes. | Mapped | [errors](cases.md#errors) |
 
 ## Instance and application hooks
 

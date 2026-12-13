@@ -19,6 +19,7 @@ import { links } from './links.mjs';
 import { transforms } from './transforms.mjs';
 import { staticStyle } from './static_style.mjs';
 import { debugUpdates } from './debug.mjs';
+import { errors } from './errors.mjs';
 import { staticItems } from './static_items.mjs';
 import { box, column, text, string, renderCases } from './strings.mjs';
 import { borderColors, custom, insets, metrics, refs } from './boxes.mjs';
@@ -736,6 +737,7 @@ async function compare() {
     emit('exit', await exits(), rust('exit'));
     emit('exit-lifecycle', ...(await exitLifecycle(terminal, binary, rust)));
     emit('concurrent', await concurrent(), rust('concurrent'));
+    emit('errors', ...(await errors(terminal, rust)));
     emit('cursor-commit', ...await cursorCommit(terminal, rust));
     emit('suspense', await suspense(), rust('suspense'));
     emit('raw', await raw(observe), rust('raw'));

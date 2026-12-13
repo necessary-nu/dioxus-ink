@@ -388,6 +388,13 @@ impl_evidence (
     ), rule_versions_seen (
         {id dtui:req:ink.runtime.concurrent, version 0}
     )}
+    {id ink.runtime.errors, covered_rules (
+        dtui:req:ink.runtime.errors
+    ), covered_claims (
+        {impl_name rust, rule dtui:req:ink.runtime.errors}
+    ), rule_versions_seen (
+        {id dtui:req:ink.runtime.errors, version 0}
+    )}
     {id ink.runtime.exit, covered_rules (
         dtui:req:ink.runtime.exit
     ), covered_claims (

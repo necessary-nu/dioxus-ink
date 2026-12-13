@@ -326,14 +326,15 @@ impl<W: Write> Output<W> {
         }
         let start = std::time::Instant::now();
         let opts = self.options;
+        let depth = Depth::detect(Depth::TrueColor);
+        let styled = opts.interactive || Depth::detect(Depth::Plain) != Depth::Plain;
         let render_lines = |frame: &Frame| {
             if opts.debug {
                 frame.string_rows()
             } else {
-                frame.lines(opts.interactive)
+                frame.lines(styled)
             }
         };
-        let depth = Depth::detect(Depth::TrueColor);
         let frame = tree.layout_at_depth(
             opts.columns,
             if opts.interactive && !opts.debug {

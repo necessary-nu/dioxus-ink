@@ -186,6 +186,17 @@ impl<W: Write> Renderer<W> {
                 self.dom.render_immediate(&mut self.tree);
                 crate::input::finish_commit(&self.dom);
             }
+            if self.handle_root_error()? {
+                return match self.complete_shutdown(false) {
+                    Ok(_) => Ok(()),
+                    Err(error)
+                        if !propagate_would_block && error.kind() == io::ErrorKind::WouldBlock =>
+                    {
+                        Ok(())
+                    }
+                    Err(error) => Err(error),
+                };
+            }
             run_dom = true;
             self.deliver_and_draw(request, debug_commit, true)?;
             request = Update::Scheduled;
