@@ -32,3 +32,4 @@ Each row links to the two programs. [Shared live controls](../../tests/parity/sc
 | <a name="suspense"></a>`suspense` | [JS](../../tests/parity/compare.mjs#L415) | [Rust](../../tests/parity/scenes.rs#L445) | Fallback followed by resolved content. Dioxus is manually driven. |
 | <a name="exit"></a>`exit` | [JS](../../tests/parity/compare.mjs#L391) | [Rust](../../tests/parity/scenes.rs#L410) | Result 7, error message and cursor visibility during exit. |
 | <a name="accessibility"></a>`accessibility` | [JS](../../tests/parity/compare.mjs#L256) | [Rust](../../tests/parity/scenes.rs#L109) | A checked checkbox with a text label and a hidden sibling in reader mode. |
+| <a name="reader-mode"></a>`reader-mode` | [JS](../../tests/parity/compare.mjs#L265) | [Rust](../../tests/parity/scenes.rs#L119) | Compare the hook value and visual or spoken text for absent, `true`, `false`, `TRUE` and `1` environment values, both explicit overrides and the headless renderer. |

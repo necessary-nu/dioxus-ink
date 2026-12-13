@@ -18,7 +18,7 @@ Ink 8.0.0 · [hooks/use-is-screen-reader-enabled.js](https://unpkg.com/ink@8.0.0
 | Feature | Ink behavior | Dioxus counterpart or gap | Status | Comparisons |
 | --- | --- | --- | --- | --- |
 | `useIsScreenReaderEnabled` | Read the effective screen-reader setting from context. | `use_is_screen_reader_enabled` returns App’s flag. | Mapped | [accessibility](cases.md#accessibility) |
-| `INK_SCREEN_READER` | The literal value true enables the reader unless overridden at render. | Only Options.`screen_reader` is read. No environment fallback. | Missing | — |
+| `INK_SCREEN_READER` | The literal value true enables the reader unless overridden at render. | `Options::default()` reads the exact value `true`. An explicit `screen_reader` setting takes precedence. | Mapped | [reader-mode](cases.md#reader-mode) |
 | `Box.aria-label` | A nonempty label replaces the spoken subtree while preserving role and state. | `aria_label` replaces children in describe, including an empty string. Children remain mounted. | Partial | — |
 | `Box.aria-hidden` | Omit the subtree in reader mode. Otherwise render it normally. | `aria_hidden` suppresses description. Descendant hooks and permanent groups can still be active. | Partial | — |
 | `Text.aria-label` | Speak a nonempty label instead of child text. | `aria_label` replaces output, even for an empty label. | Partial | [accessibility](cases.md#accessibility) |

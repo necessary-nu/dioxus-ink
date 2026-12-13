@@ -157,6 +157,13 @@ impl_evidence (
     ), rule_versions_seen (
         {id dtui:req:elements.rsx, version 0}
     )}
+    {id ink.access.mode, covered_rules (
+        dtui:req:ink.access.mode
+    ), covered_claims (
+        {impl_name rust, rule dtui:req:ink.access.mode}
+    ), rule_versions_seen (
+        {id dtui:req:ink.access.mode, version 0}
+    )}
     {id ink.host.incremental, covered_rules (
         dtui:req:ink.host.incremental
     ), covered_claims (

@@ -294,6 +294,32 @@ function Accessible() {
     );
 }
 
+async function readerModes() {
+    function Mode() {
+        const flag = String(useIsScreenReaderEnabled());
+        return text('visual ' + flag, { 'aria-label': 'spoken ' + flag });
+    }
+    const original = process.env.INK_SCREEN_READER;
+    const reference = [];
+    const actual = [];
+    try {
+        for (const setting of [undefined, 'true', 'false', 'TRUE', '1']) {
+            if (setting === undefined) delete process.env.INK_SCREEN_READER;
+            else process.env.INK_SCREEN_READER = setting;
+            let output = '';
+            for (const options of [{}, { isScreenReaderEnabled: true }, { isScreenReaderEnabled: false }]) {
+                output += (await observe(h(Mode), options)).out;
+            }
+            reference.push(output + string(h(Mode), 20));
+            actual.push(rust('reader-mode'));
+        }
+    } finally {
+        if (original === undefined) delete process.env.INK_SCREEN_READER;
+        else process.env.INK_SCREEN_READER = original;
+    }
+    emit('reader-mode', reference, actual);
+}
+
 async function jobs(name) {
     let app;
     function Jobs({ count, revision = count }) {
@@ -555,6 +581,7 @@ async function compare() {
         (await observe(h(Accessible), { isScreenReaderEnabled: true })).out,
         rust('accessibility')
     );
+    await readerModes();
     for (const name of ['static', 'debug', 'inline', 'alternate', 'kitty']) {
         const analyze = async (bytes) => {
             if (name === 'kitty') {

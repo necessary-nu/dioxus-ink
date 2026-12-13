@@ -116,6 +116,32 @@ fn accessible() -> Element {
     }
 }
 
+fn reader_modes() -> io::Result<()> {
+    fn mode() -> Element {
+        let flag = use_is_screen_reader_enabled();
+        rsx! { text { aria_label: "spoken {flag}", "visual {flag}" } }
+    }
+    let defaults = Options {
+        columns: 20,
+        ..Options::default()
+    };
+    for options in [
+        defaults,
+        Options {
+            screen_reader: true,
+            ..defaults
+        },
+        Options {
+            screen_reader: false,
+            ..defaults
+        },
+    ] {
+        Renderer::mount(VirtualDom::new(mode), io::stdout(), options)?.unmount()?;
+    }
+    print!("{}", render_to_string(mode, 20));
+    io::stdout().flush()
+}
+
 fn measured() -> Element {
     let size = use_box_metrics("box").unwrap_or_default();
     rsx! {
@@ -380,6 +406,7 @@ pub fn run(name: &str) -> io::Result<()> {
             )?;
             return Ok(());
         }
+        "reader-mode" => return reader_modes(),
         "static" | "inline" | "alternate" | "kitty" | "debug" | "accessibility" => {
             return live(name);
         }

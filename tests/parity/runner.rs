@@ -79,6 +79,7 @@ const CASES: &[(&str, &str)] = &[
         "concurrent updates and suspense fallback/resolution",
     ),
     ("exit", "useApp, waitUntilExit, results, errors and cleanup"),
+    ("reader-mode", "INK_SCREEN_READER and explicit overrides"),
     (
         "accessibility",
         "useIsScreenReaderEnabled, visibility, labels, roles and state",
@@ -123,6 +124,7 @@ fn main() -> std::io::Result<ExitCode> {
     };
     let output = Command::new("node")
         .current_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/parity"))
+        .env_remove("INK_SCREEN_READER")
         .env_remove("NO_COLOR")
         .env("FORCE_COLOR", "1")
         .arg("compare.mjs")

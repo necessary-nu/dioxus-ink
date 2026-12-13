@@ -17,6 +17,8 @@ fn render_string(app: fn() -> Element, columns: usize, styled: bool) -> String {
     let context = dom.in_scope(dioxus_core::prelude::ScopeId::ROOT, || {
         crate::runtime::App::new(crate::output::Options {
             columns,
+            // Ink's string renderer has no live accessibility context.
+            screen_reader: false,
             ..Default::default()
         })
     });

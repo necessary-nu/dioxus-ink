@@ -19,6 +19,7 @@ pub struct Options {
     pub alternate_screen: bool,
     pub debug: bool,
     pub incremental: bool,
+    /// Defaults to whether `INK_SCREEN_READER` is exactly `true` when options are created.
     pub screen_reader: bool,
     pub kitty_keyboard: bool,
     pub exit_on_ctrl_c: bool,
@@ -27,6 +28,7 @@ pub struct Options {
 }
 
 impl Default for Options {
+    // [spec:dtui:req:ink.access.mode]
     fn default() -> Self {
         Self {
             columns: 80,
@@ -35,7 +37,7 @@ impl Default for Options {
             alternate_screen: false,
             debug: false,
             incremental: false,
-            screen_reader: false,
+            screen_reader: std::env::var("INK_SCREEN_READER").as_deref() == Ok("true"),
             kitty_keyboard: false,
             exit_on_ctrl_c: true,
             max_fps: 30,
@@ -512,6 +514,7 @@ mod tests {
             interactive: true,
             columns: 20,
             rows: 5,
+            screen_reader: false,
             ..Options::default()
         }
     }
@@ -712,6 +715,66 @@ mod tests {
         assert!(output.contains("\x1b[6C\x1b[K1"));
         assert!(output.contains("\x1b[2C\x1b[?25h"));
         assert!(output.contains("\x1b[1B\r\n"));
+    }
+
+    // [spec:dtui:req:ink.access.mode/test]
+    #[test]
+    fn reader_mode_controls_the_hook_and_output() -> Result<(), String> {
+        struct Observation {
+            setting: Option<bool>,
+            live: String,
+            headless: String,
+        }
+
+        fn capture(setting: Option<bool>) -> Observation {
+            fn app() -> Element {
+                let reader = use_is_screen_reader_enabled();
+                rsx! { text { aria_label: "spoken {reader}", "visual {reader}" } }
+            }
+            let mut options = Options::default();
+            if let Some(enabled) = setting {
+                options.screen_reader = enabled;
+            }
+            let mut bytes = vec![];
+            Renderer::mount(VirtualDom::new(app), &mut bytes, options)
+                .unwrap()
+                .unmount()
+                .unwrap();
+            Observation {
+                setting,
+                live: String::from_utf8(bytes).unwrap(),
+                headless: render_to_string(app, 20),
+            }
+        }
+
+        fn check_mode(
+            Observation {
+                setting,
+                live,
+                headless,
+            }: Observation,
+        ) -> Result<(), String> {
+            let enabled = setting.unwrap_or_else(|| {
+                std::env::var_os("INK_SCREEN_READER").as_deref()
+                    == Some(std::ffi::OsStr::new("true"))
+            });
+            let expected = if enabled {
+                "spoken true\n"
+            } else {
+                "visual false\n"
+            };
+            if live != expected || headless != "visual false" {
+                return Err(format!(
+                    "setting {setting:?} yielded {live:?} live and {headless:?} headless"
+                ));
+            }
+            Ok(())
+        }
+
+        for setting in [None, Some(true), Some(false)] {
+            check_mode(capture(setting))?;
+        }
+        Ok(())
     }
 
     #[test]
