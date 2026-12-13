@@ -220,6 +220,13 @@ impl_evidence (
     ), rule_versions_seen (
         {id dtui:req:ink.layout.position, version 0}
     )}
+    {id ink.layout.refs, covered_rules (
+        dtui:req:ink.layout.refs
+    ), covered_claims (
+        {impl_name rust, rule dtui:req:ink.layout.refs}
+    ), rule_versions_seen (
+        {id dtui:req:ink.layout.refs, version 0}
+    )}
     {id ink.text.children, covered_rules (
         dtui:req:ink.text.children
     ), covered_claims (

@@ -20,7 +20,7 @@ Ink 8.0.0 · [components/Box.js](https://unpkg.com/ink@8.0.0/build/components/Bo
 | --- | --- | --- | --- | --- |
 | `Box` | Flex container with children, optional ref and style props. | row and column select terminal containers with flex layout. | Mapped | [components](cases.md#components), [flex](cases.md#flex) |
 | `Box.children` | Lay out elements in child order, including fragments and conditional children. | Nested RSX children on the retained tree. | Mapped | [components](cases.md#components), [position](cases.md#position) |
-| `Box.ref` | Forward a native element ref for synchronous and reactive measurement. | NodeId and a string id serve different lookup paths. | Partial | [metrics](cases.md#metrics) |
+| `Box.ref` | Forward a native element ref for synchronous and reactive measurement. | Attach `use_box_ref()` with `box_ref`. Read `node_id()` and `measure()` for a snapshot or `metrics()` to subscribe. | Mapped | [refs](cases.md#refs) |
 | `Box.width` | Width in cells or a percentage of the containing block. Auto when omitted. | width. Numeric, percentage and fractional percentage samples. | Mapped | [S001](observations.md#s001), [S012](observations.md#s012), [S119](observations.md#s119) |
 | `Box.height` | Height in rows or a percentage. Auto when omitted. | height. Percentages need a definite parent height. | Mapped | [S002](observations.md#s002), [S013](observations.md#s013) |
 | `Box.minWidth` | Lower bound in cells. | `min_width` defaults to zero. | Mapped | [S003](observations.md#s003) |

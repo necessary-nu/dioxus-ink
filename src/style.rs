@@ -24,7 +24,7 @@ macro_rules! attributes {
 }
 
 attributes! {
-    id, width, height, min_width, min_height, max_width, max_height, aspect_ratio,
+    id, box_ref, width, height, min_width, min_height, max_width, max_height, aspect_ratio,
     flex_direction, flex_wrap, flex_grow, flex_shrink, flex_basis,
     justify_content, align_content, align_items, align_self, gap, row_gap, column_gap,
     padding, padding_x, padding_y, padding_top, padding_right, padding_bottom, padding_left,

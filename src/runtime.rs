@@ -1,3 +1,5 @@
+mod refs;
+pub use refs::{BoxMetrics, BoxRef, use_box_ref};
 mod window;
 
 use crate::{
@@ -94,6 +96,7 @@ pub struct Renderer<W: Write> {
     app: App,
     output: Output<W>,
     stderr: Box<dyn Write>,
+    box_refs: refs::Attached,
 }
 
 impl<W: Write> Renderer<W> {
@@ -112,6 +115,7 @@ impl<W: Write> Renderer<W> {
             frame: Frame::default(),
             output: Output::new(writer, options)?,
             stderr: Box::new(io::stderr()),
+            box_refs: refs::Attached::default(),
         };
         renderer.render()?;
         Ok(renderer)
@@ -138,6 +142,7 @@ impl<W: Write> Renderer<W> {
         self.output
             .set_paste(crate::input::paste_active(&self.dom))?;
         self.frame = self.output.draw(&self.tree, cursor)?;
+        self.box_refs.commit(&self.tree, &self.frame);
         let metrics = self
             .frame
             .metrics

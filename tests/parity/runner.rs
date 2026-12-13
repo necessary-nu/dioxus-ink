@@ -1,6 +1,7 @@
 mod children;
 mod colors;
 mod coverage;
+mod refs;
 mod scenes;
 
 use std::{
@@ -38,6 +39,10 @@ const CASES: &[(&str, &str)] = &[
     (
         "metrics",
         "measureElement, useBoxMetrics and client dimensions",
+    ),
+    (
+        "refs",
+        "mounted identity and measurements across keyed changes",
     ),
     (
         "window",

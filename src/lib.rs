@@ -20,8 +20,8 @@ pub mod prelude {
     };
     pub use crate::output::Options;
     pub use crate::runtime::{
-        Renderer, run, use_animation, use_app, use_box_metrics, use_cursor,
-        use_is_screen_reader_enabled, use_window_size,
+        BoxMetrics, BoxRef, Renderer, run, use_animation, use_app, use_box_metrics, use_box_ref,
+        use_cursor, use_is_screen_reader_enabled, use_window_size,
     };
     pub use crate::{
         BorderStyle,

@@ -268,6 +268,54 @@ async function metrics() {
     );
 }
 
+async function refs() {
+    const seen = new Map();
+    const lines = [];
+    let readings;
+    function Panel({ stage }) {
+        const primary = useRef(null);
+        const sibling = useRef(null);
+        const a = useBoxMetrics(primary);
+        const b = useBoxMetrics(sibling);
+        useLayoutEffect(() => {
+            readings = [[primary, a], [sibling, b]];
+        });
+        const order = ['ab', 'ba', 'bc', 'b', 'bc', 'bc', 'bc'][stage];
+        return box(
+            { marginLeft: 1, marginTop: 1, paddingLeft: 2, paddingTop: 1 },
+            ...[...order].map(key => box({
+                key,
+                id: 'duplicate',
+                borderStyle: 'single',
+                height: 3,
+                width: { a: 4, b: 6, c: 5 }[key],
+                ref: key === 'b' ? sibling : stage === 5 ? null : primary,
+            }))
+        );
+    }
+    await observe(h(Panel, { stage: 0 }), {}, async (_, app) => {
+        for (let stage = 0; stage <= 6; stage++) {
+            if (stage > 0) app.rerender(h(Panel, { stage }));
+            await app.waitUntilRenderFlush();
+            for (const [{ current }, local] of readings) {
+                if (!current) {
+                    if (local.hasMeasured) throw Error('Detached box still has metrics');
+                    lines.push('-');
+                    continue;
+                }
+                if (!local.hasMeasured) throw Error('Mounted box has no metrics');
+                if (!seen.has(current)) seen.set(current, seen.size);
+                const m = measureElement(current);
+                lines.push([
+                    seen.get(current), m.x, m.y, m.width, m.height, m.clientWidth, m.clientHeight,
+                    local.left, local.top, local.width, local.height, local.clientWidth, local.clientHeight,
+                ].join(' '));
+            }
+        }
+    });
+    return lines.join('\n') + '\n';
+}
+
 async function insets() {
     async function snapshot(step, fresh) {
         const panel = { current: null };
@@ -784,6 +832,7 @@ async function compare() {
             execFileSync(binary, ['window'], options),
         ];
     });
+    emit('refs', await refs(), rust('refs'));
     emit('window', windows.map(([js]) => js), windows.map(([, rs]) => rs));
     const levels = ['0', '1', '2', '3'].map((level) => {
         const options = { env: { ...process.env, FORCE_COLOR: level }, encoding: 'utf8', timeout: 8000 };
