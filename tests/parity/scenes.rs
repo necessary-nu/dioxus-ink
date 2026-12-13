@@ -675,6 +675,7 @@ pub fn run(name: &str) -> io::Result<()> {
         "insets" => return insets(),
         "scroll" => (scroll, 8),
         "custom" => return custom(),
+        "escapes" => (super::escapes::escapes, 6),
         "wrap" => (wrap, 6),
         "truncate" => (truncate, 6),
         "depth" => (super::colors::depth, 12),

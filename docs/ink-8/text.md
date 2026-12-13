@@ -85,9 +85,9 @@ Ink 8.0.0 · [colorize.js](https://unpkg.com/ink@8.0.0/build/colorize.js) · [sa
 | `Color.depth` | Adapt styling and RGB conversion to Chalk’s detected or forced color level. | Component colors use the forced level or detected terminal palette. Embedded SGR retains its explicit codes. | Mapped | [depth](cases.md#depth), [S120](observations.md#s120) |
 | `Text.controls` | Remove nonprinting control characters except tab and LF. | Control characters filtered in flatten. | Mapped | [S107](observations.md#s107) |
 | `Text.ansi` | SGR sequences in input can carry styling without taking up columns. | Embedded SGR changes cell styles before measurement. String rendering emits individual style reset codes. | Mapped | [S122](observations.md#s122) |
-| `Text.ansi.colon` | Normalize colon-form indexed colors, truecolor and underline before measuring. | Supports common indexed and RGB forms. Some underline and color-space variants lack normalization. | Partial | — |
+| `Text.ansi.colon` | Normalize colon-form indexed colors, truecolor and underline before measuring. | Indexed and RGB forms accept the default color space. Underline variants become plain underline and reset independently. Unsupported colon groups are discarded. | Mapped | [escapes](cases.md#escapes) |
 | `Text.ansi.osc` | Accept OSC including OSC 8 links and preserve links through wrapping. | No link or OSC representation. | Missing | — |
-| `Text.ansi.cursor` | Discard cursor movement and screen clearing sequences as units, including C1 forms. | The input parser consumes CSI sequences and discards cursor and screen operations. | Mapped | — |
+| `Text.ansi.cursor` | Discard cursor movement and screen clearing sequences as units, including C1 forms. | The text parser discards ESC and C1 cursor and screen operations, including intermediate bytes. | Mapped | [escapes](cases.md#escapes) |
 
 ## Spacing and transformation
 

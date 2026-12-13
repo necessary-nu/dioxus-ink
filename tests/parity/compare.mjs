@@ -6,6 +6,7 @@ import { createElement as h, useState, useRef, useLayoutEffect, Suspense } from 
 import * as ink from 'ink';
 import xterm from '@xterm/headless';
 import { staticItems } from './static_items.mjs';
+import { escapes } from './escapes.mjs';
 import { depth } from './colors.mjs';
 
 const {
@@ -101,6 +102,7 @@ const renderCases = {
             ),
             8
         ),
+    escapes,
     wrap: () =>
         string(
             column(
@@ -925,7 +927,7 @@ async function compare() {
     });
     emit('depth', levels.map(([js]) => js), levels.map(([, rs]) => rs));
     for (const [name, fixture] of Object.entries(renderCases)) {
-        const styled = ['borders', 'spans'].includes(name);
+        const styled = ['borders', 'spans', 'escapes'].includes(name);
         const render = async (s) => (styled ? terminal([s]) : s.normalize('NFC'));
         emit(name, await render(fixture()), await render(rust(name)));
     }

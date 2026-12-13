@@ -1,6 +1,7 @@
 mod children;
 mod colors;
 mod coverage;
+mod escapes;
 mod frames;
 mod initial_streams;
 mod refs;
@@ -50,6 +51,10 @@ const CASES: &[(&str, &str)] = &[
     (
         "window",
         "useWindowSize, per-axis fallbacks and resize notifications",
+    ),
+    (
+        "escapes",
+        "colon SGR across wraps and removal of ESC and C1 cursor controls",
     ),
     (
         "wrap",

@@ -6,12 +6,15 @@ const BASIC: [&str; 8] = [
 ];
 
 mod color;
+mod escapes;
 pub(crate) use color::Depth;
 use color::color;
 
 impl TextStyle {
     fn apply_sgr(&mut self, parameters: &str, base: &Self) {
-        let parameters = parameters.replace("::", ":").replace(':', ";");
+        let Some(parameters) = escapes::sgr(parameters) else {
+            return;
+        };
         let mut codes = parameters.split(';').map(|s| {
             if s.is_empty() {
                 Some(0)
@@ -127,7 +130,7 @@ pub(crate) fn parse_runs(input: &str, base: &TextStyle, mut emit: impl FnMut(&st
             emit(&input[start..offset], &style);
         }
         let control = match c {
-            '\x1b' => chars.next().map(|(_, c)| c),
+            '\x1b' => escapes::escape(&mut chars),
             '\u{9b}' => Some('['),
             '\u{9d}' => Some(']'),
             _ => None,
@@ -135,13 +138,11 @@ pub(crate) fn parse_runs(input: &str, base: &TextStyle, mut emit: impl FnMut(&st
         match control {
             Some('[') => {
                 let begin = chars.peek().map_or(input.len(), |&(i, _)| i);
-                for (i, end) in chars.by_ref() {
-                    if ('@'..='~').contains(&end) {
-                        if end == 'm' {
-                            style.apply_sgr(&input[begin..i], base);
-                        }
-                        break;
-                    }
+                let Some((i, end)) = escapes::csi(&mut chars) else {
+                    return;
+                };
+                if end == 'm' {
+                    style.apply_sgr(&input[begin..i], base);
                 }
             }
             Some(']' | 'P' | '^' | '_') => {
