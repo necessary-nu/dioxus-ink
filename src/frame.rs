@@ -84,6 +84,26 @@ impl TextStyle {
             || self.inverse
     }
 
+    pub(crate) fn from_text_node(node: &Node, inherited_bg: Option<String>, depth: Depth) -> Self {
+        if depth == Depth::Plain {
+            return Self::default();
+        }
+        Self {
+            color: node.string("color").and_then(|value| depth.resolve(value)),
+            background: node
+                .string("background_color")
+                .and_then(|value| depth.resolve(value))
+                .or(inherited_bg),
+            bold: node.flag("bold", false),
+            dim: node.flag("dim_color", false),
+            italic: node.flag("italic", false),
+            underline: node.flag("underline", false),
+            strikethrough: node.flag("strikethrough", false),
+            inverse: node.flag("inverse", false),
+            link: None,
+        }
+    }
+
     pub(crate) fn inherit(&self, node: &Node, depth: Depth) -> Self {
         if depth == Depth::Plain {
             return Self::default();

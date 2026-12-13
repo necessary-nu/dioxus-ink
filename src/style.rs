@@ -1,4 +1,4 @@
-use crate::{access::Accessible, tree::Node};
+use crate::{access::Accessible, text::IntoLineTransform, tree::Node};
 use dioxus_core::dioxus_vdom::{AttributeValue, IntoAttributeValue, view::*};
 use taffy::prelude::*;
 
@@ -25,6 +25,25 @@ macro_rules! attributes {
         impl<B: AttributeBuilderTarget> Accessible<B> {
             $(accessible_attribute!($name);)*
             $(accessible_attribute!($reader);)+
+
+            pub fn transform_line<V, M, A>(
+                self,
+                value: V,
+            ) -> Accessible<
+                <AttributeValue as IntoAttributeBuilderValue<B, transform_line, A>>::Output,
+            >
+            where
+                V: IntoLineTransform<M>,
+                AttributeValue: IntoAttributeBuilderValue<B, transform_line, A>,
+            {
+                Accessible(value.into_transform_attribute().append_to(self.0), ())
+            }
+        }
+
+        #[allow(non_camel_case_types)]
+        pub enum transform_line {}
+        impl AttributeDescriptor for transform_line {
+            const NAME: &'static str = "transform_line";
         }
 
         $(
@@ -47,6 +66,17 @@ macro_rules! attributes {
                     value.append_to(self)
                 }
             )*
+
+            fn transform_line<V, M, A>(
+                self,
+                value: V,
+            ) -> <AttributeValue as IntoAttributeBuilderValue<Self, transform_line, A>>::Output
+            where
+                V: IntoLineTransform<M>,
+                AttributeValue: IntoAttributeBuilderValue<Self, transform_line, A>,
+            {
+                value.into_transform_attribute().append_to(self)
+            }
         }
         impl<T, A, C> TerminalAttributes for ElementBuilder<T, A, C> {}
     }
@@ -67,7 +97,7 @@ attributes! {
     border_top_background_color, border_bottom_background_color,
     border_left_background_color, border_right_background_color,
     color, background_color, bold, dim_color, italic, underline, strikethrough, inverse,
-    wrap, text_wrap, count, transform_line, aria_role, aria_state,
+    wrap, text_wrap, count, aria_role, aria_state,
 }
 
 /// Ink reserves one cell per visible side, regardless of the length of its pattern.

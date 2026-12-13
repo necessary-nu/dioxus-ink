@@ -102,9 +102,9 @@ Ink 8.0.0 · [components/Newline.js](https://unpkg.com/ink@8.0.0/build/component
 | `Spacer.column` | Separate siblings vertically. | spacer inside a sized column. | Mapped | [S115](observations.md#s115) |
 | `Transform` | Modify rendered child text before output. | transform with a LineTransform function pointer. | Mapped | [components](cases.md#components), [S123](observations.md#s123) |
 | `Transform.children` | Render inline children, omitting null or undefined input. | RSX children flatten to a single run. | Mapped | [components](cases.md#components) |
-| `Transform.transform` | Call a function with a line and its zero-based index. Return a string. | `transform_line` via `AttributeValue::any_value`. Only noncapturing functions fit LineTransform. | Partial | [components](cases.md#components), [S123](observations.md#s123) |
+| `Transform.transform` | Call a function with a line and its zero-based index. Return a string. | `transform_line` accepts captured closures, `TextTransform`, or `LineTransform`, invoking callbacks with exact line indices and clip/wrap order. | Mapped | [components](cases.md#components), [transforms](cases.md#transforms), [S123](observations.md#s123) |
 | `Transform.nested` | A transform inside Text changes just its own children. | Nested callbacks run on explicit lines before the enclosing text wraps. | Mapped | [S123](observations.md#s123), [S124](observations.md#s124) |
-| `Transform.styles` | Allow effects over styled output including links. | Transforms receive styled text and their SGR output becomes cell styles. Hyperlinks are unsupported. | Partial | — |
+| `Transform.styles` | Allow effects over styled output including links. | Transforms receive styled and linked lines and preserve returned SGR styles and OSC 8 hyperlinks across wrapping and clipping. | Mapped | [transforms](cases.md#transforms) |
 
 ## Permanent output
 

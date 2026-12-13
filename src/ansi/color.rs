@@ -170,7 +170,7 @@ impl Color {
     }
 }
 
-pub(super) fn color(value: &str, background: bool) -> Option<String> {
+pub(crate) fn color(value: &str, background: bool) -> Option<String> {
     let base = if background { 40 } else { 30 };
     Some(match Color::parse(value)? {
         Color::Named(code) => (base + code).to_string(),

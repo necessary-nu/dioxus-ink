@@ -1,13 +1,15 @@
 use crate::{
-    Hyperlink, TextStyle,
-    ansi::{Depth, parse_runs_with_link, styled_string},
+    Frame, Hyperlink, TextStyle,
+    ansi::{Depth, parse_runs_with_link},
+    frame::Clip,
     tree::{Kind, NodeId, TerminalTree},
 };
-use dioxus_core::dioxus_vdom::AttributeValue;
 use unicode_segmentation::UnicodeSegmentation;
 use unicode_width::UnicodeWidthStr;
 
-pub type LineTransform = fn(&str, usize) -> String;
+mod transform;
+pub(crate) use transform::{ExplicitClip, TransformFn};
+pub use transform::{IntoLineTransform, LineTransform, TextTransform};
 
 #[derive(Clone)]
 pub(crate) struct Glyph {
@@ -17,7 +19,7 @@ pub(crate) struct Glyph {
     pub link_opened: bool,
 }
 
-type Line = Vec<Glyph>;
+pub(crate) type Line = Vec<Glyph>;
 
 #[derive(Default, Clone, Copy)]
 pub(crate) struct Subcell {
@@ -37,90 +39,132 @@ impl Subcell {
 }
 
 pub(crate) struct Text {
+    node_id: Option<NodeId>,
+    parent_bg: Option<String>,
+    depth: Depth,
+    has_nested_transform: bool,
     lines: Vec<Line>,
     base: TextStyle,
     subcell: Subcell,
     row_truncation: bool,
     wrap: String,
-    transform: Option<LineTransform>,
+    transform: Option<TransformFn>,
 }
 
-fn transform_for(tree: &TerminalTree, id: NodeId) -> Option<LineTransform> {
-    match tree[id].attr("transform_line") {
-        Some(AttributeValue::Any(v)) => {
-            v.as_ref().as_any().downcast_ref::<LineTransform>().copied()
-        }
-        _ => None,
+fn squash_node(
+    tree: &TerminalTree,
+    id: NodeId,
+    inherited_bg: Option<&str>,
+    depth: Depth,
+) -> (String, bool) {
+    let node = &tree[id];
+    if node.string("display") == Some("none") {
+        return (String::new(), false);
     }
-}
-
-#[derive(Default)]
-struct Inline {
-    value: String,
-    spans: Vec<(usize, TextStyle, bool)>,
-    active_link: Option<Hyperlink>,
-    link_opened: bool,
-}
-
-impl Inline {
-    fn append(&mut self, input: &str, base: &TextStyle) {
-        parse_runs_with_link(
-            input,
-            base,
-            &mut self.active_link,
-            &mut self.link_opened,
-            |value, style, opened| {
-                self.value.push_str(value);
-                self.spans.push((self.value.len(), style.clone(), opened));
-            },
-        );
-    }
-
-    fn flatten(&mut self, tree: &TerminalTree, id: NodeId, parent: &TextStyle, depth: Depth) {
-        let node = &tree[id];
-        if node.string("display") == Some("none") {
-            return;
-        }
-        let style = parent.inherit(node, depth);
-        match &node.kind {
-            Kind::Text(s) => self.append(s, &style),
-            _ if node.tag() == Some("newline") => {
-                self.append(
-                    &"\n".repeat(node.number("count").unwrap_or(1.) as usize),
-                    &style,
-                );
+    match &node.kind {
+        Kind::Text(s) => (s.replace("\r\n", "\n"), false),
+        _ if node.tag() == Some("newline") => (
+            "\n".repeat(node.number("count").unwrap_or(1.) as usize),
+            false,
+        ),
+        _ => {
+            let child_bg = if node.tag() == Some("text") && depth != Depth::Plain {
+                node.string("background_color")
+                    .and_then(|value| depth.resolve(value))
+                    .or_else(|| inherited_bg.map(str::to_owned))
+            } else {
+                inherited_bg.map(str::to_owned)
+            };
+            let mut text = String::new();
+            let mut has_nested = false;
+            for &child in &node.children {
+                let (part, nested) = squash_node(tree, child, child_bg.as_deref(), depth);
+                text.push_str(&part);
+                has_nested |= nested;
             }
-            _ => {
-                for &child in &node.children {
-                    if let Some(transform) = transform_for(tree, child) {
-                        // A nested transform sees explicit lines before the enclosing text wraps.
-                        let mut nested = Inline::default();
-                        nested.flatten(tree, child, &TextStyle::default(), depth);
-                        if !nested.value.is_empty() {
-                            let mut start = 0;
-                            let input =
-                                styled_string(nested.spans.iter().map(|(end, style, _)| {
-                                    let segment = &nested.value[start..*end];
-                                    start = *end;
-                                    (segment, style)
-                                }));
-                            for (i, line) in input.split('\n').enumerate() {
-                                if i > 0 {
-                                    self.append("\n", &style);
-                                }
-                                self.append(&transform(line, i), &style);
-                            }
-                        }
-                    } else {
-                        self.flatten(tree, child, &style, depth);
+            if !text.is_empty() {
+                if node.tag() == Some("text") {
+                    let style = TextStyle::from_text_node(node, child_bg, depth);
+                    if style.has_sgr() {
+                        text = text
+                            .split('\n')
+                            .map(|line| transform::wrap_sgr_line(line, &style))
+                            .collect::<Vec<_>>()
+                            .join("\n");
                     }
+                } else if let Some(line_transform) = TransformFn::from_node(node) {
+                    has_nested = true;
+                    text = text
+                        .split('\n')
+                        .enumerate()
+                        .map(|(i, line)| line_transform.apply(line, i))
+                        .collect::<Vec<_>>()
+                        .join("\n");
                 }
             }
+            (text, has_nested)
         }
     }
 }
 
-fn split(value: &str, spans: &[(usize, TextStyle, bool)]) -> Vec<Line> {
+fn squash_root(
+    tree: &TerminalTree,
+    id: NodeId,
+    parent_bg: Option<&str>,
+    depth: Depth,
+) -> (Vec<Line>, TextStyle, bool) {
+    let node = &tree[id];
+    if node.string("display") == Some("none") {
+        return (Vec::new(), TextStyle::default(), false);
+    }
+    if node.tag() == Some("newline") {
+        let raw = "\n".repeat(node.number("count").unwrap_or(1.) as usize);
+        let style = TextStyle::default();
+        return (
+            split(&raw, &[(raw.len(), style.clone(), false)]),
+            style,
+            false,
+        );
+    }
+    let is_text = node.tag() == Some("text");
+    let child_bg = if is_text && depth != Depth::Plain {
+        node.string("background_color")
+            .and_then(|value| depth.resolve(value))
+            .or_else(|| parent_bg.map(str::to_owned))
+    } else {
+        parent_bg.map(str::to_owned)
+    };
+    let mut raw = String::new();
+    let mut has_nested = false;
+    for &child in &node.children {
+        let (part, nested) = squash_node(tree, child, child_bg.as_deref(), depth);
+        raw.push_str(&part);
+        has_nested |= nested;
+    }
+    let base = if is_text {
+        TextStyle::from_text_node(node, child_bg, depth)
+    } else {
+        TextStyle::default()
+    };
+    let mut value = String::new();
+    let mut spans = Vec::new();
+    let mut active_link = None;
+    let mut link_opened = false;
+    // Segment after joining spans so a style boundary cannot split a grapheme.
+    parse_runs_with_link(
+        &raw,
+        &base,
+        &mut active_link,
+        &mut link_opened,
+        |segment, style, opened| {
+            value.push_str(segment);
+            spans.push((value.len(), style.clone(), opened));
+        },
+    );
+    (split(&value, &spans), base, has_nested)
+}
+
+pub(crate) fn split(value: &str, spans: &[(usize, TextStyle, bool)]) -> Vec<Line> {
     if value.is_empty() {
         return Vec::new();
     }
@@ -166,6 +210,10 @@ fn split(value: &str, spans: &[(usize, TextStyle, bool)]) -> Vec<Line> {
 impl Text {
     pub(crate) fn reader(value: String, wrap: Option<&str>) -> Self {
         Self {
+            node_id: None,
+            parent_bg: None,
+            depth: Depth::Plain,
+            has_nested_transform: false,
             subcell: Subcell::default(),
             base: TextStyle::default(),
             row_truncation: false,
@@ -176,12 +224,16 @@ impl Text {
     }
 
     pub fn new(tree: &TerminalTree, id: NodeId, parent: &TextStyle, depth: Depth) -> Self {
-        let mut content = Inline::default();
-        // Segment after joining spans so a style boundary cannot split a grapheme.
-        content.flatten(tree, id, parent, depth);
+        let parent_bg = parent.background.clone();
+        let (lines, base, has_nested_transform) =
+            squash_root(tree, id, parent_bg.as_deref(), depth);
         Self {
-            lines: split(&content.value, &content.spans),
-            base: parent.inherit(&tree[id], depth),
+            node_id: Some(id),
+            parent_bg,
+            depth,
+            has_nested_transform,
+            lines,
+            base,
             subcell: tree.subcell.borrow().get(&id).copied().unwrap_or_default(),
             row_truncation: tree[id]
                 .string("wrap")
@@ -190,7 +242,7 @@ impl Text {
                     .parent
                     .is_some_and(|p| tree[p].direction().starts_with("row")),
             wrap: tree[id].string("wrap").unwrap_or("wrap").into(),
-            transform: transform_for(tree, id),
+            transform: TransformFn::from_node(&tree[id]),
         }
     }
 
@@ -213,7 +265,7 @@ impl Text {
     }
 
     pub fn measure(&self, width: usize) -> (usize, usize) {
-        let lines = self.wrap_lines(width);
+        let lines = self.wrap_lines(&self.lines, width);
         let mut measured = lines.iter().map(|line| columns(line)).max().unwrap_or(0);
         if self.wrap.starts_with("truncate") && self.lines.iter().any(|line| columns(line) > width)
         {
@@ -222,43 +274,66 @@ impl Text {
         (measured, lines.len())
     }
 
-    pub fn paint_lines(&self, width: usize) -> Vec<Line> {
-        let lines = self.wrap_lines(width);
-        let Some(transform) = self.transform else {
-            return lines;
-        };
-        lines
-            .into_iter()
-            .enumerate()
-            .flat_map(|(i, line)| {
-                let input = styled_string(line.iter().map(|g| (g.value.as_str(), &g.style)));
-                let mut result = Inline::default();
-                result.append(&transform(&input, i), &TextStyle::default());
-                if result.value.is_empty() {
-                    return vec![vec![]];
-                }
-                split(&result.value, &result.spans)
-            })
-            .collect()
+    pub(crate) fn refresh_nested(&mut self, tree: &TerminalTree) {
+        if !self.has_nested_transform {
+            return;
+        }
+        if let Some(id) = self.node_id {
+            let (fresh, _, _) = squash_root(tree, id, self.parent_bg.as_deref(), self.depth);
+            self.lines = fresh;
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn paint_into(
+        &self,
+        width: usize,
+        x: i32,
+        y: i32,
+        clip: Clip,
+        frame_clip: Clip,
+        explicit_clip: ExplicitClip,
+        frame: &mut Frame,
+    ) {
+        let painted_lines = self.wrap_lines(&self.lines, width);
+        if let Some(transform) = &self.transform {
+            transform::paint_transformed(
+                painted_lines,
+                transform,
+                x,
+                y,
+                frame_clip,
+                explicit_clip,
+                frame,
+            );
+            return;
+        }
+        for (i, line) in painted_lines.into_iter().enumerate() {
+            let mut col = x;
+            for g in line {
+                frame.put(clip, col, y + i as i32, &g.value, &g.style);
+                col += g.width as i32;
+            }
+        }
     }
 
     // [spec:dtui:req:ink.text.width]
     // [spec:dtui:req:ink.text.links]
-    fn wrap_lines(&self, width: usize) -> Vec<Line> {
+    fn wrap_lines(&self, source: &[Line], width: usize) -> Vec<Line> {
         if width == 0 {
             if !self.wrap.starts_with("truncate") {
-                return self.lines.clone();
+                return source.to_vec();
             }
             // Truncation leaves only explicit newlines. An empty string has no height.
-            return if self.lines.len() > 1 {
-                vec![vec![]; self.lines.len()]
+            return if source.len() > 1 {
+                vec![vec![]; source.len()]
             } else {
                 vec![]
             };
         }
         let mut out = vec![];
         let mut bel_carry = None;
-        for line in &self.lines {
+        for line in source {
             if self.wrap.starts_with("truncate") {
                 if columns(line) <= width {
                     out.push(line.clone());
@@ -323,7 +398,7 @@ fn normalize_wrapped_links(rows: &mut [Line], bel_carry: &mut Option<Hyperlink>)
     }
 }
 
-fn columns(line: &[Glyph]) -> usize {
+pub(crate) fn columns(line: &[Glyph]) -> usize {
     line.iter().map(|g| g.width).sum()
 }
 

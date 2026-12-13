@@ -2,7 +2,7 @@ use crate::{
     Cell, Frame, Metrics, TextStyle,
     ansi::Depth,
     frame::Clip,
-    text::Text,
+    text::{ExplicitClip, Text},
     tree::{Kind, Node, NodeId, TerminalTree},
 };
 use taffy::{NodeId as FlexId, prelude::*};
@@ -52,6 +52,8 @@ struct Origin {
     scroll_x: i32,
     scroll_y: i32,
     clip: Clip,
+    frame_clip: Clip,
+    explicit_clip: ExplicitClip,
 }
 
 impl TerminalTree {
@@ -125,6 +127,7 @@ impl TerminalTree {
             right,
             bottom: height as i32,
         };
+        scene.prepare_nested(paint);
         for node in paint {
             scene.paint(
                 node,
@@ -135,6 +138,8 @@ impl TerminalTree {
                     scroll_x: 0,
                     scroll_y: 0,
                     clip,
+                    frame_clip: clip,
+                    explicit_clip: ExplicitClip::default(),
                 },
                 &mut frame,
             );
@@ -240,6 +245,17 @@ impl Scene<'_> {
             .unwrap();
     }
 
+    // Ink runs nested transforms in both measureTextNode and renderNodeToOutput
+    // before Output::get replays outer transforms.
+    fn prepare_nested(&mut self, nodes: &[BoxNode]) {
+        for item in nodes {
+            if let Some(text) = self.flex.get_node_context_mut(item.flex) {
+                text.refresh_nested(self.tree);
+            }
+            self.prepare_nested(&item.children);
+        }
+    }
+
     // [spec:dtui:req:ink.text.width]
     fn paint_layout(&self, item: &BoxNode) -> Layout {
         let mut layout = *self.flex.layout(item.flex).unwrap();
@@ -303,15 +319,15 @@ impl Scene<'_> {
             border,
         );
         if let Some(text) = self.flex.get_node_context(item.flex) {
-            let lines = text.paint_lines(layout.content_box_width() as usize);
-            let top = y + (border.top + layout.padding.top) as i32;
-            for (i, line) in lines.into_iter().enumerate() {
-                let mut col = x + (border.left + layout.padding.left) as i32;
-                for g in line {
-                    frame.put(origin.clip, col, top + i as i32, &g.value, &g.style);
-                    col += g.width as i32;
-                }
-            }
+            text.paint_into(
+                layout.content_box_width() as usize,
+                x + (border.left + layout.padding.left) as i32,
+                y + (border.top + layout.padding.top) as i32,
+                origin.clip,
+                origin.frame_clip,
+                origin.explicit_clip,
+                frame,
+            );
         }
         origin.scroll(node, rect, border);
         let excess = self.baseline_excess(item, layout);
@@ -381,12 +397,18 @@ impl Origin {
     fn scroll(&mut self, node: &Node, rect: Clip, border: Rect<f32>) {
         let hidden = |axis| node.string(axis).or(node.string("overflow")) == Some("hidden");
         if hidden("overflow_x") {
-            self.clip.left = self.clip.left.max(rect.left + border.left as i32);
-            self.clip.right = self.clip.right.min(rect.right - border.right as i32);
+            let left = rect.left + border.left as i32;
+            let right = rect.right - border.right as i32;
+            self.clip.left = self.clip.left.max(left);
+            self.clip.right = self.clip.right.min(right);
+            self.explicit_clip.intersect_x(left, right);
         }
         if hidden("overflow_y") {
-            self.clip.top = self.clip.top.max(rect.top + border.top as i32);
-            self.clip.bottom = self.clip.bottom.min(rect.bottom - border.bottom as i32);
+            let top = rect.top + border.top as i32;
+            let bottom = rect.bottom - border.bottom as i32;
+            self.clip.top = self.clip.top.max(top);
+            self.clip.bottom = self.clip.bottom.min(bottom);
+            self.explicit_clip.intersect_y(top, bottom);
         }
         self.scroll_x += node.number("content_offset_x").unwrap_or_default() as i32;
         self.scroll_y += node.number("content_offset_y").unwrap_or_default() as i32;

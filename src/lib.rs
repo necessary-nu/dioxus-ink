@@ -12,7 +12,7 @@ mod text;
 pub use aria_state::AriaState;
 pub use frame::{Cell, Frame, Hyperlink, Metrics, TextStyle};
 pub use style::BorderStyle;
-pub use text::LineTransform;
+pub use text::{LineTransform, TextTransform};
 pub mod tree;
 
 /// Import this prelude to use terminal elements in Dioxus components.
@@ -30,7 +30,7 @@ pub mod prelude {
         use_transition, use_window_size,
     };
     pub use crate::{
-        AriaState, BorderStyle,
+        AriaState, BorderStyle, TextTransform,
         layout::{render_to_string, try_render_to_string},
         style::TerminalAttributes,
         tree::TerminalTree,

@@ -8,8 +8,8 @@ const BASIC: [&str; 8] = [
 mod color;
 mod escapes;
 mod links;
-pub(crate) use color::Depth;
 use color::color;
+pub(crate) use color::{Depth, color as sgr_color};
 
 impl TextStyle {
     fn apply_sgr(&mut self, parameters: &str, base: &Self) {

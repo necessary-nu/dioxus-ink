@@ -29,6 +29,7 @@ mod static_items;
 mod static_style;
 mod strings;
 mod sync;
+mod transforms;
 mod width;
 mod writers;
 
@@ -91,6 +92,10 @@ const CASES: &[(&str, &str)] = &[
     (
         "links",
         "OSC 8 hyperlinks across wraps, explicit newlines, wide cells, styles and truncation",
+    ),
+    (
+        "transforms",
+        "captured nested and outer transforms over styled and linked spans across wrapping and clipping",
     ),
     (
         "wrap",
@@ -310,6 +315,7 @@ fn main() -> std::io::Result<ExitCode> {
                 "focus-identity" => focus_identity::run(),
                 "labels" => labels::run(),
                 "links" => links::run(),
+                "transforms" => transforms::run(),
                 "reader-live" => reader_live::run(),
                 "reader-order" => reader_order::run(),
                 "concurrent" => concurrent::run(),
