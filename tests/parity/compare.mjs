@@ -5,6 +5,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { createElement as h, useState, useRef, useLayoutEffect, Suspense } from 'react';
 import * as ink from 'ink';
 import xterm from '@xterm/headless';
+import { roles } from './roles.mjs';
 import { staticItems } from './static_items.mjs';
 import { escapes } from './escapes.mjs';
 import { depth, palette } from './colors.mjs';
@@ -948,6 +949,7 @@ async function compare() {
         rust('accessibility')
     );
     emit('static-items', await staticItems(observe), rust('static-items'));
+    emit('roles', await roles(observe), rust('roles'));
     await readerModes();
     await kitty();
     for (const name of ['static', 'debug', 'inline', 'alternate']) {

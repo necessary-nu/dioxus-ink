@@ -24,7 +24,7 @@ Ink 8.0.0 · [hooks/use-is-screen-reader-enabled.js](https://unpkg.com/ink@8.0.0
 | `Text.aria-label` | Speak a nonempty label instead of child text. | `aria_label` replaces output, even for an empty label. | Partial | [accessibility](cases.md#accessibility) |
 | `Text.aria-hidden` | Omit the text in reader mode. Default false. | `aria_hidden` skips the description. | Mapped | [accessibility](cases.md#accessibility) |
 | `Transform.accessibilityLabel` | Use a supplied label, otherwise read children without applying the visual transform. | Use `aria_label` on transform. describe bypasses `transform_line`. | Mapped | — |
-| `Box.aria-role` | Prefix the role unless it matches the direct parent’s role. | `aria_role` takes a string and describe suppresses adjacent repeated roles. | Mapped | [accessibility](cases.md#accessibility) |
+| `Box.aria-role` | Prefix the role unless it matches the direct parent’s role. | `aria_role` takes a string and describe suppresses adjacent repeated roles. | Mapped | [accessibility](cases.md#accessibility), [roles](cases.md#roles) |
 | `Box.aria-state` | Format truthy fields in object order, comma-separated in parentheses after any role. | `aria_state` takes a preformatted string. Callers must filter false values and join names. | Partial | [accessibility](cases.md#accessibility) |
 
 ## Roles
@@ -33,24 +33,24 @@ Ink 8.0.0 · [components/Box.js](https://unpkg.com/ink@8.0.0/build/components/Bo
 
 | Feature | Ink behavior | Dioxus counterpart or gap | Status | Comparisons |
 | --- | --- | --- | --- | --- |
-| `Box.aria-role.button` | Announce button before content. | `aria_role` = "button". | Mapped | — |
-| `Box.aria-role.checkbox` | Announce checkbox before content. | `aria_role` = "checkbox". | Mapped | [accessibility](cases.md#accessibility) |
-| `Box.aria-role.combobox` | Announce combobox before content. | `aria_role` = "combobox". | Mapped | — |
-| `Box.aria-role.list` | Announce list before content. | `aria_role` = "list". | Mapped | — |
-| `Box.aria-role.listbox` | Announce listbox before content. | `aria_role` = "listbox". | Mapped | — |
-| `Box.aria-role.listitem` | Announce listitem before content. | `aria_role` = "listitem". | Mapped | — |
-| `Box.aria-role.menu` | Announce menu before content. | `aria_role` = "menu". | Mapped | — |
-| `Box.aria-role.menuitem` | Announce menuitem before content. | `aria_role` = "menuitem". | Mapped | — |
-| `Box.aria-role.option` | Announce option before content. | `aria_role` = "option". | Mapped | — |
-| `Box.aria-role.progressbar` | Announce progressbar before content. | `aria_role` = "progressbar". | Mapped | — |
-| `Box.aria-role.radio` | Announce radio before content. | `aria_role` = "radio". | Mapped | — |
-| `Box.aria-role.radiogroup` | Announce radiogroup before content. | `aria_role` = "radiogroup". | Mapped | — |
-| `Box.aria-role.tab` | Announce tab before content. | `aria_role` = "tab". | Mapped | — |
-| `Box.aria-role.tablist` | Announce tablist before content. | `aria_role` = "tablist". | Mapped | — |
-| `Box.aria-role.table` | Announce table before content. | `aria_role` = "table". | Mapped | — |
-| `Box.aria-role.textbox` | Announce textbox before content. | `aria_role` = "textbox". | Mapped | — |
-| `Box.aria-role.timer` | Announce timer before content. | `aria_role` = "timer". | Mapped | — |
-| `Box.aria-role.toolbar` | Announce toolbar before content. | `aria_role` = "toolbar". | Mapped | — |
+| `Box.aria-role.button` | Announce button before content. | `aria_role` = "button". | Mapped | [roles](cases.md#roles) |
+| `Box.aria-role.checkbox` | Announce checkbox before content. | `aria_role` = "checkbox". | Mapped | [accessibility](cases.md#accessibility), [roles](cases.md#roles) |
+| `Box.aria-role.combobox` | Announce combobox before content. | `aria_role` = "combobox". | Mapped | [roles](cases.md#roles) |
+| `Box.aria-role.list` | Announce list before content. | `aria_role` = "list". | Mapped | [roles](cases.md#roles) |
+| `Box.aria-role.listbox` | Announce listbox before content. | `aria_role` = "listbox". | Mapped | [roles](cases.md#roles) |
+| `Box.aria-role.listitem` | Announce listitem before content. | `aria_role` = "listitem". | Mapped | [roles](cases.md#roles) |
+| `Box.aria-role.menu` | Announce menu before content. | `aria_role` = "menu". | Mapped | [roles](cases.md#roles) |
+| `Box.aria-role.menuitem` | Announce menuitem before content. | `aria_role` = "menuitem". | Mapped | [roles](cases.md#roles) |
+| `Box.aria-role.option` | Announce option before content. | `aria_role` = "option". | Mapped | [roles](cases.md#roles) |
+| `Box.aria-role.progressbar` | Announce progressbar before content. | `aria_role` = "progressbar". | Mapped | [roles](cases.md#roles) |
+| `Box.aria-role.radio` | Announce radio before content. | `aria_role` = "radio". | Mapped | [roles](cases.md#roles) |
+| `Box.aria-role.radiogroup` | Announce radiogroup before content. | `aria_role` = "radiogroup". | Mapped | [roles](cases.md#roles) |
+| `Box.aria-role.tab` | Announce tab before content. | `aria_role` = "tab". | Mapped | [roles](cases.md#roles) |
+| `Box.aria-role.tablist` | Announce tablist before content. | `aria_role` = "tablist". | Mapped | [roles](cases.md#roles) |
+| `Box.aria-role.table` | Announce table before content. | `aria_role` = "table". | Mapped | [roles](cases.md#roles) |
+| `Box.aria-role.textbox` | Announce textbox before content. | `aria_role` = "textbox". | Mapped | [roles](cases.md#roles) |
+| `Box.aria-role.timer` | Announce timer before content. | `aria_role` = "timer". | Mapped | [roles](cases.md#roles) |
+| `Box.aria-role.toolbar` | Announce toolbar before content. | `aria_role` = "toolbar". | Mapped | [roles](cases.md#roles) |
 
 ## States
 

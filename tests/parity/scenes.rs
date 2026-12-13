@@ -689,6 +689,7 @@ pub fn run(name: &str) -> io::Result<()> {
             return io::stdout().flush();
         }
         "metrics" => return metrics(),
+        "roles" => return super::roles::run(),
         "refs" => return crate::refs::run(),
         "window" => return window(),
         "focus" => return focus(),
