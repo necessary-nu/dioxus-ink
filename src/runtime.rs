@@ -354,7 +354,10 @@ pub fn run_with_options(app: fn() -> Element, config: impl Into<FrameOptions>) -
         if input_ready {
             renderer.app.animations.write().now = elapsed;
             match event::read()? {
-                Event::Resize(w, h) => renderer.resize(w.into(), h.into())?,
+                Event::Resize(w, h) => {
+                    let (columns, rows) = window::output_size().unwrap_or((w.into(), h.into()));
+                    renderer.resize(columns, rows)?;
+                }
                 Event::Paste(s) => renderer.input(Input::Paste(s))?,
                 Event::Key(event) => {
                     if let Some(key) = translate(event) {

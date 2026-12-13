@@ -7,7 +7,7 @@ fn stream_size(stream: impl std::os::fd::AsFd) -> Option<(u16, u16)> {
     (size.ws_col > 0 && size.ws_row > 0).then_some((size.ws_col, size.ws_row))
 }
 
-pub(super) fn detect() -> (usize, usize) {
+pub(super) fn output_size() -> Option<(usize, usize)> {
     // A redirected application can have a controlling terminal distinct from stdout.
     #[cfg(unix)]
     let output = stream_size(io::stdout()).or_else(|| stream_size(io::stderr()));
@@ -19,8 +19,12 @@ pub(super) fn detect() -> (usize, usize) {
             .flatten()
             .filter(|&(w, h)| w > 0 && h > 0)
     };
-    if let Some((columns, rows)) = output {
-        return (columns.into(), rows.into());
+    output.map(|(columns, rows)| (columns.into(), rows.into()))
+}
+
+pub(super) fn detect() -> (usize, usize) {
+    if let Some(size) = output_size() {
+        return size;
     }
     if let (Ok(columns), Ok(rows)) = (env::var("COLUMNS"), env::var("LINES"))
         && !columns.is_empty()
