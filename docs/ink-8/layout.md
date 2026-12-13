@@ -32,7 +32,7 @@ Ink 8.0.0 · [components/Box.js](https://unpkg.com/ink@8.0.0/build/components/Bo
 | `Box.display.flex` | Participate in normal layout by default. | Implicit flex in `Node::style`. | Mapped | [flex](cases.md#flex) |
 | `Box.display.none` | Hide the box and its descendants. | `Scene::children` skips the box. | Mapped | [S011](observations.md#s011), [position](cases.md#position) |
 | `Box.backgroundColor` | Fill the box and pass the color down through nested text and boxes. | `background_color` fills cells and preserves painted spaces in styled strings. | Mapped | [S121](observations.md#s121) |
-| `Box.styleRemoval` | Clearing a dynamic property restores its default and recomputes layout. | Rebuilds Taffy styles per frame. Check removal with an existing keyed node. | Mapped | — |
+| `Box.styleRemoval` | Clearing a dynamic property restores its default and recomputes layout. | Rebuilds Taffy styles per frame. Removing size, position and insets from a keyed box matches a fresh mount. | Mapped | [insets](cases.md#insets) |
 
 ## Spacing and gaps
 
@@ -115,7 +115,7 @@ Ink 8.0.0 · [styles.js](https://unpkg.com/ink@8.0.0/build/styles.js) · [render
 | `Box.position` | Choose relative, absolute or static. Default relative. | Boxes are relative by default. Explicit static and absolute positions use Taffy positioning. | Mapped | [S065](observations.md#s065) |
 | `Box.position.relative` | Stay in flow and offset the painted child. | Insets offset the box and its measurements without moving siblings. | Mapped | [S065](observations.md#s065) |
 | `Box.position.absolute` | Leave normal flow and position against the containing block. | position = absolute. Test numeric offsets inside borders separately. | Mapped | [S066](observations.md#s066), [position](cases.md#position) |
-| `Box.position.static` | Ignore insets and avoid establishing a positioned containing block. | Skips insets but still uses Taffy relative positioning. Test nested absolute children. | Partial | [S067](observations.md#s067) |
+| `Box.position.static` | Ignore insets and avoid establishing a positioned containing block. | Static boxes ignore their own insets. Absolute descendants use the nearest positioned ancestor for painting and measurement. | Mapped | [S067](observations.md#s067), [insets](cases.md#insets) |
 | `Box.top` | Offset from the top edge in cells or percent. Unset by default. | `top` accepts cell counts or percentages relative to the containing box inside its border. | Mapped | [S072](observations.md#s072), [S073](observations.md#s073) |
 | `Box.right` | Offset from the right edge in cells or percent. Unset by default. | `right` accepts cell counts or percentages relative to the containing box inside its border. | Mapped | [S070](observations.md#s070), [S071](observations.md#s071) |
 | `Box.bottom` | Offset from the bottom edge in cells or percent. Unset by default. | `bottom` accepts cell counts or percentages relative to the containing box inside its border. | Mapped | [S074](observations.md#s074), [S075](observations.md#s075) |

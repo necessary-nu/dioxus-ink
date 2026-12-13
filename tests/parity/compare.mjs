@@ -211,6 +211,44 @@ async function metrics() {
     );
 }
 
+async function insets() {
+    async function snapshot(step, fresh) {
+        const panel = { current: null };
+        const marker = { current: null };
+        const view = (i) => box(
+            { borderStyle: 'single', height: 7 },
+            box(
+                {
+                    key: 'panel', ref: panel, marginLeft: 3, marginTop: 1,
+                    ...(i < 2 ? { position: ['static', 'relative'][i], width: 5, height: 3 } : {}),
+                    ...(i < 3 ? { top: 1, left: 1 } : {}),
+                },
+                text('O'), box({ ref: marker, position: 'absolute', top: 1, left: 1 }, text('+'))
+            )
+        );
+        let sizes;
+        const start = fresh ? step : 0;
+        const result = await observe(view(start), {}, async (_, instance) => {
+            for (let i = start + 1; i <= step; i++) {
+                instance.rerender(view(i));
+                await instance.waitUntilRenderFlush();
+            }
+            sizes = [panel, marker].map(ref => {
+                const m = measureElement(ref.current);
+                return [m.x, m.y, m.width, m.height].join(' ');
+            });
+        });
+        return sizes.join('\n') + '\n' + result.out;
+    }
+    let result = '';
+    for (let step = 0; step < 4; step++) {
+        const updated = await snapshot(step, false);
+        if (updated !== await snapshot(step, true)) throw Error('Ink style removal at step ' + step);
+        result += updated;
+    }
+    return result;
+}
+
 async function custom() {
     const borderStyle = {
         topLeft: 'AA', top: 'ab', topRight: 'TT', right: 'rt',
@@ -656,7 +694,7 @@ async function compare() {
         const render = async (s) => (styled ? terminal([s]) : s.normalize('NFC'));
         emit(name, await render(fixture()), await render(rust(name)));
     }
-    for (const fn of [metrics, keys, focus, clock, custom]) emit(fn.name, await fn(), rust(fn.name));
+    for (const fn of [metrics, keys, focus, clock, custom, insets]) emit(fn.name, await fn(), rust(fn.name));
     emit(
         'accessibility',
         (await observe(h(Accessible), { isScreenReaderEnabled: true })).out,

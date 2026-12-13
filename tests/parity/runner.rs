@@ -20,6 +20,10 @@ const CASES: &[(&str, &str)] = &[
         "position",
         "absolute positioning, hidden boxes, flex wrap and reverse order",
     ),
+    (
+        "insets",
+        "static containing blocks and style removal after mount",
+    ),
     ("scroll", "overflow, content offsets and clipped wide cells"),
     (
         "custom",

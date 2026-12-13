@@ -60,6 +60,7 @@ struct Scene<'a> {
 struct Origin {
     x: i32,
     y: i32,
+    containing_block: (i32, i32),
     scroll_x: i32,
     scroll_y: i32,
     clip: Clip,
@@ -133,6 +134,7 @@ impl TerminalTree {
                 Origin {
                     x: 0,
                     y: 0,
+                    containing_block: (0, 0),
                     scroll_x: 0,
                     scroll_y: 0,
                     clip,
@@ -225,8 +227,7 @@ impl Scene<'_> {
         } else {
             layout.location
         };
-        origin.x += location.x.floor() as i32;
-        origin.y += location.y.floor() as i32;
+        origin.place(self.flex.style(item.flex).unwrap().position, location);
         let width = layout.size.width as usize;
         let height = layout.size.height as usize;
         let border = layout.border;
@@ -319,6 +320,20 @@ impl Scene<'_> {
 }
 
 impl Origin {
+    // An absolute layout location is already relative to the containing block.
+    // Static ancestors still contribute clipping and scroll offsets.
+    // [spec:dtui:req:ink.layout.position]
+    fn place(&mut self, position: Position, location: taffy::geometry::Point<f32>) {
+        if position == Position::Absolute {
+            (self.x, self.y) = self.containing_block;
+        }
+        self.x += location.x.floor() as i32;
+        self.y += location.y.floor() as i32;
+        if position != Position::Static {
+            self.containing_block = (self.x, self.y);
+        }
+    }
+
     fn scroll(&mut self, node: &Node, rect: Clip, border: Rect<f32>) {
         let hidden = |axis| node.string(axis).or(node.string("overflow")) == Some("hidden");
         if hidden("overflow_x") {
@@ -565,27 +580,7 @@ mod tests {
         assert_eq!(render_to_string(app, 6), "ab X");
     }
 
-    #[test]
-    fn offsets_use_the_nearest_positioned_box() {
-        fn app() -> Element {
-            rsx! {
-                row { height: 5, border_style: "single",
-                    row { position: "relative", left: 1, top: 1, text { "B" } }
-                    text { "Z" }
-                    row { position: "absolute", bottom: 0, right: 1, text { "C" } }
-                }
-            }
-        }
-        let tree = mount(app);
-        let frame = tree.layout(8, 5);
-        let root = &tree[tree.roots()[0]];
-        assert_eq!(
-            frame.plain(),
-            "┌──────┐\n│ Z    │\n│ B    │\n│    C │\n└──────┘"
-        );
-        let bounds = frame.measure(root.children[0]).unwrap();
-        assert_eq!((bounds.x, bounds.y), (2, 2));
-    }
+    mod position;
 
     #[test]
     fn baseline_row_aligns_siblings_within_line() {

@@ -40,6 +40,56 @@ fn position() -> Element {
     }
 }
 
+fn insets() -> io::Result<()> {
+    fn panel(initial: usize) -> Element {
+        let mut step = use_signal(|| initial);
+        use_input(true, move |_| step += 1);
+        let position = ["static", "relative"].get(step()).copied();
+        let inset = (step() < 3).then_some(1);
+        rsx! {
+            row { border_style: "single", height: 7,
+                row { key: "panel", position, margin_left: 3, margin_top: 1,
+                    width: (step() < 2).then_some(5), height: (step() < 2).then_some(3),
+                    left: inset, top: inset, text { "O" }
+                    row { position: "absolute", left: 1, top: 1, text { "+" } }
+                }
+            }
+        }
+    }
+    fn snapshot(r: &Renderer<io::Sink>) -> String {
+        let panel = r.tree[r.tree.roots()[0]].children[0];
+        let mut result = String::new();
+        for id in [panel, r.tree[panel].children[1]] {
+            let m = r.frame.measure(id).unwrap();
+            result.push_str(&format!("{} {} {} {}\n", m.x, m.y, m.width, m.height));
+        }
+        result + &r.frame.plain()
+    }
+    let mount = |step| {
+        Renderer::mount(
+            VirtualDom::new_with_props(panel, step),
+            io::sink(),
+            Options {
+                columns: 20,
+                ..Default::default()
+            },
+        )
+    };
+    let mut live = mount(0)?;
+    for step in 0..4 {
+        if step > 0 {
+            live.input(Input::Key(Key::press(KeyCode::Enter)))?;
+        }
+        let updated = snapshot(&live);
+        let fresh = mount(step)?;
+        assert_eq!(updated, snapshot(&fresh), "style removal at step {step}");
+        println!("{updated}");
+        fresh.unmount()?;
+    }
+    live.unmount()?;
+    Ok(())
+}
+
 fn scroll() -> Element {
     rsx! {
         row { width: 6, height: 1, overflow: "hidden", content_offset_x: 2, content_offset_y: 1,
@@ -462,6 +512,7 @@ pub fn run(name: &str) -> io::Result<()> {
         "components" => (components, 16),
         "flex" => (flex, 16),
         "position" => (position, 16),
+        "insets" => return insets(),
         "scroll" => (scroll, 8),
         "custom" => return custom(),
         "wrap" => (wrap, 6),
