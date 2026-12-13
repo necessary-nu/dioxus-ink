@@ -4,6 +4,9 @@ use std::{
     rc::Rc,
 };
 
+mod kitty;
+pub use kitty::{KittyFlags, KittyModifiers};
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum KeyCode {
     Char(char),

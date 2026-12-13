@@ -1,6 +1,7 @@
 use crate::{
     Frame,
     ansi::move_to,
+    input::KittyFlags,
     layout::Target,
     tree::{Kind, NodeId, TerminalTree},
 };
@@ -22,6 +23,8 @@ pub struct Options {
     /// Defaults to whether `INK_SCREEN_READER` is exactly `true` when options are created.
     pub screen_reader: bool,
     pub kitty_keyboard: bool,
+    /// A flag selection alone does not enable the keyboard protocol.
+    pub kitty_flags: KittyFlags,
     pub exit_on_ctrl_c: bool,
     pub max_fps: u32,
     pub on_render: Option<fn(std::time::Duration)>,
@@ -39,6 +42,7 @@ impl Default for Options {
             incremental: false,
             screen_reader: std::env::var("INK_SCREEN_READER").as_deref() == Ok("true"),
             kitty_keyboard: false,
+            kitty_flags: KittyFlags::default(),
             exit_on_ctrl_c: true,
             max_fps: 30,
             on_render: None,
@@ -221,7 +225,11 @@ impl<W: Write> Output<W> {
             }
             self.writer.write_all(b"\x1b[?25l")?;
             if self.options.kitty_keyboard {
-                self.writer.write_all(b"\x1b[>11u")?;
+                write!(
+                    self.writer,
+                    "\x1b[>{}u",
+                    self.options.kitty_flags.wire_bits()
+                )?;
             }
             if self.options.alternate_screen {
                 self.writer.write_all(self.history.as_bytes())?;
@@ -595,6 +603,9 @@ mod tests {
         let mut opts = interactive();
         opts.alternate_screen = true;
         opts.kitty_keyboard = true;
+        opts.kitty_flags = KittyFlags::DISAMBIGUATE_ESCAPE_CODES
+            | KittyFlags::REPORT_EVENT_TYPES
+            | KittyFlags::REPORT_ALL_KEYS_AS_ESCAPE_CODES;
         let mut renderer = Renderer::mount(VirtualDom::new(progress), &mut bytes, opts).unwrap();
         renderer.clear().unwrap();
         renderer.render().unwrap();

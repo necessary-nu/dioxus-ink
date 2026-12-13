@@ -501,6 +501,43 @@ fn keys() -> Element {
     rsx! {}
 }
 
+fn kitty() -> io::Result<()> {
+    for flags in [
+        None,
+        Some(KittyFlags::empty()),
+        Some(KittyFlags::DISAMBIGUATE_ESCAPE_CODES),
+        Some(KittyFlags::REPORT_EVENT_TYPES),
+        Some(KittyFlags::REPORT_ALTERNATE_KEYS),
+        Some(KittyFlags::REPORT_ALL_KEYS_AS_ESCAPE_CODES),
+        Some(KittyFlags::REPORT_ASSOCIATED_TEXT),
+        Some(
+            KittyFlags::DISAMBIGUATE_ESCAPE_CODES
+                | KittyFlags::REPORT_EVENT_TYPES
+                | KittyFlags::REPORT_ALL_KEYS_AS_ESCAPE_CODES,
+        ),
+        Some(KittyFlags::all()),
+    ] {
+        live("kitty", flags)?;
+        print!("\0");
+    }
+    let modifiers = [
+        KittyModifiers::SHIFT,
+        KittyModifiers::ALT,
+        KittyModifiers::CTRL,
+        KittyModifiers::SUPER,
+        KittyModifiers::HYPER,
+        KittyModifiers::META,
+        KittyModifiers::CAPS_LOCK,
+        KittyModifiers::NUM_LOCK,
+    ];
+    for parameter in [1, 2, 3, 5, 9, 17, 33, 65, 129, 256] {
+        let mask = KittyModifiers::from_parameter(parameter).unwrap();
+        let fields = modifiers.map(|flag| if mask.contains(flag) { '1' } else { '0' });
+        println!("{parameter}={}", fields.into_iter().collect::<String>());
+    }
+    Ok(())
+}
+
 fn key_trace() -> io::Result<()> {
     let mut r = Renderer::mount(
         VirtualDom::new(keys),
@@ -579,8 +616,8 @@ fn ticks() -> io::Result<()> {
     Ok(())
 }
 
-fn live(name: &str) -> io::Result<()> {
-    let options = Options {
+fn live(name: &str, flags: Option<KittyFlags>) -> io::Result<()> {
+    let mut options = Options {
         interactive: matches!(name, "inline" | "alternate" | "kitty"),
         alternate_screen: name == "alternate",
         kitty_keyboard: name == "kitty",
@@ -590,6 +627,9 @@ fn live(name: &str) -> io::Result<()> {
         columns: 20,
         ..Default::default()
     };
+    if let Some(flags) = flags {
+        options.kitty_flags = flags;
+    }
     let app = if name == "accessibility" {
         accessible
     } else {
@@ -645,6 +685,7 @@ pub fn run(name: &str) -> io::Result<()> {
         "window" => return window(),
         "focus" => return focus(),
         "keys" => return key_trace(),
+        "kitty" => return kitty(),
         "clock" => return ticks(),
         "render" => return render_metrics(),
         "streams" => return streams(),
@@ -664,8 +705,8 @@ pub fn run(name: &str) -> io::Result<()> {
             return Ok(());
         }
         "reader-mode" => return reader_modes(),
-        "static" | "inline" | "alternate" | "kitty" | "debug" | "accessibility" => {
-            return live(name);
+        "static" | "inline" | "alternate" | "debug" | "accessibility" => {
+            return live(name, None);
         }
         _ => return Err(io::Error::other(format!("unknown scene {name}"))),
     };

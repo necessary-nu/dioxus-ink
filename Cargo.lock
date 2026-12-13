@@ -190,6 +190,7 @@ dependencies = [
 name = "dioxus-tui"
 version = "0.1.0"
 dependencies = [
+ "bitflags",
  "crossterm",
  "dioxus-core",
  "dioxus-renderer-oracle",

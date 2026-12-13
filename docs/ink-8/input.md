@@ -112,15 +112,15 @@ Ink 8.0.0 · [kitty-keyboard.js](https://unpkg.com/ink@8.0.0/build/kitty-keyboar
 | `KittyKeyboardOptions.mode.auto` | Require interactive input and output TTYs. Query support, allow 200 ms, cancel on suspend or teardown. | `run_with_options` probes the terminal synchronously when enabled. No equivalent lifecycle for a pending query. | Partial | — |
 | `KittyKeyboardOptions.mode.enabled` | Force the requested flags when both streams are TTYs, even in CI. | Interactive custom Output can push flags without a probe. run still probes. | Partial | [kitty](cases.md#kitty) |
 | `KittyKeyboardOptions.mode.disabled` | Skip protocol setup. | Leave `kitty_keyboard` false. | Mapped | [tty](cases.md#tty) |
-| `KittyKeyboardOptions.flags` | OR named flags together. Default to disambiguateEscapeCodes alone. | Fixed mask 11 when enabled. Cannot choose individual flags. | Partial | [kitty](cases.md#kitty) |
+| `KittyKeyboardOptions.flags` | OR named flags together. Default to disambiguateEscapeCodes alone. | Combine `KittyFlags` in `Options.kitty_flags` with `union`. The default is bit 1. An explicit empty selection emits zero. | Mapped | [kitty](cases.md#kitty) |
 | `KittyKeyboardOptions.restore` | Pop on suspension or shutdown. Restore negotiated flags on resume. | Output owns the fixed push and pop. The case checks normal teardown. | Mapped | [kitty](cases.md#kitty) |
-| `kittyFlags` | Export named protocol flag masks. KittyFlagName is their key union. | No public masks or named set. | Missing | — |
-| `kittyFlags.disambiguateEscapeCodes` | Bit 1 disambiguates escape sequences. | Included in 11. | Partial | [kitty](cases.md#kitty) |
+| `kittyFlags` | Export named protocol flag masks. KittyFlagName is their key union. | `KittyFlags` exposes five typed masks. `wire_bits()` includes the all-key bit when associated text is selected. | Mapped | [kitty](cases.md#kitty) |
+| `kittyFlags.disambiguateEscapeCodes` | Bit 1 disambiguates escape sequences. | `KittyFlags::DISAMBIGUATE_ESCAPE_CODES`. | Mapped | [kitty](cases.md#kitty) |
 | `kittyFlags.reportEventTypes` | Bit 2 requests press, repeat and release. | Included in 11. KeyKind carries phases. | Partial | [kitty](cases.md#kitty), [keys](cases.md#keys) |
 | `kittyFlags.reportAlternateKeys` | Bit 4 requests alternate key codes. | No selectable bit or alternate-key field. | Missing | — |
-| `kittyFlags.reportAllKeysAsEscapeCodes` | Bit 8 requests escape encoding for all keys. | Included in 11. | Partial | [kitty](cases.md#kitty) |
+| `kittyFlags.reportAllKeysAsEscapeCodes` | Bit 8 requests escape encoding for all keys. | `KittyFlags::REPORT_ALL_KEYS_AS_ESCAPE_CODES`. | Mapped | [kitty](cases.md#kitty) |
 | `kittyFlags.reportAssociatedText` | Bit 16 requests associated text and implies bit 8. | No request bit or multi-code-point input channel. | Missing | — |
-| `kittyModifiers` | Export modifier bit masks. Subtract one from the wire value before testing bits. | Public Key carries decoded booleans. No constants for custom decoders. | Missing | — |
+| `kittyModifiers` | Export modifier bit masks. Subtract one from the wire value before testing bits. | `KittyModifiers::from_parameter` accepts wire values from 1 through 256 and subtracts one. | Mapped | [kitty](cases.md#kitty) |
 
 ## Kitty modifier masks
 
@@ -128,11 +128,11 @@ Ink 8.0.0 · [kitty-keyboard.js](https://unpkg.com/ink@8.0.0/build/kitty-keyboar
 
 | Feature | Ink behavior | Dioxus counterpart or gap | Status | Comparisons |
 | --- | --- | --- | --- | --- |
-| `kittyModifiers.shift` | Bit 1 represents shift. | Decoded as Key.shift. No public mask. | Partial | — |
-| `kittyModifiers.alt` | Bit 2 represents alt. | Decoded as Key.meta. No public mask. | Partial | — |
-| `kittyModifiers.ctrl` | Bit 4 represents ctrl. | Decoded as Key.ctrl. No public mask. | Partial | [keys](cases.md#keys) |
-| `kittyModifiers.super` | Bit 8 represents super. | Decoded as Key.`super_key`. No public mask. | Partial | — |
-| `kittyModifiers.hyper` | Bit 16 represents hyper. | Decoded as Key.hyper. No public mask. | Partial | — |
-| `kittyModifiers.meta` | Bit 32 represents meta. | Decoded as Key.meta. No public mask. | Partial | — |
-| `kittyModifiers.capsLock` | Bit 64 represents capsLock. | Decoded as Key.`caps_lock`. No public mask. | Partial | — |
-| `kittyModifiers.numLock` | Bit 128 represents numLock. | Decoded as Key.`num_lock`. No public mask. | Partial | — |
+| `kittyModifiers.shift` | Bit 1 represents shift. | `KittyModifiers::SHIFT`. | Mapped | [kitty](cases.md#kitty) |
+| `kittyModifiers.alt` | Bit 2 represents alt. | `KittyModifiers::ALT`. | Mapped | [kitty](cases.md#kitty) |
+| `kittyModifiers.ctrl` | Bit 4 represents ctrl. | `KittyModifiers::CTRL`. | Mapped | [kitty](cases.md#kitty), [keys](cases.md#keys) |
+| `kittyModifiers.super` | Bit 8 represents super. | `KittyModifiers::SUPER`. | Mapped | [kitty](cases.md#kitty) |
+| `kittyModifiers.hyper` | Bit 16 represents hyper. | `KittyModifiers::HYPER`. | Mapped | [kitty](cases.md#kitty) |
+| `kittyModifiers.meta` | Bit 32 represents meta. | `KittyModifiers::META`. | Mapped | [kitty](cases.md#kitty) |
+| `kittyModifiers.capsLock` | Bit 64 represents capsLock. | `KittyModifiers::CAPS_LOCK`. | Mapped | [kitty](cases.md#kitty) |
+| `kittyModifiers.numLock` | Bit 128 represents numLock. | `KittyModifiers::NUM_LOCK`. | Mapped | [kitty](cases.md#kitty) |

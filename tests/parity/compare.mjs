@@ -309,6 +309,36 @@ async function custom() {
     return sizes.join('\n') + '\n' + result.out;
 }
 
+async function kitty() {
+    const requests = [
+        undefined,
+        [],
+        ['disambiguateEscapeCodes'],
+        ['reportEventTypes'],
+        ['reportAlternateKeys'],
+        ['reportAllKeysAsEscapeCodes'],
+        ['reportAssociatedText'],
+        ['disambiguateEscapeCodes', 'reportEventTypes', 'reportAllKeysAsEscapeCodes'],
+        Object.keys(kittyFlags),
+    ];
+    const controls = (bytes) => {
+        const sequences = bytes.match(/\x1b\[[<>]\d*u/g);
+        if (sequences?.length !== 2 || !/^\x1b\[>\d+u$/.test(sequences[0]) || sequences[1] !== '\x1b[<u')
+            throw Error('missing or repeated Kitty push/pop');
+        return sequences;
+    };
+    const pushes = [];
+    for (const flags of requests) pushes.push(controls(await jobs('kitty', flags)));
+    let fields = '';
+    for (const parameter of [1, 2, 3, 5, 9, 17, 33, 65, 129, 256]) {
+        const bits = Object.values(kittyModifiers).map((bit) => Number(Boolean((parameter - 1) & bit)));
+        fields += parameter + '=' + bits.join('') + '\n';
+    }
+    const observed = rust('kitty').split('\0');
+    const modifiers = observed.pop();
+    emit('kitty', [pushes, fields], [observed.map(controls), modifiers]);
+}
+
 async function keys() {
     let log = '';
     function Keys() {
@@ -443,7 +473,7 @@ async function readerModes() {
     emit('reader-mode', reference, actual);
 }
 
-async function jobs(name) {
+async function jobs(name, flags) {
     let app;
     function Jobs({ count, revision = count }) {
         app = useApp();
@@ -463,11 +493,7 @@ async function jobs(name) {
         incrementalRendering: true,
         maxFps: 1000,
     };
-    if (name === 'kitty')
-        options.kittyKeyboard = {
-            mode: 'enabled',
-            flags: ['disambiguateEscapeCodes', 'reportEventTypes', 'reportAllKeysAsEscapeCodes'],
-        };
+    if (name === 'kitty') options.kittyKeyboard = { mode: 'enabled', flags };
     const checkpoint = (state) => {
         if (['inline', 'alternate'].includes(name)) state.out += '\0';
     };
@@ -743,17 +769,9 @@ async function compare() {
         rust('accessibility')
     );
     await readerModes();
-    for (const name of ['static', 'debug', 'inline', 'alternate', 'kitty']) {
+    await kitty();
+    for (const name of ['static', 'debug', 'inline', 'alternate']) {
         const analyze = async (bytes) => {
-            if (name === 'kitty') {
-                const expected =
-                    kittyFlags.disambiguateEscapeCodes |
-                    kittyFlags.reportEventTypes |
-                    kittyFlags.reportAllKeysAsEscapeCodes;
-                if (!bytes.includes('\x1b[>' + expected + 'u') || !bytes.includes('\x1b[<u'))
-                    throw Error('missing Kitty push/pop');
-                return bytes.match(/\x1b\[[<>]\d*u/g);
-            }
             if (name === 'static' || name === 'debug') return bytes;
             if (name === 'inline' && bytes.split('\0')[3].includes('count='))
                 throw Error('repeated incremental prefix');
