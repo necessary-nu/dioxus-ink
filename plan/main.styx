@@ -39,12 +39,20 @@ children (
             rust ([spec:dtui:req:tree.mutations])
         }
         deps (elements)
+        sealed true
         log (
             {
                 at 2026-12-13T13:06:06.474494Z
                 author "brendan@necessary.nu"
                 kind @status
                 text "Todo → Doing (nplan start)"
+            }
+
+            {
+                at 2026-12-13T13:34:40.150208Z
+                author "brendan@necessary.nu"
+                kind @note
+                text "sealed — decomposition asserted complete (nplan seal)"
             }
         )
     }
@@ -57,12 +65,20 @@ children (
             rust ([spec:dtui:req:layout.cells])
         }
         deps (tree)
+        sealed true
         log (
             {
                 at 2026-12-13T13:10:52.179002Z
                 author "brendan@necessary.nu"
                 kind @status
                 text "Todo → Doing (nplan start)"
+            }
+
+            {
+                at 2026-12-13T13:34:40.203295Z
+                author "brendan@necessary.nu"
+                kind @note
+                text "sealed — decomposition asserted complete (nplan seal)"
             }
         )
     }
@@ -75,12 +91,20 @@ children (
             rust ([spec:dtui:req:input.focus])
         }
         deps (tree)
+        sealed true
         log (
             {
                 at 2026-12-13T13:09:04.612561Z
                 author "brendan@necessary.nu"
                 kind @status
                 text "Todo → Doing (nplan start)"
+            }
+
+            {
+                at 2026-12-13T13:34:40.175521Z
+                author "brendan@necessary.nu"
+                kind @note
+                text "sealed — decomposition asserted complete (nplan seal)"
             }
         )
     }
@@ -93,12 +117,20 @@ children (
             rust ([spec:dtui:req:output.inline])
         }
         deps (layout)
+        sealed true
         log (
             {
                 at 2026-12-13T13:15:36.173511Z
                 author "brendan@necessary.nu"
                 kind @status
                 text "Todo → Doing (nplan start)"
+            }
+
+            {
+                at 2026-12-13T13:34:40.227597Z
+                author "brendan@necessary.nu"
+                kind @note
+                text "sealed — decomposition asserted complete (nplan seal)"
             }
         )
     }
@@ -111,12 +143,20 @@ children (
             rust ([spec:dtui:req:parity.ink])
         }
         deps (input output)
+        sealed true
         log (
             {
                 at 2026-12-13T13:20:49.782779Z
                 author "brendan@necessary.nu"
                 kind @status
                 text "Todo → Doing (nplan start)"
+            }
+
+            {
+                at 2026-12-13T13:34:40.252257Z
+                author "brendan@necessary.nu"
+                kind @note
+                text "sealed — decomposition asserted complete (nplan seal)"
             }
         )
     }
