@@ -1,6 +1,6 @@
 schema_version 8
 
-last_sync_at 2026-12-13T18:00:01.3705Z
+last_sync_at 2026-12-13T18:02:43.521039Z
 
 rule_versions (
     {id dtui:req:elements.rsx, version 0}
@@ -415,6 +415,13 @@ impl_evidence (
         {impl_name rust, rule dtui:req:ink.layout.scroll}
     ), rule_versions_seen (
         {id dtui:req:ink.layout.scroll, version 0}
+    )}
+    {id ink.runtime.clear, covered_rules (
+        dtui:req:ink.runtime.clear
+    ), covered_claims (
+        {impl_name rust, rule dtui:req:ink.runtime.clear}
+    ), rule_versions_seen (
+        {id dtui:req:ink.runtime.clear, version 0}
     )}
     {id ink.runtime.concurrent, covered_rules (
         dtui:req:ink.runtime.concurrent

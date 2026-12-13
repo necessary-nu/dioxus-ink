@@ -58,6 +58,7 @@ impl<W: Write> Output<W> {
             }
         }
         self.live.clear();
+        self.clear.reset();
         self.cursor_row = 0;
         self.viewport.trailing_newline = false;
         self.viewport.displayed_cursor = None;
@@ -176,8 +177,12 @@ impl<W: Write> Output<W> {
             return send(self);
         }
         let result = self.synchronized(|output| {
-            let lines = output.live.clone();
-            output.clear()?;
+            let lines = if output.live.is_empty() {
+                output.clear.take_lines().unwrap_or_default()
+            } else {
+                output.live.clone()
+            };
+            output.erase_live()?;
             let result = send(output);
             let mut out = String::new();
             if output.options.live_reader() {

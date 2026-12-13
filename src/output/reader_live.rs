@@ -28,6 +28,10 @@ impl<W: Write> Output<W> {
         if wrapped.is_empty() && (!self.live.is_empty() || !permanent.is_empty()) {
             wrapped.push(String::new());
         }
+        if self.viewport.unmounting && permanent.is_empty() && self.clear.matches_reader(&wrapped) {
+            return Ok(());
+        }
+        self.clear.reset();
         if permanent.is_empty() && self.live == wrapped {
             return Ok(());
         }

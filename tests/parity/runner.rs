@@ -2,6 +2,7 @@ mod alternate;
 mod box_observers;
 mod children;
 mod cleanup;
+mod clear;
 mod colors;
 mod concurrent;
 mod console;
@@ -231,6 +232,10 @@ const CASES: &[(&str, &str)] = &[
         "exact height, overflow, shrink, cursor, scrollback, alternate replay and resize",
     ),
     (
+        "clear",
+        "clear across pipe, debug, inline, incremental, fullscreen, alternate, reader and throttled unmount",
+    ),
+    (
         "static-style",
         "permanent group sizing, colors, direction, position and hidden batches",
     ),
@@ -388,6 +393,7 @@ const RUNNERS: &[(&str, fn() -> std::io::Result<()>)] = &[
     ("console", console::run),
     ("buffers", alternate::run),
     ("viewport", viewport::run),
+    ("clear", clear::run),
     ("suspend", suspend::run),
     ("sync", sync::run),
     ("raw", raw::run),
@@ -408,18 +414,6 @@ fn run_case(name: &str) -> std::io::Result<()> {
     } else {
         scenes::run(name)
     }
-}
-
-fn main() -> std::io::Result<ExitCode> {
-    let full = match env::args().nth(1).as_deref() {
-        Some("--full") => true,
-        None => false,
-        Some(name) => {
-            run_case(name)?;
-            return Ok(ExitCode::SUCCESS);
-        }
-    };
-    run_parity(full)
 }
 
 fn run_parity(full: bool) -> std::io::Result<ExitCode> {
@@ -473,6 +467,18 @@ fn run_parity(full: bool) -> std::io::Result<ExitCode> {
         }
     }
     Ok(ExitCode::SUCCESS)
+}
+
+fn main() -> std::io::Result<ExitCode> {
+    let full = match env::args().nth(1).as_deref() {
+        Some("--full") => true,
+        None => false,
+        Some(name) => {
+            run_case(name)?;
+            return Ok(ExitCode::SUCCESS);
+        }
+    };
+    run_parity(full)
 }
 
 // [spec:dtui:req:parity.ink/test]

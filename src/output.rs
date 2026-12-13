@@ -78,6 +78,7 @@ impl Options {
     }
 }
 
+mod clear;
 mod debug;
 mod kitty;
 mod permanent;
@@ -111,6 +112,7 @@ pub struct Output<W: Write> {
     pub(super) shutdown_flush_pending: bool,
     pub(super) kitty: kitty::KittyProtocol,
     viewport: viewport::Viewport,
+    clear: clear::ClearState,
 }
 
 // Frame::lines emits complete styles separated by resets. The suffix must
@@ -186,6 +188,7 @@ impl<W: Write> Output<W> {
             paste: false,
             kitty: kitty::KittyProtocol::default(),
             viewport: viewport::Viewport::new(options.columns, options.rows),
+            clear: clear::ClearState::default(),
             flush_pending: false,
             shutdown_steps: VecDeque::new(),
             shutdown_flush_pending: false,
@@ -221,6 +224,7 @@ impl<W: Write> Output<W> {
             return Ok(());
         }
         self.active = true;
+        self.clear.reset();
         self.shutdown_steps.clear();
         self.shutdown_flush_pending = false;
         if self.options.interactive {
@@ -260,13 +264,15 @@ impl<W: Write> Output<W> {
             if self.active {
                 if self.options.live_reader() {
                     if columns < self.options.columns {
-                        self.clear()?;
+                        self.clear.reset();
+                        self.erase_live()?;
                     }
                     self.viewport.last_columns = columns;
                     self.viewport.last_rows = rows;
                 } else if self.options.interactive && !self.options.debug {
                     if self.viewport.should_clear_on_resize(columns, rows) {
-                        self.clear()?;
+                        self.clear.reset();
+                        self.erase_live()?;
                         self.viewport.last_columns = columns;
                         self.viewport.last_rows = rows;
                     }
@@ -299,21 +305,12 @@ impl<W: Write> Output<W> {
         self.viewport.displayed_cursor = None;
     }
 
-    pub fn clear(&mut self) -> io::Result<()> {
-        if !self.active {
-            return Ok(());
-        }
-        let mut out = String::new();
-        self.erase(&mut out);
-        self.writer.write_all(out.as_bytes())?;
-        self.try_flush()
-    }
-
     pub fn log(&mut self, message: &str) -> io::Result<()> {
         if !self.active {
             return Ok(());
         }
-        self.clear()?;
+        self.clear.reset();
+        self.erase_live()?;
         self.write_log(message)
     }
 
@@ -420,6 +417,21 @@ impl<W: Write> Output<W> {
             self.cursor = cursor;
             return Ok(());
         }
+        let viewport_rows = viewport::Viewport::effective_rows(self.options);
+        let is_fullscreen = viewport::Viewport::is_fullscreen(self.options, lines.len());
+        let next_trailing_newline = !lines.is_empty() && !is_fullscreen;
+        let active_cursor = self.valid_cursor(cursor, lines.len());
+        if self.options.interactive
+            && self.viewport.unmounting
+            && permanent.is_empty()
+            && self
+                .clear
+                .matches_unmount(&lines, next_trailing_newline, active_cursor)
+        {
+            self.cursor = cursor;
+            return Ok(());
+        }
+        self.clear.reset();
         if self.options.interactive
             && self
                 .viewport
@@ -427,13 +439,9 @@ impl<W: Write> Output<W> {
         {
             return self.present_full_clear(lines, cursor, permanent);
         }
-        let viewport_rows = viewport::Viewport::effective_rows(self.options);
-        let is_fullscreen = viewport::Viewport::is_fullscreen(self.options, lines.len());
-        let next_trailing_newline = !lines.is_empty() && !is_fullscreen;
         let columns_changed = self.viewport.last_columns != self.options.columns;
         self.viewport.last_rows = viewport_rows;
         self.viewport.last_columns = self.options.columns;
-        let active_cursor = self.valid_cursor(cursor, lines.len());
         let mut out = String::new();
         let same = self.live == lines
             && self.viewport.trailing_newline == next_trailing_newline
@@ -552,7 +560,8 @@ impl<W: Write> Output<W> {
         if !self.options.interactive {
             return Ok(());
         }
-        let result = self.clear();
+        self.clear.reset();
+        let result = self.erase_live();
         result.and(self.finish())
     }
 

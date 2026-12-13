@@ -91,8 +91,8 @@ Ink 8.0.0 · [ink.js](https://unpkg.com/ink@8.0.0/build/ink.js) · [stream.js](h
 
 | Feature | Ink behavior | Dioxus counterpart or gap | Status | Comparisons |
 | --- | --- | --- | --- | --- |
-| `Instance.clear.modes` | Ignore clear in debug and non-interactive sessions. | `Output::erase` suppresses escape sequences but still empties the saved live frame. | Partial | — |
-| `Instance.clear.unmount` | Keep the screen clear if unmount follows clear without a new render. | `Output::finish` sees an empty live buffer. | Mapped | — |
+| `Instance.clear.modes` | Ignore clear in debug and non-interactive sessions. | `Output::clear` returns without writing or clearing the saved frame in debug and non-interactive modes, while erasing the live interactive frame idempotently across inline, incremental, fullscreen, alternate and screen-reader sessions. | Mapped | [clear](cases.md#clear) |
+| `Instance.clear.unmount` | Keep the screen clear if unmount follows clear without a new render. | `Output::clear` records the cleared frame so unmount without a new render (including unchanged throttled updates) keeps the live region erased, while a new render redraws it. | Mapped | [clear](cases.md#clear) |
 | `Instance.waitUntilRenderFlush.effects` | Let pending effects run, settle throttled output, and wait for writable stdout to acknowledge the writes. | `Renderer::wait_until_render_flush` and `App::wait_until_render_flush` run queued effects and commit their updates before settling throttled output and waiting on `Output::flush`. | Mapped | [flush](cases.md#flush) |
 | `Instance.waitUntilRenderFlush.concurrent` | Wait for the next pending concurrent commit or exit. If already unmounting, await exit. | No concurrent commit or exit future. | Missing | — |
 | `Instance.waitUntilExit.idle` | Register cleanup on process beforeExit while waiting. | `Renderer::wait_until_exit` tears down idle sessions once no active input, raw mode, animation, or pending work remain. | Mapped | [exit-lifecycle](cases.md#exit-lifecycle) |
