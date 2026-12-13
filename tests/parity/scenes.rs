@@ -309,24 +309,41 @@ fn interactive() -> Element {
 }
 
 fn clock() -> Element {
-    let Animation { frame, time, delta } = use_animation(Duration::from_millis(50), true);
-    use dioxus_tui::runtime::Animation;
-    let (time, delta) = (time.as_millis(), delta.as_millis());
+    let mut interval = use_signal(|| Some(50.));
+    let mut active = use_signal(|| true);
+    let sample = use_animation(interval(), active());
+    use_paste(true, move |command| match command.as_str() {
+        "pause" => active.set(false),
+        "resume" => active.set(true),
+        "reset" => sample.reset(),
+        "ms=default" => interval.set(None),
+        other => interval.set(Some(other.strip_prefix("ms=").unwrap().parse().unwrap())),
+    });
+    let frame = sample.frame;
+    let (time, delta) = (sample.time.as_millis(), sample.delta.as_millis());
     rsx! {text { "{frame}:{time}:{delta}" }}
 }
 
 fn ticks() -> io::Result<()> {
-    let mut r = Renderer::mount(
-        VirtualDom::new(clock),
-        io::sink(),
-        Options {
-            max_fps: 20,
-            ..Default::default()
-        },
-    )?;
-    for ms in [0, 50, 100, 200] {
-        r.tick(Duration::from_millis(ms))?;
-        println!("{}", r.frame.plain());
+    let (paced, unthrottled) = include_str!("clock.txt").split_once("\n\n").unwrap();
+    for (steps, debug) in [(paced, false), (unthrottled, true)] {
+        let mut r = Renderer::mount(
+            VirtualDom::new(clock),
+            io::sink(),
+            Options {
+                max_fps: 20,
+                debug,
+                ..Default::default()
+            },
+        )?;
+        for step in steps.split_whitespace() {
+            if let Ok(ms) = step.parse::<u64>() {
+                r.tick(Duration::from_millis(ms))?;
+            } else {
+                r.input(Input::Paste(step.into()))?;
+            }
+            println!("{step} {}", r.frame.plain());
+        }
     }
     Ok(())
 }

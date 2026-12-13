@@ -376,35 +376,56 @@ async function clock() {
         state,
         log = '';
     const original = globalThis.setTimeout;
+    const cancel = globalThis.clearTimeout;
     const time = performance.now;
-    const timers = new Map();
+    const timers = new Set();
     performance.now = () => now;
     globalThis.setTimeout = (fn, ms, ...args) => {
-        if (ms !== 50) return original(fn, ms, ...args);
-        const timer = original(fn, 60000);
-        timers.set(timer, fn);
+        const timer = { due: now + ms, run: () => fn(...args) };
+        timers.add(timer);
         return timer;
     };
-    function Clock() {
-        state = useAnimation({ interval: 50 });
+    globalThis.clearTimeout = (timer) => {
+        if (!timers.delete(timer)) cancel(timer);
+    };
+    function Clock(options) {
+        state = useAnimation(options);
         return text(String(state.frame));
     }
-    try {
-        await observe(h(Clock), { maxFps: 20 }, async () => {
-            for (now of [0, 50, 100, 200]) {
-                if (now > 0) {
-                    const [timer, fn] = [...timers].at(-1);
-                    clearTimeout(timer);
-                    fn();
-                    await delay(10);
+    async function replay(steps, debug) {
+        now = 0;
+        let options = { interval: 50 };
+        await observe(h(Clock, options), { debug, maxFps: 20 }, async (_, app) => {
+            for (const step of steps.trim().split(/\s+/)) {
+                if (step === 'reset') {
+                    state.reset();
+                } else if (step.startsWith('ms=')) {
+                    const interval = step === 'ms=default' ? undefined : Number(step.slice(3));
+                    options = { ...options, interval };
+                    app.rerender(h(Clock, options));
+                } else if (step === 'pause' || step === 'resume') {
+                    options = { ...options, isActive: step === 'resume' };
+                    app.rerender(h(Clock, options));
+                } else {
+                    now = Number(step);
+                    for (const timer of [...timers]) {
+                        if (timer.due <= now && timers.delete(timer)) timer.run();
+                    }
                 }
-                log += [state.frame, state.time, state.delta].join(':') + '\n';
+                await new Promise(setImmediate);
+                await app.waitUntilRenderFlush();
+                log += step + ' ' + [state.frame, state.time, state.delta].join(':') + '\n';
             }
         });
+    }
+    try {
+        const [paced, unthrottled] = readFileSync('clock.txt', 'utf8').split(/\r?\n\r?\n/);
+        await replay(paced, false);
+        await replay(unthrottled, true);
     } finally {
         performance.now = time;
         globalThis.setTimeout = original;
-        for (const timer of timers.keys()) clearTimeout(timer);
+        globalThis.clearTimeout = cancel;
     }
     return log;
 }

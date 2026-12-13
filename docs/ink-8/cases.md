@@ -28,7 +28,7 @@ Each row links to the two programs. [Shared live controls](../../tests/parity/sc
 | <a name="debug"></a>`debug` | [JS](../../tests/parity/compare.mjs#L265) | [Rust](../../tests/parity/scenes.rs#L271) | Raw snapshot output with static and live content on a custom stream. |
 | <a name="streams"></a>`streams` | [JS](../../tests/parity/compare.mjs#L354) | [Rust](../../tests/parity/scenes.rs#L360) | Explicit stdout and stderr writes with line endings in a pipe. No console interception. |
 | <a name="render"></a>`render` | [JS](../../tests/parity/compare.mjs#L368) | [Rust](../../tests/parity/scenes.rs#L378) | Callback after output and finite duration. No assertion about a pending flush barrier. |
-| <a name="clock"></a>`clock` | [JS](../../tests/parity/compare.mjs#L316) | [Rust](../../tests/parity/scenes.rs#L248) | A 50 ms interval at 0, 50, 100 and 200 ms. No reset, pause or competing timers. |
+| <a name="clock"></a>`clock` | [JS](../../tests/parity/compare.mjs#L316) | [Rust](../../tests/parity/scenes.rs#L248) | Frame, time and delta at 20 FPS, then [controlled ticks](../../tests/parity/clock.txt) through pause, resume, reset, interval changes, clamping and nonfinite fallback. |
 | <a name="suspense"></a>`suspense` | [JS](../../tests/parity/compare.mjs#L415) | [Rust](../../tests/parity/scenes.rs#L445) | Fallback followed by resolved content. Dioxus is manually driven. |
 | <a name="exit"></a>`exit` | [JS](../../tests/parity/compare.mjs#L391) | [Rust](../../tests/parity/scenes.rs#L410) | Result 7, error message and cursor visibility during exit. |
 | <a name="accessibility"></a>`accessibility` | [JS](../../tests/parity/compare.mjs#L256) | [Rust](../../tests/parity/scenes.rs#L109) | A checked checkbox with a text label and a hidden sibling in reader mode. |

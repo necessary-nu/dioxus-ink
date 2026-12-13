@@ -1,0 +1,9 @@
+0 50 100 200
+
+0 50 200 pause 275 resume 325
+ms=75 399 400 480
+reset 555 pause reset 600
+ms=0 resume 601 ms=-1 602
+ms=default 701 702 ms=NaN 802 ms=Infinity 902
+ms=2.5 904 905
+ms=2147483648 2147484551 2147484552

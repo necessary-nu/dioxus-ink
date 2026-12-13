@@ -79,12 +79,12 @@ Ink 8.0.0 · [hooks/use-animation.js](https://unpkg.com/ink@8.0.0/build/hooks/us
 
 | Feature | Ink behavior | Dioxus counterpart or gap | Status | Comparisons |
 | --- | --- | --- | --- | --- |
-| `useAnimation` | Subscribe to a shared clock and return frame, time, delta and reset. | `use_animation`(interval, active) reads App elapsed time advanced by `Renderer::tick`. | Partial | [clock](cases.md#clock) |
-| `useAnimation.interval` | Default 100 ms. Clamp finite input to 1–2147483647 ms and fall back for nonfinite values. | Explicit Duration with a one-nanosecond divisor floor. No millisecond bounds. | Partial | [clock](cases.md#clock) |
-| `useAnimation.isActive` | Default true. Inactive subscribers stop ticking and retain the last values. Restart at zero on activation. | False clears internal state and returns zeros immediately. | Partial | — |
-| `useAnimation.change` | Changing the normalized interval restarts the active clock at zero. | Reuses the original start time while active. | Missing | — |
+| `useAnimation` | Subscribe to a shared clock and return frame, time, delta and reset. | `use_animation` reads the shared elapsed time from `Renderer::tick` and returns a resettable snapshot. | Mapped | [clock](cases.md#clock) |
+| `useAnimation.interval` | Default 100 ms. Clamp finite input to 1–2147483647 ms and fall back for nonfinite values. | Accepts a Duration or optional milliseconds. Missing and nonfinite values use 100 ms. Both forms clamp to the timer bounds. | Mapped | [clock](cases.md#clock) |
+| `useAnimation.isActive` | Default true. Inactive subscribers stop ticking and retain the last values. Restart at zero on activation. | Pausing retains the latest sample. Reactivation starts at zero. An omitted setting (`None`) enables the clock. | Mapped | [clock](cases.md#clock) |
+| `useAnimation.change` | Changing the normalized interval restarts the active clock at zero. | An active clock restarts only when the normalized interval changes. | Mapped | [clock](cases.md#clock) |
 | `useAnimation.scheduler` | Share a timer between subscribers, coalesce throttled ticks and skip missed frames. | A shared elapsed signal advances on host ticks. No independent subscriber scheduling. | Partial | [clock](cases.md#clock) |
 | `AnimationResult.frame` | Start at zero, then floor elapsed time divided by the interval. | Animation.frame uses integer division. | Mapped | [clock](cases.md#clock) |
 | `AnimationResult.time` | Elapsed milliseconds since the current start. | Animation.time is a Duration updated when the frame changes. | Mapped | [clock](cases.md#clock) |
 | `AnimationResult.delta` | Milliseconds since the previous delivered tick, initially zero. | Animation.delta is a Duration since the previous frame update. | Mapped | [clock](cases.md#clock) |
-| `AnimationResult.reset` | Explicitly restart the clock and return zeros immediately. | No reset function. | Missing | — |
+| `AnimationResult.reset` | Explicitly restart the clock and return zeros immediately. | `Animation::reset` requests a zero sample and restarts timing, including from earlier callbacks. | Mapped | [clock](cases.md#clock) |

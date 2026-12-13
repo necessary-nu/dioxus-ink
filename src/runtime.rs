@@ -81,34 +81,8 @@ pub fn use_cursor(position: Option<(usize, usize)>) {
     });
 }
 
-#[derive(Default, Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Animation {
-    pub frame: u64,
-    pub time: Duration,
-    pub delta: Duration,
-}
-
-pub fn use_animation(interval: Duration, active: bool) -> Animation {
-    let elapsed = use_app().elapsed;
-    let mut clock = use_hook(|| CopyValue::new(None::<(Duration, Animation)>));
-    if !active {
-        clock.set(None);
-        return Animation::default();
-    }
-    let now = elapsed();
-    let mut state = clock.write();
-    let (start, animation) = state.get_or_insert((now, Animation::default()));
-    let time = now.saturating_sub(*start);
-    let frame = (time.as_nanos() / interval.as_nanos().max(1)) as u64;
-    if frame != animation.frame {
-        *animation = Animation {
-            frame,
-            time,
-            delta: time.saturating_sub(animation.time),
-        };
-    }
-    *animation
-}
+mod animation;
+pub use animation::{Animation, AnimationInterval, use_animation};
 
 /// A single mounted app. Custom hosts deliver input, resizes and elapsed time explicitly.
 pub struct Renderer<W: Write> {
