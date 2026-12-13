@@ -1,0 +1,700 @@
+use crate::{
+    ACCENT, ACCENT_TINT, ACTION, ACTION_TINT, BORDER, BORDER_STRONG, CYAN, DIFF_ADD_BG,
+    DIFF_DEL_BG, DIM, GROUND, INK, OK, PANEL, SOFT, SUBTLE, SURFACE, WARN, WARN_BG,
+    engine::{APPROVAL_CHOICES, Mode, StreamBlock, bokstav_markdown_theme},
+};
+use dioxus_ink::prelude::*;
+use markdawn::{InkOptions, InkRenderer};
+
+const SESSION_DIFF: &[(usize, &str, &str)] = &[
+    (112, " ", "  pub fn on_key(&mut self, key: Key) -> Action {"),
+    (
+        113,
+        "-",
+        "      KeyCode::Escape if self.turn_active => self.abort_and_clear(),",
+    ),
+    (113, "+", "      KeyCode::Escape if self.turn_active => {"),
+    (
+        114,
+        "+",
+        "          self.transport.send_cancel(self.active_turn_id);",
+    ),
+    (
+        115,
+        "+",
+        "          Action::PreserveDraft(self.composer.draft_snapshot())",
+    ),
+    (116, "+", "      }"),
+];
+
+const GLEAM_DIFF: &[(usize, &str, &str)] = &[
+    (84, " ", "  pub type ClientFrame {"),
+    (
+        85,
+        "+",
+        "    CancelTurn(turn_id: String, preserve_draft: Bool)",
+    ),
+    (
+        86,
+        " ",
+        "    SubmitPrompt(session_id: String, text: String)",
+    ),
+    (87, " ", "  }"),
+];
+
+const PLAN_ROWS: &[(&str, &str, &str, &str, &str, bool)] = &[
+    (
+        "✓",
+        "client.tui.shell",
+        "Alternate screen & inline scrollback lifecycle",
+        "tui.shell",
+        "done",
+        false,
+    ),
+    (
+        "✓",
+        "client.tui.markdown",
+        "Native dioxus-ink markdawn streaming renderer",
+        "tui.md",
+        "done",
+        false,
+    ),
+    (
+        "●",
+        "client.tui.composer",
+        "Live composer, Esc cancel & draft queue",
+        "tui.cancel",
+        "doing",
+        true,
+    ),
+    (
+        "○",
+        "client.tui.diff",
+        "Unified syntax-highlighted Rust diff blocks",
+        "tui.diff",
+        "ready",
+        false,
+    ),
+    (
+        "◌",
+        "client.tui.workers",
+        "Parallel nrun worker switcher & log tail",
+        "tui.work",
+        "blocked",
+        false,
+    ),
+];
+
+const SHORTCUT_ROWS: &[(&str, &str, &str, &str)] = &[
+    ("Shift+Tab ", "cycle mode     ", "^O   ", "toggle diffs"),
+    ("Enter     ", "send / queue   ", "Esc  ", "cancel stream"),
+    ("PgUp/PgDn ", "switch turns   ", "/    ", "slash palette"),
+    ("F1-4      ", "switch screen  ", "^C   ", "quit (^Q)"),
+];
+
+#[component]
+fn Chip(label: &'static str, fg: &'static str, bg: &'static str) -> Element {
+    rsx! {
+        row { flex_shrink: 0,
+            text { color: fg, background_color: bg, " {label} " }
+        }
+    }
+}
+
+#[component]
+fn Rule(width: usize, color: &'static str) -> Element {
+    let line = "─".repeat(width.max(1));
+    rsx! {
+        text { color: color, wrap: "truncate-end", "{line}" }
+    }
+}
+
+#[component]
+pub(crate) fn TopBar(project: &'static str, branch: &'static str, claim: &'static str) -> Element {
+    rsx! {
+        row { width: "100%", flex_shrink: 0, background_color: SURFACE, padding_x: 1,
+            text { color: ACCENT, bold: true, "bokstav" }
+            text { color: SUBTLE, " / " }
+            text { color: SOFT, "{project}" }
+            spacer {}
+            text { color: OK, "● macbook-pro · nrun" }
+            text { color: SUBTLE, " │ " }
+            text { color: CYAN, "{branch}" }
+            text { color: SUBTLE, " │ " }
+            text { color: ACTION, "{claim}" }
+        }
+    }
+}
+
+#[component]
+fn PromptTurn(message: String, time: &'static str, dimmed: bool) -> Element {
+    let fg = if dimmed { DIM } else { INK };
+    let caret = if dimmed { SUBTLE } else { ACCENT };
+    rsx! {
+        row { width: "100%", flex_shrink: 0, background_color: PANEL, padding_x: 1,
+            text { color: caret, bold: true, "❯ " }
+            row { flex_grow: 1, flex_shrink: 1,
+                text { color: fg, bold: !dimmed, "{message}" }
+            }
+            text { color: SUBTLE, " {time}" }
+        }
+    }
+}
+
+#[component]
+fn ToolHead(
+    dot_color: &'static str,
+    name: &'static str,
+    target: &'static str,
+    meta: &'static str,
+    dimmed: bool,
+) -> Element {
+    let name_color = if dimmed { DIM } else { INK };
+    let target_color = if dimmed { SUBTLE } else { CYAN };
+    let dot = if dimmed { SUBTLE } else { dot_color };
+    rsx! {
+        row { width: "100%", flex_shrink: 0,
+            text { color: dot, bold: true, "● " }
+            text { color: name_color, bold: !dimmed, "{name} " }
+            text { color: target_color, "{target}" }
+            spacer {}
+            text { color: SUBTLE, "{meta}" }
+        }
+    }
+}
+
+#[component]
+fn DiffBlock(lines: &'static [(usize, &'static str, &'static str)], dimmed: bool) -> Element {
+    rsx! {
+        column { padding_left: 4, flex_shrink: 0,
+            for (idx, &(num, sign, code)) in lines.iter().enumerate() {
+                {
+                    let (bg, fg) = match (sign, dimmed) {
+                        ("+", false) => (Some(DIFF_ADD_BG), OK),
+                        ("+", true) => (Some(DIFF_ADD_BG), DIM),
+                        ("-", false) => (Some(DIFF_DEL_BG), ACCENT),
+                        ("-", true) => (Some(DIFF_DEL_BG), DIM),
+                        _ => (None, if dimmed { SUBTLE } else { DIM }),
+                    };
+                    let formatted = format!("{num:>4} {sign} {code}");
+                    rsx! {
+                        row { key: "{idx}", width: "100%", background_color: bg,
+                            text { color: fg, wrap: "truncate-end", "{formatted}" }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[component]
+pub(crate) fn ChoiceLine(
+    selected: bool,
+    key_label: &'static str,
+    key_width: usize,
+    label: &'static str,
+    hint: &'static str,
+    cmd_style: bool,
+) -> Element {
+    let bg = selected.then_some(PANEL);
+    let key_color = if selected {
+        ACCENT
+    } else if cmd_style {
+        ACTION
+    } else {
+        DIM
+    };
+    let label_color = if selected { INK } else { SOFT };
+    let caret = if selected { "❯ " } else { "  " };
+    let padded_key = format!("{key_label:<key_width$}");
+    rsx! {
+        row { width: "100%", background_color: bg, padding_x: 1,
+            text { color: ACCENT, bold: true, "{caret}" }
+            text { color: key_color, bold: true, "{padded_key}" }
+            text { color: label_color, bold: selected, " {label}" }
+            spacer {}
+            text { color: SUBTLE, "{hint}" }
+        }
+    }
+}
+
+#[component]
+pub(crate) fn Composer(
+    width: usize,
+    before: String,
+    cursor_ch: String,
+    after: String,
+    empty: bool,
+    placeholder: &'static str,
+    hint: String,
+) -> Element {
+    rsx! {
+        column { width: "100%", flex_shrink: 0,
+            Rule { width, color: BORDER_STRONG }
+            row { width: "100%", padding_x: 1,
+                text { color: ACCENT, bold: true, "❯ " }
+                if empty {
+                    text { color: GROUND, background_color: ACCENT, " " }
+                    text { color: SUBTLE, "{placeholder}" }
+                } else {
+                    text { color: INK, "{before}" }
+                    text { color: GROUND, background_color: ACCENT, "{cursor_ch}" }
+                    text { color: INK, "{after}" }
+                }
+                spacer {}
+                text { color: SUBTLE, wrap: "truncate-end", "{hint}" }
+            }
+            Rule { width, color: BORDER_STRONG }
+        }
+    }
+}
+
+#[component]
+pub(crate) fn FooterBar(mode: Mode, context: String, hints: &'static str) -> Element {
+    let (label, fg, bg) = mode.badge();
+    rsx! {
+        row { width: "100%", flex_shrink: 0, padding_x: 1,
+            Chip { label, fg, bg }
+            row { flex_shrink: 0,
+                text { color: SOFT, " claude-opus-4-6 · markdawn" }
+                text { color: SUBTLE, " · " }
+                text { color: DIM, "{context}" }
+            }
+            spacer {}
+            text { color: SUBTLE, wrap: "truncate-end", "{hints}" }
+        }
+    }
+}
+
+#[component]
+fn WelcomeBox(cols: usize) -> Element {
+    let inner = cols.saturating_sub(4);
+    let title = " Bokstav Code v0.4.0 ";
+    let dashes = inner.saturating_sub(2 + 3 + title.len());
+    let top_fill = "─".repeat(dashes);
+    let left_w = ((inner.saturating_sub(4)) * 46 / 100).max(58);
+    let right_inner = inner.saturating_sub(left_w + 5);
+    let divider = "─".repeat(right_inner.max(8));
+
+    rsx! {
+        column { width: "100%",
+            row { width: "100%",
+                text { color: BORDER_STRONG, "╭───" }
+                text { color: ACCENT, bold: true, " Bokstav Code" }
+                text { color: DIM, " v0.4.0 " }
+                text { color: BORDER_STRONG, "{top_fill}╮" }
+            }
+            row {
+                width: "100%",
+                border_style: "round",
+                border_top: false,
+                border_bottom: true,
+                border_left: true,
+                border_right: true,
+                border_color: BORDER_STRONG,
+                column { width: left_w, padding_x: 1, padding_y: 1, gap: 1,
+                    row { gap: 2,
+                        column {
+                            text { color: ACCENT, bold: true, " ▛▀▀▖" }
+                            text { color: ACCENT, bold: true, " ▛▀▀▚" }
+                            text { color: ACCENT, bold: true, " ▀▀▀▘" }
+                        }
+                        column {
+                            text { color: INK, bold: true, "Welcome back, Brendan" }
+                            text { color: DIM, "claude-opus-4-6 · streaming markdawn via dioxus-ink" }
+                            text { color: CYAN, "~/git/necessary/bokstav" }
+                        }
+                    }
+                    row { gap: 1,
+                        Chip { label: "nrun connected", fg: OK, bg: DIFF_ADD_BG }
+                        Chip { label: "spec 67/67", fg: ACTION, bg: ACTION_TINT }
+                        Chip { label: "2 worktrees", fg: SOFT, bg: PANEL }
+                        Chip { label: "1 question", fg: ACCENT, bg: ACCENT_TINT }
+                    }
+                }
+                column {
+                    flex_grow: 1,
+                    border_style: "single",
+                    border_top: false,
+                    border_bottom: false,
+                    border_right: false,
+                    border_left: true,
+                    border_color: BORDER_STRONG,
+                    padding_x: 1,
+                    row {
+                        text { color: ACCENT, bold: true, "Ready in nplan" }
+                        spacer {}
+                        text { color: SUBTLE, "/plan" }
+                    }
+                    row {
+                        text { color: ACTION, "client.tui.composer " }
+                        text { color: INK, "Live prompt, Esc cancel & queue" }
+                        spacer {}
+                        text { color: OK, "P0" }
+                    }
+                    row {
+                        text { color: DIM, "client.tui.diff     " }
+                        text { color: SOFT, "Unified Rust diff view" }
+                        spacer {}
+                        text { color: DIM, "P1" }
+                    }
+                    row {
+                        text { color: DIM, "daemon.relay.ping   " }
+                        text { color: SOFT, "WebTransport keepalive backoff" }
+                        spacer {}
+                        text { color: DIM, "P1" }
+                    }
+                    text { color: BORDER_STRONG, wrap: "truncate-end", "{divider}" }
+                    row {
+                        text { color: DIM, bold: true, "Recent activity" }
+                        spacer {}
+                        text { color: SUBTLE, "F2 session" }
+                    }
+                    row {
+                        text { color: SOFT, "Wired incremental markdawn streaming blocks" }
+                        spacer {}
+                        text { color: SUBTLE, "just now" }
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[component]
+pub(crate) fn WelcomeView(cols: usize, rows: usize, spin_idx: u64) -> Element {
+    let spinner = ["◐", "◓", "◑", "◒"][(spin_idx as usize) % 4];
+    rsx! {
+        column { flex_grow: 1, padding_x: 2, padding_top: 1,
+            WelcomeBox { cols }
+            row { width: "100%", padding_x: 1, gap: 3, margin_top: 1,
+                column { flex_grow: 1,
+                    text { color: DIM, bold: true, "Try interactive streaming" }
+                    row {
+                        text { color: ACCENT, "› " }
+                        text { color: SOFT, "Type any prompt below + " }
+                        text { color: INK, bold: true, "Enter" }
+                        text { color: SOFT, " to stream live " }
+                        text { color: CYAN, "markdawn" }
+                        text { color: SOFT, " blocks" }
+                    }
+                    row {
+                        text { color: ACCENT, "› " }
+                        text { color: SOFT, "Run " }
+                        text { color: ACTION, "/demo" }
+                        text { color: SOFT, " for a streaming table, task list, code block & alert" }
+                    }
+                    row {
+                        text { color: ACCENT, "› " }
+                        text { color: SOFT, "Type while streaming + " }
+                        text { color: INK, bold: true, "Enter" }
+                        text { color: SOFT, " to queue, or " }
+                        text { color: INK, bold: true, "Esc" }
+                        text { color: SOFT, " to cancel & keep draft" }
+                    }
+                    row {
+                        text { color: ACCENT, "› " }
+                        text { color: SOFT, "Press " }
+                        text { color: INK, bold: true, "F1–F4" }
+                        text { color: SUBTLE, " (or Alt+1–4) to jump screens, or mention " }
+                        text { color: WARN, "fixture" }
+                    }
+                }
+                column { width: 53,
+                    text { color: DIM, bold: true, "Shortcuts" }
+                    for (idx, &(k1, d1, k2, d2)) in SHORTCUT_ROWS.iter().enumerate() {
+                        row { key: "{idx}",
+                            text { color: INK, bold: true, "{k1}" }
+                            text { color: SOFT, "{d1}" }
+                            text { color: INK, bold: true, "{k2}" }
+                            text { color: SOFT, "{d2}" }
+                        }
+                    }
+                }
+            }
+            column { padding_x: 1, margin_top: 1,
+                text { color: DIM, bold: true, "Live on macbook-pro" }
+                row {
+                    text { color: WARN, bold: true, "{spinner} " }
+                    text { color: CYAN, "nrun/wire-fixtures " }
+                    text { color: SOFT, "running " }
+                    text { color: INK, "./x fixtures " }
+                    text { color: SUBTLE, "(worktree · 00:19)" }
+                    spacer {}
+                    text { color: SUBTLE, "F3 approve" }
+                }
+                row {
+                    text { color: OK, bold: true, "● " }
+                    text { color: CYAN, "nrun/markdawn-ink " }
+                    text { color: SOFT, "ready — streaming RSX adapter active" }
+                    spacer {}
+                    text { color: SUBTLE, "/demo" }
+                }
+            }
+            spacer {}
+            row { width: "100%", padding_x: 1,
+                text { color: SUBTLE, "nrun daemon healthy · 2 active worktrees · markdawn streaming ready" }
+                spacer {}
+                text { color: SUBTLE, "Iosevka · {cols}×{rows}" }
+            }
+        }
+    }
+}
+
+#[component]
+fn StreamingMarkdown(blocks: Vec<StreamBlock>, streaming: bool) -> Element {
+    let renderer = InkRenderer::default()
+        .with_options(InkOptions::all())
+        .with_theme(bokstav_markdown_theme());
+    rsx! {
+        column { padding_left: 2, gap: 1, flex_shrink: 1,
+            for block in blocks.iter() {
+                column { key: "{block.id}",
+                    {renderer.render_node(&block.node)}
+                }
+            }
+            if streaming {
+                text { color: ACCENT, bold: true, "▊" }
+            }
+        }
+    }
+}
+
+#[component]
+pub(crate) fn SessionView(
+    prompt: String,
+    time: &'static str,
+    show_sample_tools: bool,
+    expanded_tools: bool,
+    blocks: Vec<StreamBlock>,
+    streaming: bool,
+    cancelled: bool,
+    provisional_blocks: usize,
+    tokens: usize,
+    turn_index: usize,
+    turn_count: usize,
+    queued_count: usize,
+    spin_idx: u64,
+    toast: Option<String>,
+) -> Element {
+    let spinner = ["✶", "✸", "✹", "✺", "✹", "✷"][(spin_idx as usize) % 6];
+    let block_count = blocks.len();
+    let turn_badge = if turn_count > 1 {
+        format!("turn {}/{turn_count} · PgUp/PgDn", turn_index + 1)
+    } else {
+        "^O toggle details".to_owned()
+    };
+    let queue_label = match queued_count {
+        0 => "0 queued".to_owned(),
+        1 => "1 queued prompt".to_owned(),
+        n => format!("{n} queued prompts"),
+    };
+
+    rsx! {
+        column { flex_grow: 1, padding_x: 1, padding_top: 1, overflow_y: "hidden",
+            PromptTurn { message: prompt, time, dimmed: false }
+            if show_sample_tools {
+                row { padding_x: 1, margin_top: 1, flex_shrink: 0,
+                    text { color: WARN, "✦ " }
+                    text { color: SUBTLE, italic: true, "Thought for 2.4s — checked SessionHandle::on_key and ComposerState draft queue" }
+                    spacer {}
+                    text { color: SUBTLE, "{turn_badge}" }
+                }
+                if expanded_tools {
+                    column { padding_x: 1, flex_shrink: 0,
+                        ToolHead { dot_color: OK, name: "Update", target: "crates/bokstav-client/src/session.rs", meta: "+5 -1 · 31ms", dimmed: false }
+                        DiffBlock { lines: SESSION_DIFF, dimmed: false }
+                        ToolHead { dot_color: OK, name: "Bash", target: "./x test --filter cancel_turn", meta: "exit 0 · 2/2 passed", dimmed: false }
+                    }
+                } else {
+                    row { padding_x: 1, flex_shrink: 0,
+                        text { color: OK, "● " }
+                        text { color: DIM, "2 tool calls collapsed (Update session.rs +5 -1 · Bash 2/2 passed)" }
+                    }
+                }
+            } else if turn_count > 1 {
+                row { padding_x: 1, margin_top: 1, flex_shrink: 0,
+                    text { color: ACCENT, bold: true, "● " }
+                    text { color: DIM, "markdawn streaming response" }
+                    spacer {}
+                    text { color: SUBTLE, "{turn_badge}" }
+                }
+            }
+            column { padding_x: 1, margin_top: 1, flex_grow: 1, flex_shrink: 1, overflow_y: "hidden",
+                StreamingMarkdown { blocks, streaming }
+            }
+            row { width: "100%", padding_x: 1, flex_shrink: 0,
+                if let Some(msg) = toast {
+                    text { color: ACCENT, bold: true, "● " }
+                    text { color: SOFT, "{msg}" }
+                } else if streaming {
+                    text { color: WARN, bold: true, "{spinner} " }
+                    text { color: WARN, "Streaming markdawn… " }
+                    text { color: SUBTLE, "(esc to interrupt · {block_count} blocks · {provisional_blocks} provisional · ↓ {tokens} tok)" }
+                } else if cancelled {
+                    text { color: ACCENT, bold: true, "● " }
+                    text { color: DIM, "Stream cancelled · partial markdawn settled" }
+                } else {
+                    text { color: OK, bold: true, "● " }
+                    text { color: DIM, "Done · {block_count} markdawn blocks committed (↓ {tokens} tok)" }
+                }
+                spacer {}
+                text { color: if queued_count > 0 { ACTION } else { SUBTLE }, "{queue_label}" }
+            }
+        }
+    }
+}
+
+#[component]
+pub(crate) fn ApprovalView(
+    cols: usize,
+    cmd: String,
+    selected: usize,
+    decision: Option<String>,
+) -> Element {
+    let rule_w = cols.saturating_sub(2);
+    rsx! {
+        column { flex_grow: 1, padding_x: 1, padding_top: 1,
+            PromptTurn {
+                message: "Regenerate the Gleam wire fixtures and verify Rust protocol compatibility before committing.".to_owned(),
+                time: "20:44",
+                dimmed: true,
+            }
+            column { padding_x: 1, margin_top: 1,
+                ToolHead { dot_color: OK, name: "Read", target: "protocol/fixtures/wire.pc", meta: "3.4 KB · 9ms", dimmed: true }
+                row { padding_left: 2,
+                    text { color: SUBTLE, "└ Read binary vector header · schema v14 (CancelTurn frame missing)" }
+                }
+                ToolHead { dot_color: OK, name: "Update", target: "nrun/src/nrun/wire.gleam", meta: "+5 -0 · 22ms", dimmed: true }
+                DiffBlock { lines: GLEAM_DIFF, dimmed: true }
+                ToolHead { dot_color: ACCENT, name: "Bash", target: "./x fixtures && ./x integration", meta: "awaiting approval", dimmed: true }
+                row { padding_left: 2,
+                    text { color: SUBTLE, "└ Waiting for confirmation on macbook-pro…" }
+                }
+            }
+            spacer {}
+            column { width: "100%", flex_shrink: 0,
+                Rule { width: rule_w, color: WARN }
+                row { width: "100%", padding_x: 1,
+                    text { color: WARN, bold: true, "Bash command" }
+                    text { color: SUBTLE, " · " }
+                    text { color: DIM, "macbook-pro" }
+                    spacer {}
+                    Chip { label: "writes repo files", fg: WARN, bg: WARN_BG }
+                    text { " " }
+                    Chip { label: "worktree: feat/tui-composer", fg: ACTION, bg: ACTION_TINT }
+                }
+                row { padding_left: 3, margin_top: 1,
+                    text { color: CYAN, bold: true, "{cmd}" }
+                }
+                row { padding_left: 3,
+                    text { color: DIM, "Regenerate protocol/fixtures/wire.pc from Gleam daemon and run Rust SDK integration tests" }
+                }
+                row { padding_x: 1, margin_top: 1,
+                    text { color: INK, "Do you want to proceed?" }
+                    if let Some(status) = decision {
+                        spacer {}
+                        text { color: OK, "{status}" }
+                    }
+                }
+                for (index, &(key_label, label, hint)) in APPROVAL_CHOICES.iter().enumerate() {
+                    ChoiceLine {
+                        key: "{index}",
+                        selected: index == selected,
+                        key_label,
+                        key_width: 2,
+                        label,
+                        hint,
+                        cmd_style: false,
+                    }
+                }
+                row { width: "100%", padding_x: 1, margin_top: 1,
+                    text { color: SUBTLE, "↑/↓ to select · Enter to confirm & run · 1/2/3 choose · Esc to cancel" }
+                    spacer {}
+                    text { color: SUBTLE, "supervised by nrun" }
+                }
+                Rule { width: rule_w, color: BORDER }
+            }
+        }
+    }
+}
+
+#[component]
+pub(crate) fn PaletteView(cols: usize) -> Element {
+    let rule_w = cols.saturating_sub(2);
+    rsx! {
+        column { flex_grow: 1, padding_x: 1, padding_top: 1,
+            row { width: "100%", padding_x: 1,
+                text { color: ACTION, bold: true, "◈ nplan" }
+                text { color: DIM, " client.tui" }
+                text { color: SUBTLE, " · 3/5 done · 0 stale" }
+                spacer {}
+                Chip { label: "3/5 done", fg: OK, bg: DIFF_ADD_BG }
+                text { " " }
+                Chip { label: "spec 67/67 shaped", fg: ACTION, bg: ACTION_TINT }
+            }
+            Rule { width: rule_w, color: BORDER }
+            row { width: "100%", padding_x: 1,
+                text { color: SUBTLE, "  NODE                  TITLE" }
+                spacer {}
+                text { color: SUBTLE, "RULE        STATUS" }
+            }
+            for (idx, &(mark, id, title, rule, state, active)) in PLAN_ROWS.iter().enumerate() {
+                {
+                    let state_color = match state {
+                        "done" => OK,
+                        "doing" => ACCENT,
+                        "ready" => ACTION,
+                        _ => SUBTLE,
+                    };
+                    let id_color = match state {
+                        "doing" => INK,
+                        "ready" => CYAN,
+                        "done" => DIM,
+                        _ => SUBTLE,
+                    };
+                    let title_color = match state {
+                        "doing" => INK,
+                        "ready" => SOFT,
+                        _ => SUBTLE,
+                    };
+                    let id_col = format!("{id:<22}");
+                    let rule_col = format!("{rule:<12}");
+                    let state_col = format!("{state:>6}");
+                    rsx! {
+                        row {
+                            key: "{idx}",
+                            width: "100%",
+                            background_color: active.then_some(PANEL),
+                            padding_x: 1,
+                            text { color: state_color, bold: active || state == "done", "{mark} " }
+                            text { color: id_color, bold: active, "{id_col}" }
+                            text { color: title_color, "{title}" }
+                            spacer {}
+                            text { color: if active { CYAN } else { SUBTLE }, "{rule_col}" }
+                            text { color: state_color, bold: active, "{state_col}" }
+                        }
+                    }
+                }
+            }
+            Rule { width: rule_w, color: BORDER }
+            column { padding_x: 1, margin_top: 1,
+                row { width: "100%",
+                    text { color: OK, bold: true, "● " }
+                    text { color: INK, bold: true, "Ship " }
+                    text { color: CYAN, "5800117 " }
+                    text { color: DIM, "feat: Add native dioxus-ink terminal RSX adapter" }
+                    spacer {}
+                    text { color: SUBTLE, "20:45" }
+                }
+                row { padding_left: 2,
+                    text { color: DIM, "└ Select " }
+                    text { color: ACTION, "/demo" }
+                    text { color: DIM, " below to stream live markdawn blocks, or type to filter commands" }
+                }
+            }
+            spacer {}
+        }
+    }
+}

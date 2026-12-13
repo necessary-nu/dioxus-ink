@@ -2095,4 +2095,33 @@ children (
             }
         )
     }
+
+    {
+        id bokstav-code-streaming
+        title "Make bokstav_code fully interactive with streaming markdawn rendering"
+        kind @feat
+        sealed true
+        log (
+            {
+                at 2026-12-13T20:32:21.19209Z
+                author "brendan@necessary.nu"
+                kind @note
+                text "sealed — decomposition asserted complete (nplan seal)"
+            }
+
+            {
+                at 2026-12-13T20:32:27.063695Z
+                author "brendan@necessary.nu"
+                kind @status
+                text "Todo → Doing (nplan start)"
+            }
+
+            {
+                at 2026-12-13T20:38:34.667316Z
+                author "brendan@necessary.nu"
+                kind @status
+                text "Doing → Done (nplan complete)"
+            }
+        )
+    }
 )

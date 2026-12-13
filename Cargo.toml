@@ -17,6 +17,7 @@ rustix = { version = "1", default-features = false, features = ["std", "termios"
 
 [dev-dependencies]
 dioxus-renderer-oracle = { git = "https://github.com/necessary-nu/dioxus", rev = "a7e08e3bb3baef67f42d3e75d06dfd3a486f3353" }
+markdawn = { git = "https://github.com/necessary-nu/markdawn", rev = "5800117265e5b4036e820a3e2f9bb3f7258dd009", default-features = false, features = ["dioxus-ink"] }
 
 [[example]]
 name = "status"

@@ -1,0 +1,465 @@
+use crate::{
+    ACCENT, ACTION, BokstavCode, CYAN, OK,
+    engine::{
+        CHUNK_BYTES, COMMANDS, ComposerState, DEMO_STREAM_MD, MarkdownStream, Mode, Screen,
+        bokstav_markdown_theme, build_markdown_response, filtered_commands,
+    },
+};
+use dioxus_ink::prelude::*;
+use std::{io, time::Duration};
+
+fn mount_view(columns: usize, rows: usize) -> io::Result<Renderer<io::Sink>> {
+    Renderer::mount(
+        VirtualDom::new(BokstavCode),
+        io::sink(),
+        Options {
+            columns,
+            rows,
+            ..Options::default()
+        },
+    )
+}
+
+fn type_text(view: &mut Renderer<io::Sink>, text: &str) -> io::Result<()> {
+    for ch in text.chars() {
+        view.input(Input::Key(Key::press(KeyCode::Char(ch))))?;
+    }
+    Ok(())
+}
+
+fn shift_tab() -> Key {
+    let mut key = Key::press(KeyCode::Tab);
+    key.shift = true;
+    key
+}
+
+fn ctrl_key(ch: char) -> Key {
+    let mut key = Key::press(KeyCode::Char(ch));
+    key.ctrl = true;
+    key
+}
+
+fn alt_key(ch: char) -> Key {
+    let mut key = Key::press(KeyCode::Char(ch));
+    key.meta = true;
+    key
+}
+
+#[test]
+fn screen_mode_theme_and_command_helpers() {
+    assert_eq!(Screen::from_arg("1"), Some(Screen::Welcome));
+    assert_eq!(Screen::from_arg("welcome"), Some(Screen::Welcome));
+    assert_eq!(Screen::from_arg("2"), Some(Screen::Session));
+    assert_eq!(Screen::from_arg("session"), Some(Screen::Session));
+    assert_eq!(Screen::from_arg("3"), Some(Screen::Approval));
+    assert_eq!(Screen::from_arg("approval"), Some(Screen::Approval));
+    assert_eq!(Screen::from_arg("4"), Some(Screen::Palette));
+    assert_eq!(Screen::from_arg("palette"), Some(Screen::Palette));
+    assert_eq!(Screen::from_arg("other"), None);
+
+    assert_eq!(Mode::Plan.next(), Mode::AcceptEdits);
+    assert_eq!(Mode::AcceptEdits.next(), Mode::Approval);
+    assert_eq!(Mode::Approval.next(), Mode::Plan);
+
+    let theme = bokstav_markdown_theme();
+    assert_eq!(theme.headings[0].as_deref(), Some(ACCENT));
+    assert_eq!(theme.headings[1].as_deref(), Some(ACTION));
+    assert_eq!(theme.inline_code_fg.as_deref(), Some(CYAN));
+    assert_eq!(theme.alert_tip.as_deref(), Some(OK));
+
+    assert_eq!(filtered_commands("/de").len(), 1);
+    assert_eq!(filtered_commands("/de")[0].cmd, "/demo");
+    assert_eq!(filtered_commands("/").len(), COMMANDS.len());
+    assert_eq!(filtered_commands("/zzz").len(), COMMANDS.len());
+
+    assert!(build_markdown_response("demo please").contains("Parser::push_str"));
+    assert!(build_markdown_response("hello").contains("hello"));
+}
+
+#[test]
+fn composer_editing_cursor_and_paste() {
+    let mut composer = ComposerState::new("ab");
+    composer.move_left();
+    composer.insert_char('X');
+    assert_eq!(composer.text, "aXb");
+    assert_eq!(composer.split_at_cursor(), ("aX", "b", ""));
+
+    composer.move_right();
+    assert_eq!(composer.split_at_cursor(), ("aXb", " ", ""));
+
+    composer.move_left();
+    composer.backspace();
+    assert_eq!(composer.text, "ab");
+
+    composer.delete();
+    assert_eq!(composer.text, "a");
+
+    composer.insert_str("bc\nd\re");
+    assert_eq!(composer.text, "abc d e");
+
+    composer.clear();
+    assert!(composer.text.is_empty());
+    assert_eq!(composer.cursor, 0);
+}
+
+#[test]
+fn markdawn_stream_emits_provisional_and_commits_blocks() {
+    let mut stream = MarkdownStream::new(DEMO_STREAM_MD);
+    assert!(!stream.finished);
+    assert!(stream.blocks.is_empty());
+
+    assert!(stream.step(CHUNK_BYTES));
+    assert!(!stream.blocks.is_empty());
+    assert!(stream.provisional_count() >= 1);
+
+    let first_len = stream.blocks.len();
+    stream.finish_all();
+    assert!(stream.finished);
+    assert!(!stream.step(CHUNK_BYTES));
+    assert!(!stream.finish());
+    assert_eq!(stream.provisional_count(), 0);
+    assert!(stream.blocks.len() > first_len);
+    assert!(stream.approx_tokens() > 20);
+}
+
+#[test]
+fn welcome_layout_mode_cycle_alt_shortcuts_and_paste() -> io::Result<()> {
+    let mut view = mount_view(136, 38)?;
+    let welcome = view.frame.plain();
+    assert!(welcome.contains("bokstav / ~/git/necessary/bokstav"));
+    assert!(welcome.contains("╭─── Bokstav Code v0.4.0 "));
+    assert!(welcome.contains("Welcome back, Brendan"));
+    assert!(welcome.contains("Try interactive streaming"));
+    assert!(welcome.contains("▸ plan mode"));
+    assert!(welcome.contains("Iosevka · 136×38"));
+
+    view.input(Input::Key(shift_tab()))?;
+    assert!(view.frame.plain().contains("▸▸ accept edits"));
+    view.input(Input::Key(shift_tab()))?;
+    assert!(view.frame.plain().contains("▲ approval"));
+    view.input(Input::Key(shift_tab()))?;
+    assert!(view.frame.plain().contains("▸ plan mode"));
+
+    // Typing a prompt starting with 'q' or digits must never quit or jump screens.
+    type_text(&mut view, "query 2 tables")?;
+    assert!(view.frame.plain().contains("query 2 tables"));
+    assert!(!view.exited());
+
+    view.input(Input::Key(Key::press(KeyCode::Home)))?;
+    view.input(Input::Key(Key::press(KeyCode::Delete)))?;
+    assert!(view.frame.plain().contains("uery 2 tables"));
+
+    view.input(Input::Key(Key::press(KeyCode::End)))?;
+    view.input(Input::Paste(" now\nplease".to_owned()))?;
+    assert!(view.frame.plain().contains("uery 2 tables now please"));
+
+    view.input(Input::Key(ctrl_key('u')))?;
+    assert!(view.frame.plain().contains("Ask Bokstav anything"));
+
+    view.input(Input::Key(alt_key('3')))?;
+    assert!(view.frame.plain().contains("Bash command"));
+    view.input(Input::Key(alt_key('1')))?;
+    assert!(view.frame.plain().contains("Welcome back, Brendan"));
+
+    view.input(Input::Key(ctrl_key('q')))?;
+    assert!(view.exited());
+
+    view.unmount()?;
+    Ok(())
+}
+
+#[test]
+fn streaming_markdawn_turn_queue_and_esc_cancel() -> io::Result<()> {
+    let mut view = mount_view(136, 38)?;
+
+    type_text(&mut view, "Explain how streaming works")?;
+    view.input(Input::Key(Key::press(KeyCode::Enter)))?;
+
+    let started = view.frame.plain();
+    assert!(started.contains("Explain how streaming works"));
+    assert!(started.contains("Streaming markdawn…"));
+    assert!(started.contains("▊"));
+
+    type_text(&mut view, "queued follow up")?;
+    view.input(Input::Key(Key::press(KeyCode::Enter)))?;
+    let queued = view.frame.plain();
+    assert!(queued.contains("1 queued prompt"));
+    assert!(queued.contains("Queued prompt"));
+
+    for step in 1..=50u64 {
+        view.tick(Duration::from_millis(step * 45))?;
+    }
+    let next_turn = view.frame.plain();
+    assert!(next_turn.contains("queued follow up"));
+    assert!(next_turn.contains("turn 3/3"));
+
+    type_text(&mut view, "keep this draft")?;
+    view.input(Input::Key(Key::press(KeyCode::Escape)))?;
+    let cancelled = view.frame.plain();
+    assert!(cancelled.contains("Turn cancelled via Esc — draft & queue preserved"));
+    assert!(cancelled.contains("keep this draft"));
+
+    view.input(Input::Key(Key::press(KeyCode::PageUp)))?;
+    assert!(view.frame.plain().contains("turn 2/3"));
+    view.input(Input::Key(Key::press(KeyCode::PageDown)))?;
+    assert!(view.frame.plain().contains("turn 3/3"));
+
+    view.unmount()?;
+    Ok(())
+}
+
+#[test]
+fn session_tools_toggle_and_slash_commands() -> io::Result<()> {
+    let mut view = mount_view(136, 38)?;
+    view.input(Input::Key(Key::press(KeyCode::Function(2))))?;
+
+    let session = view.frame.plain();
+    assert!(session.contains("crates/bokstav-client/src/session.rs"));
+    assert!(session.contains("Action::PreserveDraft"));
+
+    view.input(Input::Key(ctrl_key('o')))?;
+    assert!(view.frame.plain().contains("2 tool calls collapsed"));
+
+    view.input(Input::Key(ctrl_key('u')))?;
+    type_text(&mut view, "/de")?;
+    let palette = view.frame.plain();
+    assert!(palette.contains("◈ nplan client.tui"));
+    assert!(palette.contains("❯ /demo"));
+
+    view.input(Input::Key(Key::press(KeyCode::Tab)))?;
+    view.input(Input::Key(Key::press(KeyCode::Enter)))?;
+    for step in 1..=60u64 {
+        view.tick(Duration::from_millis(step * 45))?;
+    }
+    let demo = view.frame.plain();
+    assert!(demo.contains("Streaming Markdown via markdawn + dioxus-ink"));
+    assert!(demo.contains("Parser::push_str"));
+    assert!(demo.contains("Done ·"));
+
+    type_text(&mut view, "/clear")?;
+    view.input(Input::Key(Key::press(KeyCode::Enter)))?;
+    assert!(view.frame.plain().contains("Welcome back, Brendan"));
+
+    type_text(&mut view, "/")?;
+    assert!(view.frame.plain().contains("◈ nplan client.tui"));
+    view.input(Input::Key(Key::press(KeyCode::Backspace)))?;
+    assert!(view.frame.plain().contains("Welcome back, Brendan"));
+
+    type_text(&mut view, "/approve")?;
+    view.input(Input::Key(Key::press(KeyCode::Enter)))?;
+    assert!(view.frame.plain().contains("Bash command"));
+
+    view.unmount()?;
+    Ok(())
+}
+
+#[test]
+fn approval_gate_confirm_reject_and_compact_viewport() -> io::Result<()> {
+    let mut view = mount_view(136, 38)?;
+    type_text(&mut view, "Run fixture suite")?;
+    view.input(Input::Key(Key::press(KeyCode::Enter)))?;
+
+    let gate = view.frame.plain();
+    assert!(gate.contains("Bash command"));
+    assert!(gate.contains("./x fixtures && ./x integration"));
+    assert!(gate.contains("❯ 1. Yes"));
+
+    view.input(Input::Key(Key::press(KeyCode::Char('3'))))?;
+    view.input(Input::Key(Key::press(KeyCode::Enter)))?;
+    assert!(
+        view.frame
+            .plain()
+            .contains("Cancelled — waiting for instructions")
+    );
+
+    view.input(Input::Key(Key::press(KeyCode::Escape)))?;
+    assert!(view.frame.plain().contains("Rejected (Esc)"));
+
+    view.input(Input::Key(Key::press(KeyCode::Char('2'))))?;
+    view.input(Input::Key(Key::press(KeyCode::Enter)))?;
+    for step in 1..=50u64 {
+        view.tick(Duration::from_millis(step * 45))?;
+    }
+    let after = view.frame.plain();
+    assert!(after.contains("Wire Fixtures & Integration Complete"));
+    assert!(after.contains("sdk::integration"));
+
+    let compact = mount_view(100, 30)?;
+    let plain = compact.frame.plain();
+    assert_eq!(compact.frame.rows.len(), 30);
+    assert!(plain.contains("Bokstav Code v0.4.0"));
+    assert!(plain.contains("Iosevka · 100×30"));
+    assert!(plain.contains("▸ plan mode"));
+    compact.unmount()?;
+    view.unmount()?;
+    Ok(())
+}
+
+#[test]
+fn markdawn_stream_handles_multibyte_boundaries_and_cancel() {
+    let md = "## Café — streaming…\n\n- **✓** `a → b` with *unicode* — ok\n";
+    let mut stream = MarkdownStream::new(md);
+    let mut steps = 0;
+    while !stream.finished {
+        assert!(stream.step(3));
+        steps += 1;
+        assert!(steps < 100);
+    }
+    assert_eq!(stream.provisional_count(), 0);
+    assert!(stream.blocks.len() >= 2);
+    assert!(stream.approx_tokens() > 5);
+
+    let mut cancelled = MarkdownStream::new(DEMO_STREAM_MD);
+    assert!(cancelled.step(20));
+    assert!(!cancelled.finished);
+    assert!(cancelled.finish());
+    assert!(cancelled.finished);
+    assert_eq!(cancelled.provisional_count(), 0);
+}
+
+#[test]
+fn composer_handles_utf8_cursor_navigation_and_deletion() {
+    let mut composer = ComposerState::new("❯ café");
+    composer.move_left();
+    composer.move_left();
+    composer.insert_char('—');
+    assert_eq!(composer.text, "❯ ca—fé");
+
+    composer.backspace();
+    assert_eq!(composer.text, "❯ café");
+
+    composer.move_right();
+    composer.delete();
+    assert_eq!(composer.text, "❯ caf");
+
+    composer.cursor = 0;
+    composer.backspace();
+    assert_eq!(composer.text, "❯ caf");
+
+    composer.delete();
+    assert_eq!(composer.text, " caf");
+
+    composer.set("reset");
+    assert_eq!(composer.text, "reset");
+    assert_eq!(composer.cursor, 5);
+}
+
+#[test]
+fn palette_navigation_wrap_escape_and_ctrl_u() -> io::Result<()> {
+    let mut view = mount_view(136, 38)?;
+    view.input(Input::Key(Key::press(KeyCode::Function(4))))?;
+
+    let initial = view.frame.plain();
+    assert!(initial.contains("◈ nplan client.tui"));
+    assert!(initial.contains("❯ /demo"));
+
+    view.input(Input::Key(Key::press(KeyCode::Up)))?;
+    assert!(view.frame.plain().contains("❯ /clear"));
+
+    view.input(Input::Key(Key::press(KeyCode::Down)))?;
+    assert!(view.frame.plain().contains("❯ /demo"));
+
+    view.input(Input::Key(Key::press(KeyCode::Down)))?;
+    assert!(view.frame.plain().contains("❯ /plan"));
+
+    view.input(Input::Key(ctrl_key('u')))?;
+    assert!(
+        view.frame
+            .plain()
+            .contains("crates/bokstav-client/src/session.rs")
+    );
+
+    view.input(Input::Key(Key::press(KeyCode::Function(4))))?;
+    view.input(Input::Key(Key::press(KeyCode::Escape)))?;
+    assert!(
+        view.frame
+            .plain()
+            .contains("crates/bokstav-client/src/session.rs")
+    );
+
+    view.unmount()?;
+    Ok(())
+}
+
+#[test]
+fn approval_ignores_composer_input_and_wraps_selection() -> io::Result<()> {
+    let mut view = mount_view(136, 38)?;
+    view.input(Input::Key(Key::press(KeyCode::Function(3))))?;
+
+    view.input(Input::Paste("ignored paste".to_owned()))?;
+    type_text(&mut view, "abc")?;
+    assert!(!view.frame.plain().contains("ignored paste"));
+
+    view.input(Input::Key(Key::press(KeyCode::Up)))?;
+    assert!(
+        view.frame
+            .plain()
+            .contains("❯ 3. No, and tell Bokstav what to do differently")
+    );
+
+    view.input(Input::Key(Key::press(KeyCode::Down)))?;
+    assert!(view.frame.plain().contains("❯ 1. Yes"));
+
+    view.input(Input::Key(Key::press(KeyCode::Char('1'))))?;
+    view.input(Input::Key(Key::press(KeyCode::Enter)))?;
+    assert!(
+        view.frame
+            .plain()
+            .contains("Approved once · running ./x fixtures")
+    );
+
+    view.unmount()?;
+    Ok(())
+}
+
+#[test]
+fn live_resize_reflows_streaming_markdawn_layout() -> io::Result<()> {
+    let mut view = mount_view(136, 38)?;
+    type_text(&mut view, "/demo")?;
+    view.input(Input::Key(Key::press(KeyCode::Enter)))?;
+
+    for step in 1..=60u64 {
+        view.tick(Duration::from_millis(step * 45))?;
+    }
+    assert!(view.frame.plain().contains("Parser::push_str"));
+
+    view.resize(96, 28)?;
+    let narrow = view.frame.plain();
+    assert_eq!(view.frame.rows.len(), 28);
+    assert!(narrow.contains("bokstav / bokstav"));
+    assert!(narrow.contains("▸▸ accept edits"));
+
+    view.resize(136, 38)?;
+    let wide = view.frame.plain();
+    assert_eq!(view.frame.rows.len(), 38);
+    assert!(wide.contains("Streaming Markdown via markdawn + dioxus-ink"));
+
+    view.unmount()?;
+    Ok(())
+}
+
+#[test]
+fn session_engine_tick_and_release_key_guards() -> io::Result<()> {
+    let mut view = mount_view(136, 38)?;
+
+    let mut release = shift_tab();
+    release.kind = KeyKind::Release;
+    view.input(Input::Key(release))?;
+    assert!(view.frame.plain().contains("▸ plan mode"));
+
+    view.tick(Duration::from_millis(90))?;
+    assert!(view.frame.plain().contains("Welcome back, Brendan"));
+
+    view.input(Input::Key(alt_key('2')))?;
+    assert!(
+        view.frame
+            .plain()
+            .contains("crates/bokstav-client/src/session.rs")
+    );
+
+    view.input(Input::Key(alt_key('4')))?;
+    assert!(view.frame.plain().contains("◈ nplan client.tui"));
+
+    view.unmount()?;
+    Ok(())
+}

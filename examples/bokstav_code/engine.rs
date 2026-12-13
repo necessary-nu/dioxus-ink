@@ -1,0 +1,789 @@
+use crate::{
+    ACCENT, ACTION, ACTION_TINT, BORDER, BORDER_STRONG, CYAN, DIFF_ADD_BG, DIM, GROUND, OK, PANEL,
+    SOFT, SUBTLE, SYNTAX_KW, WARN, WARN_BG,
+};
+use dioxus_ink::prelude::*;
+use markdawn::{CorrelationId, InkTheme, Node, Parser, StreamItem, VecSink};
+use std::{borrow::Cow, collections::VecDeque};
+
+pub(crate) const CHUNK_BYTES: usize = 16;
+
+pub(crate) const SESSION_STREAM_MD: &str = "\
+Updated `SessionHandle::on_key` and `ComposerState::restore_draft` so pressing **Esc** cancels the active `nrun` turn without dropping queued input:
+
+- Sends `CancelTurn` over WebTransport and clears `turn_active`
+- Preserves composer buffer, cursor position, and non-empty queued follow-ups
+
+| Check | Scope | Result |
+| :--- | :--- | ---: |
+| `esc_cancels_turn_and_keeps_queued_draft` | `session.rs` | **pass** |
+| `repeated_esc_is_idempotent` | `session.rs` | **pass** |
+
+> [!TIP]
+> Type a follow-up right now while this response streams, press **Enter** to queue it, or press **Esc** to interrupt without losing your draft.
+";
+
+pub(crate) const DEMO_STREAM_MD: &str = "\
+## Streaming Markdown via `markdawn` + `dioxus-ink`
+
+Every chunk below is fed incrementally into `markdawn::Parser::push_str`, emitting keyed `CorrelationId` blocks rendered as native **Dioxus RSX** flexbox nodes.
+
+| Stage | Primitive | Behavior |
+| :--- | :--- | :--- |
+| Parse | `Parser::push_str` | Emits `Upsert` / `Delete` deltas |
+| Keying | `CorrelationId` | Patches only the provisional block |
+| Layout | `dioxus-ink` | Reflows live on terminal resize |
+
+- [x] Incremental streaming parser (`provisional` -> committed)
+- [x] Bokstav 24-bit truecolor `InkTheme`
+- [x] Live composer typing & prompt queueing mid-stream
+
+```rust
+parser.push_str(chunk, &mut sink)?;
+for item in sink.into_items() {
+    apply_stream_delta(&mut blocks, item);
+}
+```
+
+> [!NOTE]
+> Powered by [markdawn](https://github.com/necessary-nu/markdawn) and `dioxus-ink` incremental terminal rendering.
+";
+
+pub(crate) const APPROVAL_RESULT_MD: &str = "\
+## Wire Fixtures & Integration Complete
+
+Ran `./x fixtures && ./x integration` under `nrun` policy on `macbook-pro`:
+
+- Regenerated `protocol/fixtures/wire.pc` (**schema v15** with `ClientFrame::CancelTurn`)
+- Verified Postcard round-trip compatibility across Gleam daemon and Rust SDK
+
+| Suite | Passed | Duration |
+| :--- | ---: | ---: |
+| `wire::fixtures` | 14/14 | `0.42s` |
+| `sdk::integration` | 28/28 | `1.31s` |
+
+> [!TIP]
+> Ready to commit on `feat/tui-composer` or type `/plan` to inspect remaining `nplan` tasks.
+";
+
+pub(crate) const APPROVAL_CHOICES: &[(&str, &str, &str)] = &[
+    ("1.", "Yes", "Enter"),
+    (
+        "2.",
+        "Yes, and don't ask again for ./x fixtures / ./x integration in bokstav",
+        "nrun policy",
+    ),
+    ("3.", "No, and tell Bokstav what to do differently", "Esc"),
+];
+
+#[derive(Clone, Copy)]
+pub(crate) struct SlashCommand {
+    pub(crate) cmd: &'static str,
+    pub(crate) desc: &'static str,
+    pub(crate) hint: &'static str,
+}
+
+pub(crate) const COMMANDS: &[SlashCommand] = &[
+    SlashCommand {
+        cmd: "/demo",
+        desc: "Stream a full markdawn showcase (table, tasks, code block, alert)",
+        hint: "markdawn",
+    },
+    SlashCommand {
+        cmd: "/plan",
+        desc: "Inspect nplan work breakdown and spec coverage",
+        hint: "nplan",
+    },
+    SlashCommand {
+        cmd: "/approve",
+        desc: "Open the interactive Bash tool approval prompt",
+        hint: "nrun gate",
+    },
+    SlashCommand {
+        cmd: "/clear",
+        desc: "Reset conversation turns and return to Welcome",
+        hint: "session",
+    },
+];
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Screen {
+    Welcome,
+    Session,
+    Approval,
+    Palette,
+}
+
+impl Screen {
+    pub(crate) fn from_arg(arg: &str) -> Option<Self> {
+        match arg {
+            "1" | "welcome" => Some(Self::Welcome),
+            "2" | "session" => Some(Self::Session),
+            "3" | "approval" => Some(Self::Approval),
+            "4" | "palette" => Some(Self::Palette),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Mode {
+    Plan,
+    AcceptEdits,
+    Approval,
+}
+
+impl Mode {
+    pub(crate) fn next(self) -> Self {
+        match self {
+            Self::Plan => Self::AcceptEdits,
+            Self::AcceptEdits => Self::Approval,
+            Self::Approval => Self::Plan,
+        }
+    }
+
+    pub(crate) fn badge(self) -> (&'static str, &'static str, &'static str) {
+        match self {
+            Self::Plan => ("▸ plan mode", ACTION, ACTION_TINT),
+            Self::AcceptEdits => ("▸▸ accept edits", OK, DIFF_ADD_BG),
+            Self::Approval => ("▲ approval", WARN, WARN_BG),
+        }
+    }
+}
+
+#[derive(Clone, PartialEq)]
+pub(crate) struct StreamBlock {
+    pub(crate) id: CorrelationId,
+    pub(crate) provisional: bool,
+    pub(crate) node: Node<()>,
+}
+
+pub(crate) struct MarkdownStream {
+    parser: Parser<()>,
+    pub(crate) blocks: Vec<StreamBlock>,
+    source: String,
+    cursor: usize,
+    pub(crate) finished: bool,
+}
+
+impl MarkdownStream {
+    pub(crate) fn new(source: impl Into<String>) -> Self {
+        Self {
+            parser: Parser::<()>::builder().with_all().build(),
+            blocks: Vec::new(),
+            source: source.into(),
+            cursor: 0,
+            finished: false,
+        }
+    }
+
+    fn apply_sink(&mut self, sink: VecSink<Node<()>>) {
+        for item in sink.into_items() {
+            match item {
+                StreamItem::Upsert(emission) => {
+                    if let Some(existing) = self.blocks.iter_mut().find(|b| b.id == emission.id) {
+                        existing.provisional = emission.provisional;
+                        existing.node = emission.node;
+                    } else {
+                        self.blocks.push(StreamBlock {
+                            id: emission.id,
+                            provisional: emission.provisional,
+                            node: emission.node,
+                        });
+                    }
+                }
+                StreamItem::Delete { id } => self.blocks.retain(|b| b.id != id),
+            }
+        }
+    }
+
+    pub(crate) fn step(&mut self, max_bytes: usize) -> bool {
+        if self.finished {
+            return false;
+        }
+        if self.cursor >= self.source.len() {
+            return self.finish();
+        }
+        let mut end = (self.cursor + max_bytes).min(self.source.len());
+        while end < self.source.len() && !self.source.is_char_boundary(end) {
+            end += 1;
+        }
+        let chunk = self.source[self.cursor..end].to_owned();
+        self.cursor = end;
+        let mut sink = VecSink::new();
+        let _ = self.parser.push_str(&chunk, &mut sink);
+        self.apply_sink(sink);
+        if self.cursor >= self.source.len() {
+            self.finish();
+        }
+        true
+    }
+
+    pub(crate) fn finish(&mut self) -> bool {
+        if self.finished {
+            return false;
+        }
+        self.finished = true;
+        let mut sink = VecSink::new();
+        let _ = self.parser.finish(&mut sink);
+        self.apply_sink(sink);
+        true
+    }
+
+    pub(crate) fn finish_all(&mut self) {
+        while !self.finished {
+            self.step(256);
+        }
+    }
+
+    pub(crate) fn provisional_count(&self) -> usize {
+        self.blocks.iter().filter(|b| b.provisional).count()
+    }
+
+    pub(crate) fn approx_tokens(&self) -> usize {
+        (self.cursor / 4).max(usize::from(self.cursor > 0))
+    }
+}
+
+pub(crate) struct Turn {
+    pub(crate) prompt: String,
+    pub(crate) time: &'static str,
+    pub(crate) show_sample_tools: bool,
+    pub(crate) stream: MarkdownStream,
+    pub(crate) cancelled: bool,
+}
+
+pub(crate) struct ComposerState {
+    pub(crate) text: String,
+    pub(crate) cursor: usize,
+}
+
+impl ComposerState {
+    pub(crate) fn new(initial: &str) -> Self {
+        Self {
+            text: initial.to_owned(),
+            cursor: initial.len(),
+        }
+    }
+
+    pub(crate) fn set(&mut self, value: impl Into<String>) {
+        self.text = value.into();
+        self.cursor = self.text.len();
+    }
+
+    pub(crate) fn clear(&mut self) {
+        self.text.clear();
+        self.cursor = 0;
+    }
+
+    pub(crate) fn insert_char(&mut self, ch: char) {
+        let idx = self.cursor.min(self.text.len());
+        self.text.insert(idx, ch);
+        self.cursor = idx + ch.len_utf8();
+    }
+
+    pub(crate) fn insert_str(&mut self, s: &str) {
+        let cleaned: String = s
+            .chars()
+            .map(|c| if c == '\n' || c == '\r' { ' ' } else { c })
+            .collect();
+        let idx = self.cursor.min(self.text.len());
+        self.text.insert_str(idx, &cleaned);
+        self.cursor = idx + cleaned.len();
+    }
+
+    pub(crate) fn backspace(&mut self) {
+        let idx = self.cursor.min(self.text.len());
+        if let Some((prev, _)) = self.text[..idx].char_indices().next_back() {
+            self.text.remove(prev);
+            self.cursor = prev;
+        }
+    }
+
+    pub(crate) fn delete(&mut self) {
+        let idx = self.cursor.min(self.text.len());
+        if idx < self.text.len() {
+            self.text.remove(idx);
+        }
+    }
+
+    pub(crate) fn move_left(&mut self) {
+        let idx = self.cursor.min(self.text.len());
+        if let Some((prev, _)) = self.text[..idx].char_indices().next_back() {
+            self.cursor = prev;
+        }
+    }
+
+    pub(crate) fn move_right(&mut self) {
+        let idx = self.cursor.min(self.text.len());
+        if let Some(ch) = self.text[idx..].chars().next() {
+            self.cursor = idx + ch.len_utf8();
+        }
+    }
+
+    pub(crate) fn split_at_cursor(&self) -> (&str, &str, &str) {
+        let idx = self.cursor.min(self.text.len());
+        let before = &self.text[..idx];
+        let rest = &self.text[idx..];
+        match rest.chars().next() {
+            Some(ch) => {
+                let n = ch.len_utf8();
+                (before, &rest[..n], &rest[n..])
+            }
+            None => (before, " ", ""),
+        }
+    }
+}
+
+pub(crate) struct SessionEngine {
+    pub(crate) screen: Screen,
+    pub(crate) mode: Mode,
+    pub(crate) composer: ComposerState,
+    pub(crate) selected: usize,
+    pub(crate) expanded_tools: bool,
+    pub(crate) turns: Vec<Turn>,
+    pub(crate) viewing_turn: usize,
+    pub(crate) queued: VecDeque<String>,
+    pub(crate) toast: Option<String>,
+    pub(crate) decision: Option<String>,
+    pub(crate) pending_cmd: String,
+    pub(crate) last_tick: u64,
+    snapshot_mode: bool,
+}
+
+impl SessionEngine {
+    pub(crate) fn new(start: Screen, snapshot_mode: bool) -> Self {
+        let mut initial_turn = Turn {
+            prompt: "Wire Esc cancellation in the TUI composer so an active nrun turn stops cleanly without dropping queued input, then run ./x test.".to_owned(),
+            time: "20:42",
+            show_sample_tools: true,
+            stream: MarkdownStream::new(SESSION_STREAM_MD),
+            cancelled: false,
+        };
+        if snapshot_mode {
+            initial_turn.stream.finish_all();
+        } else {
+            initial_turn.stream.step(CHUNK_BYTES * 2);
+        }
+
+        let (mode, initial_draft) = match start {
+            Screen::Session => (
+                Mode::AcceptEdits,
+                "Now show a streaming markdawn table with /demo",
+            ),
+            Screen::Approval => (Mode::Approval, ""),
+            Screen::Palette => (Mode::Plan, "/"),
+            Screen::Welcome => (Mode::Plan, ""),
+        };
+
+        Self {
+            screen: start,
+            mode,
+            composer: ComposerState::new(initial_draft),
+            selected: 0,
+            expanded_tools: true,
+            turns: vec![initial_turn],
+            viewing_turn: 0,
+            queued: VecDeque::new(),
+            toast: None,
+            decision: None,
+            pending_cmd: "./x fixtures && ./x integration".to_owned(),
+            last_tick: 0,
+            snapshot_mode,
+        }
+    }
+
+    pub(crate) fn active_turn(&self) -> &Turn {
+        let idx = self.viewing_turn.min(self.turns.len().saturating_sub(1));
+        &self.turns[idx]
+    }
+
+    pub(crate) fn is_streaming(&self) -> bool {
+        self.turns.last().is_some_and(|t| !t.stream.finished)
+    }
+
+    pub(crate) fn advance_to(&mut self, tick: u64) {
+        if tick == self.last_tick {
+            return;
+        }
+        let steps = tick.saturating_sub(self.last_tick).min(4);
+        self.last_tick = tick;
+
+        if self.screen != Screen::Session {
+            return;
+        }
+
+        for _ in 0..steps {
+            if let Some(turn) = self.turns.last_mut()
+                && !turn.stream.finished
+            {
+                turn.stream.step(CHUNK_BYTES);
+            }
+            if !self.is_streaming()
+                && let Some(next_prompt) = self.queued.pop_front()
+            {
+                self.start_prompt_turn(next_prompt);
+                break;
+            }
+        }
+    }
+
+    pub(crate) fn switch_screen(&mut self, target: Screen) {
+        self.screen = target;
+        self.toast = None;
+        match target {
+            Screen::Welcome => {
+                self.mode = Mode::Plan;
+                self.composer.clear();
+            }
+            Screen::Session => {
+                self.mode = Mode::AcceptEdits;
+                self.viewing_turn = self.turns.len().saturating_sub(1);
+                if self.turns.len() == 1 && self.turns[0].stream.finished && !self.snapshot_mode {
+                    self.turns[0].stream = MarkdownStream::new(SESSION_STREAM_MD);
+                    self.turns[0].stream.step(CHUNK_BYTES * 2);
+                    self.turns[0].cancelled = false;
+                }
+            }
+            Screen::Approval => {
+                self.mode = Mode::Approval;
+                self.selected = 0;
+                self.decision = None;
+            }
+            Screen::Palette => {
+                self.mode = Mode::Plan;
+                self.selected = 0;
+                if !self.composer.text.starts_with('/') {
+                    self.composer.set("/");
+                }
+            }
+        }
+    }
+
+    fn start_prompt_turn(&mut self, prompt: String) {
+        let lower = prompt.to_ascii_lowercase();
+        if lower.contains("fixture") || lower.contains("bash") || lower.contains("approve") {
+            self.pending_cmd = if lower.contains("fixture") {
+                "./x fixtures && ./x integration".to_owned()
+            } else {
+                format!("./x run --prompt {:?}", prompt)
+            };
+            self.screen = Screen::Approval;
+            self.mode = Mode::Approval;
+            self.selected = 0;
+            self.decision = None;
+            return;
+        }
+
+        let mut stream = MarkdownStream::new(build_markdown_response(&prompt));
+        stream.step(CHUNK_BYTES * 2);
+        self.turns.push(Turn {
+            prompt,
+            time: "now",
+            show_sample_tools: false,
+            stream,
+            cancelled: false,
+        });
+        self.viewing_turn = self.turns.len() - 1;
+        self.screen = Screen::Session;
+        self.mode = Mode::AcceptEdits;
+        self.toast = None;
+    }
+
+    pub(crate) fn handle_paste(&mut self, text: &str) {
+        if self.screen == Screen::Approval {
+            return;
+        }
+        self.composer.insert_str(text);
+        if self.composer.text.starts_with('/') && self.screen != Screen::Palette {
+            self.screen = Screen::Palette;
+            self.selected = 0;
+        }
+    }
+
+    pub(crate) fn handle_key(&mut self, key: Key, app: dioxus_ink::runtime::App) {
+        if key.is_release() {
+            return;
+        }
+        if key.ctrl {
+            match key.code {
+                KeyCode::Char('q') | KeyCode::Char('Q') => {
+                    app.exit(Ok(0));
+                    return;
+                }
+                KeyCode::Char('o') | KeyCode::Char('O') => {
+                    self.expanded_tools = !self.expanded_tools;
+                    return;
+                }
+                KeyCode::Char('u') | KeyCode::Char('U') => {
+                    self.composer.clear();
+                    if self.screen == Screen::Palette {
+                        self.screen = Screen::Session;
+                    }
+                    return;
+                }
+                _ => {}
+            }
+        }
+        if key.meta
+            && let KeyCode::Char(c @ '1'..='4') = key.code
+            && let Some(target) = Screen::from_arg(&c.to_string())
+        {
+            self.switch_screen(target);
+            return;
+        }
+        match key.code {
+            KeyCode::Function(1) => self.switch_screen(Screen::Welcome),
+            KeyCode::Function(2) => self.switch_screen(Screen::Session),
+            KeyCode::Function(3) => self.switch_screen(Screen::Approval),
+            KeyCode::Function(4) => self.switch_screen(Screen::Palette),
+            KeyCode::Tab if key.shift => self.mode = self.mode.next(),
+            KeyCode::Up => self.move_selection(-1),
+            KeyCode::Down => self.move_selection(1),
+            KeyCode::Left if self.screen != Screen::Approval => self.composer.move_left(),
+            KeyCode::Right if self.screen != Screen::Approval => self.composer.move_right(),
+            KeyCode::Home if self.screen != Screen::Approval => self.composer.cursor = 0,
+            KeyCode::End if self.screen != Screen::Approval => {
+                self.composer.cursor = self.composer.text.len();
+            }
+            KeyCode::PageUp if self.screen == Screen::Session => {
+                self.viewing_turn = self.viewing_turn.saturating_sub(1);
+            }
+            KeyCode::PageDown if self.screen == Screen::Session => {
+                let max = self.turns.len().saturating_sub(1);
+                self.viewing_turn = (self.viewing_turn + 1).min(max);
+            }
+            KeyCode::Tab if self.screen == Screen::Palette => {
+                let list = filtered_commands(&self.composer.text);
+                if let Some(entry) = list.get(self.selected) {
+                    self.composer.set(entry.cmd);
+                }
+            }
+            KeyCode::Escape => self.handle_escape(),
+            KeyCode::Enter => self.handle_enter(),
+            KeyCode::Backspace if self.screen != Screen::Approval => {
+                self.composer.backspace();
+                if self.screen == Screen::Palette && !self.composer.text.starts_with('/') {
+                    self.screen = Screen::Welcome;
+                }
+                self.selected = 0;
+            }
+            KeyCode::Delete if self.screen != Screen::Approval => self.composer.delete(),
+            KeyCode::Char(c @ '1'..='3') if self.screen == Screen::Approval => {
+                self.selected = (c as u8 - b'1') as usize;
+            }
+            KeyCode::Char(ch) if !key.ctrl && !key.meta && self.screen != Screen::Approval => {
+                self.composer.insert_char(ch);
+                if self.composer.text.starts_with('/') && self.screen != Screen::Palette {
+                    self.screen = Screen::Palette;
+                    self.selected = 0;
+                } else if self.screen == Screen::Palette {
+                    self.selected = 0;
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn move_selection(&mut self, delta: isize) {
+        let len = match self.screen {
+            Screen::Approval => APPROVAL_CHOICES.len(),
+            Screen::Palette => filtered_commands(&self.composer.text).len(),
+            _ => 0,
+        };
+        if len == 0 {
+            return;
+        }
+        self.selected = (self.selected as isize + delta).rem_euclid(len as isize) as usize;
+    }
+
+    fn handle_escape(&mut self) {
+        match self.screen {
+            Screen::Session if self.is_streaming() => {
+                if let Some(turn) = self.turns.last_mut() {
+                    turn.stream.finish();
+                    turn.cancelled = true;
+                }
+                self.toast = Some("Turn cancelled via Esc — draft & queue preserved".to_owned());
+            }
+            Screen::Approval => self.decision = Some("Rejected (Esc)".to_owned()),
+            Screen::Palette => {
+                self.screen = Screen::Session;
+                self.composer.clear();
+            }
+            _ => {}
+        }
+    }
+
+    fn handle_enter(&mut self) {
+        match self.screen {
+            Screen::Approval => match self.selected {
+                0 | 1 => {
+                    let msg = if self.selected == 0 {
+                        "Approved once · running ./x fixtures"
+                    } else {
+                        "Saved session rule in nrun policy"
+                    };
+                    self.decision = Some(msg.to_owned());
+                    let mut stream = MarkdownStream::new(APPROVAL_RESULT_MD);
+                    stream.step(CHUNK_BYTES * 2);
+                    self.turns.push(Turn {
+                        prompt: format!("Run `{}`", self.pending_cmd),
+                        time: "now",
+                        show_sample_tools: false,
+                        stream,
+                        cancelled: false,
+                    });
+                    self.viewing_turn = self.turns.len() - 1;
+                    self.screen = Screen::Session;
+                    self.mode = Mode::AcceptEdits;
+                    self.toast = Some(msg.to_owned());
+                }
+                _ => self.decision = Some("Cancelled — waiting for instructions".to_owned()),
+            },
+            Screen::Palette => {
+                let list = filtered_commands(&self.composer.text);
+                if let Some(entry) = list.get(self.selected) {
+                    self.run_slash_command(entry.cmd);
+                }
+            }
+            Screen::Welcome | Screen::Session => {
+                let prompt = self.composer.text.trim().to_owned();
+                if prompt.is_empty() {
+                    return;
+                }
+                if prompt.starts_with('/') {
+                    self.run_slash_command(&prompt);
+                    return;
+                }
+                self.composer.clear();
+                if self.screen == Screen::Session && self.is_streaming() {
+                    self.queued.push_back(prompt);
+                    self.toast = Some(format!(
+                        "Queued prompt ({} waiting — runs when stream finishes)",
+                        self.queued.len()
+                    ));
+                } else {
+                    self.start_prompt_turn(prompt);
+                }
+            }
+        }
+    }
+
+    fn run_slash_command(&mut self, cmd: &str) {
+        self.composer.clear();
+        match cmd {
+            "/demo" => {
+                let mut stream = MarkdownStream::new(DEMO_STREAM_MD);
+                stream.step(CHUNK_BYTES * 2);
+                self.turns.push(Turn {
+                    prompt: "/demo — stream markdawn elements live".to_owned(),
+                    time: "now",
+                    show_sample_tools: false,
+                    stream,
+                    cancelled: false,
+                });
+                self.viewing_turn = self.turns.len() - 1;
+                self.screen = Screen::Session;
+                self.mode = Mode::AcceptEdits;
+                self.toast = None;
+            }
+            "/plan" => {
+                self.screen = Screen::Palette;
+                self.composer.set("/");
+                self.selected = 0;
+            }
+            "/approve" => self.switch_screen(Screen::Approval),
+            "/clear" => {
+                let mut fresh = Turn {
+                    prompt: "Wire Esc cancellation in the TUI composer so an active nrun turn stops cleanly without dropping queued input, then run ./x test.".to_owned(),
+                    time: "20:42",
+                    show_sample_tools: true,
+                    stream: MarkdownStream::new(SESSION_STREAM_MD),
+                    cancelled: false,
+                };
+                fresh.stream.step(CHUNK_BYTES * 2);
+                self.turns = vec![fresh];
+                self.viewing_turn = 0;
+                self.queued.clear();
+                self.switch_screen(Screen::Welcome);
+            }
+            other => self.start_prompt_turn(other.to_owned()),
+        }
+    }
+}
+
+pub(crate) fn build_markdown_response(prompt: &str) -> String {
+    if prompt.to_ascii_lowercase().contains("demo")
+        || prompt.to_ascii_lowercase().contains("markdown")
+    {
+        return DEMO_STREAM_MD.to_owned();
+    }
+    format!(
+        "## Bokstav Code Response\n\n\
+Received prompt: **\"{prompt}\"** — streaming incremental Markdown blocks through `markdawn::Parser::push_str`.\n\n\
+- Parsed live into keyed `CorrelationId` blocks (`provisional` until closed)\n\
+- Rendered as native `dioxus-ink` flexbox trees (`column`, `row`, `text`)\n\
+- Queue another prompt with **Enter** mid-stream or press **Esc** to cancel\n\n\
+```rust\n\
+// Incremental markdawn chunk -> keyed Dioxus RSX patch\n\
+parser.push_str(chunk, &mut sink)?;\n\
+```\n\n\
+> [!TIP]\n\
+> Try typing `/demo` for tables + task lists, or mention `fixture` to trigger the Bash approval gate.\n"
+    )
+}
+
+pub(crate) fn bokstav_markdown_theme() -> InkTheme {
+    InkTheme {
+        headings: [
+            Some(Cow::Borrowed(ACCENT)),
+            Some(Cow::Borrowed(ACTION)),
+            Some(Cow::Borrowed(CYAN)),
+            Some(Cow::Borrowed(OK)),
+            Some(Cow::Borrowed(SOFT)),
+            Some(Cow::Borrowed(DIM)),
+        ],
+        inline_code_fg: Some(Cow::Borrowed(CYAN)),
+        inline_code_bg: Some(Cow::Borrowed(PANEL)),
+        code_block_fg: Some(Cow::Borrowed(SOFT)),
+        code_block_border: Some(Cow::Borrowed(BORDER_STRONG)),
+        code_block_label: Some(Cow::Borrowed(ACTION)),
+        link_fg: Some(Cow::Borrowed(CYAN)),
+        link_url: Some(Cow::Borrowed(SUBTLE)),
+        blockquote_bar: Some(Cow::Borrowed(BORDER_STRONG)),
+        blockquote_fg: Some(Cow::Borrowed(DIM)),
+        mark_fg: Some(Cow::Borrowed(GROUND)),
+        mark_bg: Some(Cow::Borrowed(WARN)),
+        alert_note: Some(Cow::Borrowed(ACTION)),
+        alert_tip: Some(Cow::Borrowed(OK)),
+        alert_important: Some(Cow::Borrowed(SYNTAX_KW)),
+        alert_warning: Some(Cow::Borrowed(WARN)),
+        alert_caution: Some(Cow::Borrowed(ACCENT)),
+        table_border: Some(Cow::Borrowed(BORDER_STRONG)),
+        list_bullet: Some(Cow::Borrowed(CYAN)),
+        thematic_break: Some(Cow::Borrowed(BORDER)),
+    }
+}
+
+pub(crate) fn initial_screen() -> Screen {
+    std::env::args()
+        .nth(1)
+        .as_deref()
+        .and_then(Screen::from_arg)
+        .unwrap_or(Screen::Welcome)
+}
+
+pub(crate) fn filtered_commands(query: &str) -> Vec<SlashCommand> {
+    let needle = query.trim_start_matches('/');
+    let matches: Vec<_> = COMMANDS
+        .iter()
+        .copied()
+        .filter(|entry| needle.is_empty() || entry.cmd[1..].contains(needle))
+        .collect();
+    if matches.is_empty() {
+        COMMANDS.to_vec()
+    } else {
+        matches
+    }
+}
