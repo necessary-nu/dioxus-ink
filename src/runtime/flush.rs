@@ -314,7 +314,12 @@ impl<W: Write> Renderer<W> {
                     self.dom.render_immediate(&mut self.tree);
                     crate::input::finish_commit(&self.dom);
                     if !self.app.requests.peek().logs.borrow().is_empty() || dirty {
-                        self.deliver_and_draw(Update::Scheduled, false, false)?;
+                        let follow_up = if propagate_would_block {
+                            Update::Flush
+                        } else {
+                            Update::Scheduled
+                        };
+                        self.deliver_and_draw(follow_up, false, propagate_would_block)?;
                     }
                     if self.suspend.has_pending_requests() {
                         self.drain_suspend_requests()?;
