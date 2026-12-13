@@ -16,6 +16,7 @@ mod labels;
 mod links;
 mod raw;
 mod reader_live;
+mod reader_order;
 mod refs;
 mod roles;
 mod scenes;
@@ -226,6 +227,10 @@ const CASES: &[(&str, &str)] = &[
         "reader wrapping, cursor handling and unthrottled output",
     ),
     (
+        "reader-order",
+        "reading order in rows, columns, root siblings, hidden ancestors and static announcements",
+    ),
+    (
         "accessibility",
         "useIsScreenReaderEnabled, visibility, labels, roles and state",
     ),
@@ -288,6 +293,7 @@ fn main() -> std::io::Result<ExitCode> {
                 "labels" => labels::run(),
                 "links" => links::run(),
                 "reader-live" => reader_live::run(),
+                "reader-order" => reader_order::run(),
                 "concurrent" => concurrent::run(),
                 _ => scenes::run(name),
             }?;

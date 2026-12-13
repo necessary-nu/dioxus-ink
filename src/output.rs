@@ -3,7 +3,7 @@ use crate::{
     ansi::{Depth, move_to},
     input::KittyFlags,
     layout::Target,
-    tree::{Kind, NodeId, TerminalTree},
+    tree::{NodeId, TerminalTree},
 };
 use std::{
     collections::HashMap,
@@ -75,66 +75,12 @@ impl Options {
 mod debug;
 mod permanent;
 mod reader_live;
+mod reader_order;
 mod sync;
 mod writers;
 pub use permanent::use_static_items;
 
-impl TerminalTree {
-    pub(crate) fn describe(&self, id: NodeId, parent_role: Option<&str>) -> String {
-        let node = &self[id];
-        if node.flag("aria_hidden", false)
-            || node.string("display") == Some("none")
-            || node.tag() == Some("permanent")
-        {
-            return String::new();
-        }
-        if let Kind::Text(s) = &node.kind {
-            return clean(s);
-        }
-        if node.tag() == Some("newline") {
-            return "\n".repeat(node.number("count").unwrap_or(1.) as usize);
-        }
-        let role = node.string("aria_role");
-        let mut label = if let Some(s) = node.reader_label() {
-            clean(s)
-        } else {
-            let mut children: Vec<_> = node
-                .children
-                .iter()
-                .map(|&id| self.describe(id, role))
-                .filter(|s| !s.is_empty())
-                .collect();
-            if node.direction().ends_with("-reverse") {
-                children.reverse();
-            }
-            let sep = if matches!(node.tag(), Some("text" | "transform")) {
-                ""
-            } else if node.direction().starts_with("row") {
-                " "
-            } else {
-                "\n"
-            };
-            children.join(sep)
-        };
-        if let Some(state) = node.string("aria_state").filter(|s| !s.is_empty()) {
-            label = format!("({}) {label}", clean(state));
-        }
-        if let Some(role) = role.filter(|&r| Some(r) != parent_role) {
-            label = format!("{}: {label}", clean(role));
-        }
-        label
-    }
-
-    fn spoken(&self, ids: &[NodeId]) -> Vec<String> {
-        ids.iter()
-            .map(|&id| self.describe(id, None))
-            .filter(|s| !s.is_empty())
-            .flat_map(|s| s.split('\n').map(str::to_owned).collect::<Vec<_>>())
-            .collect()
-    }
-}
-
-fn clean(s: &str) -> String {
+pub(super) fn clean(s: &str) -> String {
     s.chars()
         .filter(|&c| !c.is_control() || c == '\n' || c == '\t')
         .collect()
@@ -372,7 +318,7 @@ impl<W: Write> Output<W> {
                 continue;
             }
             let lines = if opts.screen_reader {
-                tree.spoken(ids)
+                tree.spoken_group(group, ids)
             } else {
                 render_lines(&tree.layout_roots(
                     opts.columns,
@@ -398,7 +344,7 @@ impl<W: Write> Output<W> {
             self.present(live, cursor, &permanent)?;
             self.report_frame(duration)?;
         }
-        tree.commit_items(&mut self.lengths, &pending);
+        tree.commit_items(&mut self.lengths, &pending, opts.screen_reader);
         Ok(frame)
     }
 

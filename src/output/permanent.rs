@@ -92,14 +92,29 @@ impl TerminalTree {
             .collect()
     }
 
+    fn active_permanent(&self, id: NodeId, reader: bool) -> bool {
+        let mut current = Some(id);
+        while let Some(node_id) = current {
+            let Some(node) = self.get(node_id) else {
+                return false;
+            };
+            if reader && node.skip_reader_children() {
+                return false;
+            }
+            current = node.parent;
+        }
+        true
+    }
+
     // An empty batch can still move the index backwards. Advance only after
     // a successful write so a failed draw can retry the same items.
     pub(super) fn commit_items(
         &self,
         lengths: &mut HashMap<NodeId, usize>,
         groups: &[(NodeId, &[NodeId])],
+        reader: bool,
     ) {
-        lengths.retain(|&id, _| self.get(id).is_some());
+        lengths.retain(|&id, _| self.active_permanent(id, reader));
         for &(id, _) in groups {
             if let Some(mut batch) = batch(&self[id]) {
                 *batch.committed.write() = batch.end;

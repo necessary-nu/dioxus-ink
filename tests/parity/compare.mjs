@@ -10,6 +10,7 @@ import { sync } from './sync.mjs';
 import { readerStates } from './states.mjs';
 import { roles } from './roles.mjs';
 import { readerLive } from './reader_live.mjs';
+import { readerOrder } from './reader_order.mjs';
 import { raw } from './raw.mjs';
 import { focusIdentity } from './focus_identity.mjs';
 import { labels } from './labels.mjs';
@@ -693,6 +694,7 @@ async function compare() {
     emit('labels', await labels(observe), rust('labels'));
     await readerModes();
     emit('reader-live', ...await readerLive(observe, rust));
+    emit('reader-order', ...await readerOrder(observe, rust));
     emit('writers', ...await writers(observe, terminal, rust));
     await kitty();
     emit('buffers', ...await buffers(observe, terminal, rust));

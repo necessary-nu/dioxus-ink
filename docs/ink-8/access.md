@@ -74,11 +74,11 @@ Ink 8.0.0 · [render-node-to-output.js](https://unpkg.com/ink@8.0.0/build/render
 
 | Feature | Ink behavior | Dioxus counterpart or gap | Status | Comparisons |
 | --- | --- | --- | --- | --- |
-| `Reader.row` | Separate visible row children with spaces. | describe joins nonempty child descriptions with spaces. | Mapped | — |
-| `Reader.column` | Separate column and root items with line breaks. | describe and spoken join vertical siblings with newlines. | Mapped | — |
-| `Reader.reverse` | Reverse children for row-reverse and column-reverse. | describe reverses the collected children. | Mapped | — |
+| `Reader.row` | Separate visible row children with spaces. | describe joins nonempty child descriptions with spaces. | Mapped | [reader-order](cases.md#reader-order) |
+| `Reader.column` | Separate column and root items with line breaks. | describe and spoken join vertical siblings with newlines. | Mapped | [reader-order](cases.md#reader-order) |
+| `Reader.reverse` | Reverse children for row-reverse and column-reverse. | describe reverses the collected children. | Mapped | [reader-order](cases.md#reader-order) |
 | `Reader.inline` | Concatenate inline spans. Omit layout decoration and text styling. | describe concatenates text and transform children without ANSI decoration. | Mapped | [accessibility](cases.md#accessibility) |
-| `Reader.hidden` | Skip display-none elements and hidden ancestors of static content. | describe and groups check display. | Mapped | — |
-| `Reader.static` | Announce new static content separately ahead of live content. | `Output::draw` describes pending item IDs separately. | Mapped | — |
+| `Reader.hidden` | Skip display-none elements and hidden ancestors of static content. | describe, groups and permanent commits skip hidden subtrees and reset static progress across `aria_hidden` toggles. | Mapped | [reader-order](cases.md#reader-order) |
+| `Reader.static` | Announce new static content separately ahead of live content. | `Output::draw` describes pending item IDs separately using the permanent group’s flex direction. | Mapped | [reader-order](cases.md#reader-order) |
 | `Reader.interactive` | Wrap by terminal width, avoid duplicate announcements and use reader-specific cursor behavior. | Wrap spoken rows at the current width and compare the result before announcing. Cursor requests leave the reader position unchanged. | Mapped | [reader-live](cases.md#reader-live) |
 | `Reader.throttle` | Disable normal frame throttling for reader output. | The frame scheduler bypasses `max_fps` for spoken updates. | Mapped | [reader-live](cases.md#reader-live) |
