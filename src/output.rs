@@ -193,7 +193,9 @@ fn changed_suffix<'a>(old: &str, new: &'a str, columns: usize) -> (usize, &'a st
 
 // [spec:dtui:req:output.inline]
 impl<W: Write> Output<W> {
-    pub fn new(writer: W, options: Options) -> io::Result<Self> {
+    // [spec:dtui:req:ink.host.alternate]
+    pub fn new(writer: W, mut options: Options) -> io::Result<Self> {
+        options.alternate_screen &= options.interactive && options.stdout_is_tty;
         let mut output = Self {
             writer,
             on_render: None,
@@ -219,7 +221,9 @@ impl<W: Write> Output<W> {
             if self.options.alternate_screen {
                 self.writer.write_all(b"\x1b[?1049h")?;
             }
-            if self.options.stdout_is_tty && !self.options.live_reader() {
+            if self.options.stdout_is_tty
+                && (!self.options.live_reader() || self.options.alternate_screen)
+            {
                 self.writer.write_all(b"\x1b[?25l")?;
             }
             if self.options.kitty_keyboard {
@@ -294,6 +298,10 @@ impl<W: Write> Output<W> {
 
     pub fn log(&mut self, message: &str) -> io::Result<()> {
         self.clear()?;
+        self.write_log(message)
+    }
+
+    pub(crate) fn write_log(&mut self, message: &str) -> io::Result<()> {
         let newline = if self.options.interactive {
             "\r\n"
         } else {
@@ -512,11 +520,11 @@ impl<W: Write> Output<W> {
                 out.push_str("\x1b[?2004l");
                 self.paste = false;
             }
-            if self.options.stdout_is_tty {
-                out.push_str("\x1b[?25h");
-            }
             if self.options.alternate_screen {
                 out.push_str("\x1b[?1049l");
+            }
+            if self.options.stdout_is_tty {
+                out.push_str("\x1b[?25h");
             }
         } else if !self.options.debug && !self.live.is_empty() {
             out.push_str(&self.live.join("\n"));

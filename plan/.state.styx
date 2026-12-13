@@ -1,6 +1,6 @@
 schema_version 8
 
-last_sync_at 2026-12-13T15:18:59.969513Z
+last_sync_at 2026-12-13T15:23:46.602358Z
 
 rule_versions (
     {id dtui:req:elements.rsx, version 0}
@@ -233,6 +233,13 @@ impl_evidence (
         {impl_name rust, rule dtui:req:ink.hooks.writers}
     ), rule_versions_seen (
         {id dtui:req:ink.hooks.writers, version 0}
+    )}
+    {id ink.host.alternate, covered_rules (
+        dtui:req:ink.host.alternate
+    ), covered_claims (
+        {impl_name rust, rule dtui:req:ink.host.alternate}
+    ), rule_versions_seen (
+        {id dtui:req:ink.host.alternate, version 0}
     )}
     {id ink.host.incremental, covered_rules (
         dtui:req:ink.host.incremental

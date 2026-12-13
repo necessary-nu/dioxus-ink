@@ -1,3 +1,4 @@
+mod alternate;
 mod children;
 mod colors;
 mod coverage;
@@ -130,6 +131,10 @@ const CASES: &[(&str, &str)] = &[
         "alternate screen and terminal suspension/resumption",
     ),
     (
+        "buffers",
+        "alternate screen eligibility, teardown writes, cursor and primary scrollback",
+    ),
+    (
         "static-items",
         "Static slices, absolute indices, shrinking and keyed remounts",
     ),
@@ -226,6 +231,7 @@ fn main() -> std::io::Result<ExitCode> {
                 "render" => frames::run(),
                 "initial-streams" => initial_streams::run(),
                 "writers" => writers::run(),
+                "buffers" => alternate::run(),
                 "raw" => raw::run(),
                 "labels" => labels::run(),
                 "reader-live" => reader_live::run(),

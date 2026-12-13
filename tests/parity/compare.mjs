@@ -5,6 +5,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { createElement as h, useState, useLayoutEffect, Suspense } from 'react';
 import * as ink from 'ink';
 import xterm from '@xterm/headless';
+import { buffers } from './alternate.mjs';
 import { readerStates } from './states.mjs';
 import { roles } from './roles.mjs';
 import { readerLive } from './reader_live.mjs';
@@ -681,6 +682,7 @@ async function compare() {
     emit('reader-live', ...await readerLive(observe, rust));
     emit('writers', ...await writers(observe, terminal, rust));
     await kitty();
+    emit('buffers', ...await buffers(observe, terminal, rust));
     for (const name of ['static', 'debug', 'inline', 'alternate']) {
         const analyze = async (bytes) => {
             if (name === 'static' || name === 'debug') return bytes;

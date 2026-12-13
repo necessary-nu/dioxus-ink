@@ -26,15 +26,17 @@ use crossterm::{
 };
 use dioxus_core::prelude::*;
 use std::{
+    cell::RefCell,
     collections::BTreeMap,
     io::{self, IsTerminal, Write},
+    rc::Rc,
     time::{Duration, Instant},
 };
 
 #[derive(Default)]
 struct Requests {
     cursor: Option<(usize, usize)>,
-    logs: Vec<writers::Message>,
+    logs: Rc<RefCell<Vec<writers::Message>>>,
     exit: Option<io::Result<i32>>,
 }
 
@@ -65,18 +67,18 @@ impl App {
         self.requests.write().exit.get_or_insert(result);
     }
 
-    pub fn log(mut self, message: impl Into<String>) {
-        self.requests
-            .write()
-            .logs
-            .push(writers::Message::Log(message.into()));
+    pub fn log(self, message: impl Into<String>) {
+        self.enqueue(writers::Message::Log(message.into()));
     }
 
-    pub fn log_error(mut self, message: impl Into<String>) {
-        self.requests
-            .write()
-            .logs
-            .push(writers::Message::Error(message.into()));
+    pub fn log_error(self, message: impl Into<String>) {
+        self.enqueue(writers::Message::Error(message.into()));
+    }
+
+    fn enqueue(self, message: writers::Message) {
+        if let Ok(requests) = self.requests.try_read() {
+            requests.logs.borrow_mut().push(message);
+        }
     }
 }
 
@@ -177,12 +179,12 @@ impl<W: Write> Renderer<W> {
     fn update(&mut self, mut request: Update) -> io::Result<()> {
         self.dom.render_immediate(&mut self.tree);
         self.stdin.settle()?;
-        let mut requests = self.app.requests.write();
-        let messages = std::mem::take(&mut requests.logs);
+        let requests = self.app.requests.peek();
+        let messages = requests.logs.take();
         let cursor = requests.cursor;
         drop(requests);
         let logged = !messages.is_empty();
-        self.write_messages(messages)?;
+        writers::Delivery::Live.send(&mut self.output, &mut self.stderr, messages)?;
         self.output
             .set_paste(crate::input::paste_active(&self.dom))?;
         let dirty = self.tree.take_dirty();
@@ -270,13 +272,19 @@ impl<W: Write> Renderer<W> {
         self.app.requests.read().exit.is_some()
     }
 
+    // [spec:dtui:req:ink.host.alternate]
     pub fn unmount(mut self) -> io::Result<i32> {
-        if self.frames.pending || !self.app.requests.peek().logs.is_empty() {
+        let logs = self.app.requests.peek().logs.clone();
+        if self.frames.pending || !logs.borrow().is_empty() {
             self.render()?;
         }
+        let exit = self.app.requests.write().exit.take();
+        // Keep the alternate buffer active while component destructors use the streams.
+        drop(self.dom);
+        writers::Delivery::Cleanup.send(&mut self.output, &mut self.stderr, logs.take())?;
         self.stdin.close()?;
         self.output.finish()?;
-        self.app.requests.write().exit.take().unwrap_or(Ok(0))
+        exit.unwrap_or(Ok(0))
     }
 }
 

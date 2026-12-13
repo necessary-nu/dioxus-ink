@@ -1,4 +1,4 @@
-use super::{App, Renderer, use_app};
+use super::{App, Output, use_app};
 use dioxus_core::prelude::*;
 use std::io::{self, Write};
 
@@ -56,34 +56,46 @@ impl OutputStream {
         self.enqueue(data.as_ref(), false);
     }
 
-    fn enqueue(mut self, data: &[u8], restore: bool) {
-        if let Ok(mut requests) = self.app.requests.try_write() {
-            requests.logs.push(Message::Bytes {
-                channel: self.channel,
-                data: data.to_owned(),
-                restore,
-            });
-        }
+    fn enqueue(self, data: &[u8], restore: bool) {
+        self.app.enqueue(Message::Bytes {
+            channel: self.channel,
+            data: data.to_owned(),
+            restore,
+        });
     }
 }
 
-impl<W: Write> Renderer<W> {
-    pub(super) fn write_messages(&mut self, messages: Vec<Message>) -> io::Result<()> {
+pub(super) enum Delivery {
+    Live,
+    Cleanup,
+}
+
+impl Delivery {
+    pub(super) fn send(
+        self,
+        output: &mut Output<impl Write>,
+        stderr: &mut dyn Write,
+        messages: Vec<Message>,
+    ) -> io::Result<()> {
+        let live = matches!(self, Self::Live);
         for message in messages {
             match message {
-                Message::Log(message) => self.output.log(&message)?,
+                Message::Log(message) if live => output.log(&message)?,
+                Message::Log(message) => output.write_log(&message)?,
                 Message::Error(message) => {
-                    self.output.clear()?;
-                    writeln!(self.stderr, "{message}")?;
-                    self.stderr.flush()?;
+                    if live {
+                        output.clear()?;
+                    }
+                    writeln!(stderr, "{message}")?;
+                    stderr.flush()?;
                 }
+                // A live-aware write would repaint the disposed view over cleanup logs.
+                Message::Bytes { restore: true, .. } if !live => {}
                 Message::Bytes {
                     channel,
                     data,
                     restore,
-                } => self
-                    .output
-                    .external(channel, &data, restore, &mut self.stderr)?,
+                } => output.external(channel, &data, restore, stderr)?,
             }
         }
         Ok(())
@@ -95,6 +107,64 @@ mod tests {
     use super::*;
     use crate::prelude::*;
     use std::{cell::Cell, rc::Rc};
+
+    // [spec:dtui:req:ink.host.alternate/test]
+    #[test]
+    fn cleanup_precedes_primary_buffer_restore() -> Result<(), String> {
+        fn view() -> Element {
+            let app = use_app();
+            let out = use_stdout();
+            use_drop(move || {
+                app.log("bye");
+                out.write("redraw");
+                out.write_raw("last");
+            });
+            rsx! { text { "view" } }
+        }
+
+        fn trace(tty: bool, interactive: bool) -> String {
+            let options = Options {
+                alternate_screen: true,
+                stdout_is_tty: tty,
+                interactive,
+                screen_reader: false,
+                ..Options::default()
+            };
+            let mut bytes = vec![];
+            let host = Renderer::mount(VirtualDom::new(view), &mut bytes, options).unwrap();
+            host.unmount().unwrap();
+            String::from_utf8(bytes).unwrap()
+        }
+
+        struct Buffers {
+            screen: String,
+            primary: [String; 3],
+        }
+
+        fn capture() -> Buffers {
+            Buffers {
+                screen: trace(true, true),
+                primary: [trace(true, false), trace(false, true), trace(false, false)],
+            }
+        }
+
+        fn check(Buffers { screen, primary }: Buffers) -> Result<(), String> {
+            if !screen.starts_with("\x1b[?1049h\x1b[?25l")
+                || !screen.ends_with("bye\r\nlast\x1b[?1049l\x1b[?25h")
+                || screen.contains("redraw")
+            {
+                return Err(format!("alternate teardown {screen:?}"));
+            }
+            for bytes in primary {
+                if bytes.contains("\x1b[?1049") || !bytes.contains("bye") || !bytes.contains("view")
+                {
+                    return Err(format!("primary output {bytes:?}"));
+                }
+            }
+            Ok(())
+        }
+        check(capture())
+    }
 
     #[test]
     fn unmount_flushes_writes_queued_between_host_updates() {
