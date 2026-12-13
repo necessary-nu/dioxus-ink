@@ -58,6 +58,7 @@ impl<W: Write> Renderer<W> {
         }
         let _ = self.output.resume();
         let _ = self.output.set_paste(crate::input::paste_active(&self.dom));
+        let _ = self.output.set_mouse(crate::input::mouse_active(&self.dom));
     }
 
     // [spec:dtui:req:ink.runtime.recovery]
@@ -85,6 +86,9 @@ impl<W: Write> Renderer<W> {
             report.output_error.get_or_insert(error);
         }
         if let Err(error) = self.output.set_paste(crate::input::paste_active(&self.dom)) {
+            report.output_error.get_or_insert(error);
+        }
+        if let Err(error) = self.output.set_mouse(crate::input::mouse_active(&self.dom)) {
             report.output_error.get_or_insert(error);
         }
         match self.handle_root_error() {

@@ -80,6 +80,7 @@ derived_priorities (
     {id elements, priority 0, derived_at 2026-12-13T12:51:52.847681Z}
     {id git-dioxus-dep, priority 0, derived_at 2026-12-13T19:24:22.102062Z}
     {id ink-inventory, priority 0, derived_at 2026-12-13T13:58:01.509032Z}
+    {id ink-mouse-support, priority 0, derived_at 2026-12-13T21:10:15.620741Z}
     {id ink.access.labels, priority 7, derived_at 2026-12-13T14:25:29.733278Z}
     {id ink.access.live, priority 7, derived_at 2026-12-13T14:25:29.733278Z}
     {id ink.access.mode, priority 6, derived_at 2026-12-13T14:25:29.733278Z}
@@ -159,6 +160,7 @@ assertions (
     {id bokstav-code-example, kind @complete, author "brendan@necessary.nu", at 2026-12-13T20:21:09.028268Z}
     {id bokstav-code-streaming, kind @complete, author "brendan@necessary.nu", at 2026-12-13T20:38:34.667316Z}
     {id bokstav-code-colors, kind @complete, author "brendan@necessary.nu", at 2026-12-13T20:52:37.600827Z}
+    {id ink-mouse-support, kind @complete, author "brendan@necessary.nu", at 2026-12-13T21:07:56.942932Z}
 )
 
 impl_evidence (

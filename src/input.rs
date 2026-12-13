@@ -5,13 +5,17 @@ mod focus;
 mod keypress;
 mod kitty;
 mod listeners;
+mod mouse;
 mod parser;
 pub use focus::{Focus, FocusOptions, use_focus};
-pub(crate) use keypress::{DecodedEvent, decode_event, decode_key};
+#[cfg(test)]
+pub(crate) use keypress::decode_event;
+pub(crate) use keypress::{DecodedEvent, decode_event_with_mouse, decode_key};
 pub use kitty::{
     KITTY_QUERY_TIMEOUT, KittyFlags, KittyKeyboardMode, KittyKeyboardOptions, KittyModifiers,
 };
-pub use listeners::{InputOptions, use_input, use_input_with_text, use_paste};
+pub use listeners::{InputOptions, use_input, use_input_with_text, use_mouse, use_paste};
+pub use mouse::{Mouse, MouseButton, MouseKind};
 pub(crate) use parser::{InputParser, PENDING_ESCAPE_DELAY};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -106,6 +110,7 @@ impl Key {
 pub enum Input {
     Key(Key),
     Paste(String),
+    Mouse(Mouse),
 }
 
 struct State {
@@ -203,6 +208,7 @@ impl FocusManager {
                 (Input::Paste(text), listeners::Target::Paste(handler)) => {
                     handler.call(text.clone())
                 }
+                (Input::Mouse(mouse), listeners::Target::Mouse(handler)) => handler.call(*mouse),
                 _ => {}
             }
         }
@@ -217,6 +223,11 @@ pub(crate) fn input_active(dom: &VirtualDom) -> bool {
 pub(crate) fn paste_active(dom: &VirtualDom) -> bool {
     dom.in_scope(ScopeId::ROOT, try_consume_context::<FocusManager>)
         .is_some_and(|manager| manager.0.listeners.has_paste())
+}
+
+pub(crate) fn mouse_active(dom: &VirtualDom) -> bool {
+    dom.in_scope(ScopeId::ROOT, try_consume_context::<FocusManager>)
+        .is_some_and(|manager| manager.0.listeners.has_mouse())
 }
 
 // [spec:dtui:req:ink.input.paste]

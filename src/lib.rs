@@ -19,8 +19,8 @@ pub mod tree;
 pub mod prelude {
     pub use crate::input::{
         Focus, FocusManager, FocusOptions, Input, InputOptions, Key, KeyCode, KeyKind, KittyFlags,
-        KittyKeyboardMode, KittyKeyboardOptions, KittyModifiers, use_focus, use_focus_manager,
-        use_input, use_input_with_text, use_paste,
+        KittyKeyboardMode, KittyKeyboardOptions, KittyModifiers, Mouse, MouseButton, MouseKind,
+        use_focus, use_focus_manager, use_input, use_input_with_text, use_mouse, use_paste,
     };
     pub use crate::output::{Options, use_static_items};
     pub use crate::runtime::{

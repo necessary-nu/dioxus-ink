@@ -1,5 +1,6 @@
 use super::{
     Input, Key, KeyCode, KeyKind, KittyModifiers,
+    mouse::parse_sgr_mouse,
     parser::{RawEvent, is_complete_control_sequence, is_kitty_query_reply},
 };
 
@@ -721,13 +722,21 @@ pub(crate) fn decode_key(sequence: &str) -> Key {
     to_key(keypress)
 }
 
-// [spec:dtui:req:ink.input.chunks]
+#[cfg(test)]
 pub(crate) fn decode_event(event: RawEvent) -> DecodedEvent {
+    decode_event_with_mouse(event, false)
+}
+
+// [spec:dtui:req:ink.input.chunks]
+pub(crate) fn decode_event_with_mouse(event: RawEvent, mouse_active: bool) -> DecodedEvent {
     match event {
         RawEvent::Paste(text) => DecodedEvent::Input(Input::Paste(text)),
         RawEvent::Sequence(sequence) => {
             if is_kitty_query_reply(&sequence) {
                 return DecodedEvent::KittyQueryReply;
+            }
+            if mouse_active && let Some(mouse) = parse_sgr_mouse(&sequence) {
+                return DecodedEvent::Input(Input::Mouse(mouse));
             }
             let keypress = parse_keypress(&sequence);
             if is_complete_control_sequence(&sequence)

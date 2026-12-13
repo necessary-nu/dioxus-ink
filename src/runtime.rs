@@ -50,11 +50,14 @@ pub use sessions::{
 
 use crate::{
     Frame, Metrics,
-    input::{Input, Key, KeyCode, KeyKind, dispatch_input},
+    input::{Input, Key, KeyCode, KeyKind, Mouse, MouseButton, MouseKind, dispatch_input},
     output::{Options, Output},
     tree::TerminalTree,
 };
-use crossterm::event::{self, Event, KeyEvent, KeyEventKind, KeyEventState, KeyModifiers};
+use crossterm::event::{
+    self, Event, KeyEvent, KeyEventKind, KeyEventState, KeyModifiers, MouseButton as CtMouseButton,
+    MouseEvent, MouseEventKind,
+};
 use dioxus_core::prelude::*;
 use std::{
     cell::RefCell,
@@ -380,6 +383,8 @@ impl<W: Write> Renderer<W> {
         if sync_paste {
             self.output
                 .set_paste(crate::input::paste_active(&self.dom))?;
+            self.output
+                .set_mouse(crate::input::mouse_active(&self.dom))?;
         }
         let dirty = self.tree.take_dirty();
         let changed = dirty || debug_commit || self.output.cursor != cursor;
@@ -607,6 +612,7 @@ pub fn run_with_options(app: fn() -> Element, config: impl Into<FrameOptions>) -
                         renderer.resize(columns, rows)?;
                     }
                     Event::Paste(s) => renderer.input(Input::Paste(s))?,
+                    Event::Mouse(event) => renderer.input(Input::Mouse(translate_mouse(event)))?,
                     Event::Key(event) => {
                         let kitty = renderer.output.kitty_active();
                         renderer.input(Input::Key(translate(event, kitty)))?;
@@ -639,6 +645,33 @@ pub fn run_with_options(app: fn() -> Element, config: impl Into<FrameOptions>) -
         cleanup::reraise(sig);
     }
     result
+}
+
+fn translate_mouse(event: MouseEvent) -> Mouse {
+    let map_button = |button| match button {
+        CtMouseButton::Left => MouseButton::Left,
+        CtMouseButton::Right => MouseButton::Right,
+        CtMouseButton::Middle => MouseButton::Middle,
+    };
+    let kind = match event.kind {
+        MouseEventKind::Down(button) => MouseKind::Down(map_button(button)),
+        MouseEventKind::Up(button) => MouseKind::Up(map_button(button)),
+        MouseEventKind::Drag(button) => MouseKind::Drag(map_button(button)),
+        MouseEventKind::Moved => MouseKind::Moved,
+        MouseEventKind::ScrollUp => MouseKind::ScrollUp,
+        MouseEventKind::ScrollDown => MouseKind::ScrollDown,
+        MouseEventKind::ScrollLeft => MouseKind::ScrollLeft,
+        MouseEventKind::ScrollRight => MouseKind::ScrollRight,
+    };
+    let m = event.modifiers;
+    Mouse {
+        kind,
+        x: usize::from(event.column),
+        y: usize::from(event.row),
+        shift: m.contains(KeyModifiers::SHIFT),
+        ctrl: m.contains(KeyModifiers::CONTROL),
+        meta: m.intersects(KeyModifiers::META | KeyModifiers::ALT),
+    }
 }
 
 // [spec:dtui:req:ink.input.keys]

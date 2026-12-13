@@ -24,29 +24,42 @@ Updated `SessionHandle::on_key` and `ComposerState::restore_draft` so pressing *
 ";
 
 pub(crate) const DEMO_STREAM_MD: &str = "\
-## Streaming Markdown via `markdawn` + `dioxus-ink`
+## Streaming `markdawn` — Rust & Silo
 
-Every chunk below is fed incrementally into `markdawn::Parser::push_str`, emitting keyed `CorrelationId` blocks rendered as native **Dioxus RSX** flexbox nodes.
-
-| Stage | Primitive | Behavior |
-| :--- | :--- | :--- |
-| Parse | `Parser::push_str` | Emits `Upsert` / `Delete` deltas |
-| Keying | `CorrelationId` | Patches only the provisional block |
-| Layout | `dioxus-ink` | Reflows live on terminal resize |
-
-- [x] Incremental streaming parser (`provisional` -> committed)
-- [x] Bokstav 24-bit truecolor `InkTheme`
-- [x] Live composer typing & prompt queueing mid-stream
+Incremental `markdawn::Parser::push_str` with live `ntreesitter` syntax highlighting:
 
 ```rust
-parser.push_str(chunk, &mut sink)?;
-for item in sink.into_items() {
-    apply_stream_delta(&mut blocks, item);
+pub fn apply_delta(blocks: &mut Vec<StreamBlock>, item: StreamItem<Node<()>>) {
+    match item {
+        StreamItem::Upsert(e) => upsert_block(blocks, e.id, e.node),
+        StreamItem::Delete { id } => blocks.retain(|b| b.id != id),
+    }
 }
 ```
 
-> [!NOTE]
-> Powered by [markdawn](https://github.com/necessary-nu/markdawn) and `dioxus-ink` incremental terminal rendering.
+```silo
+# Stack-typed countdown with algebraic effects
+:fn describe ( IntKind -> Str )
+  :match
+    | 0     => \"zero\"
+    | 1..10 => \"a few\"
+    | _     => \"many\"
+  :end
+:end
+
+:fn countdown ( IntKind -> ) +Console +Div
+  :loop
+    dup 0 <= :if drop :break :end
+    dup describe print
+    1 -
+  :end
+:end
+```
+
+| Stage | Engine | Behavior |
+| :--- | :--- | :--- |
+| Stream | `markdawn` | Keyed `CorrelationId` deltas |
+| Highlight | `ntreesitter` | Live `rust` + `silo` grammars |
 ";
 
 pub(crate) const APPROVAL_RESULT_MD: &str = "\
@@ -321,6 +334,17 @@ impl ComposerState {
         }
     }
 
+    pub(crate) fn set_cursor_col(&mut self, col: usize) {
+        let mut byte_idx = self.text.len();
+        for (i, (idx, _)) in self.text.char_indices().enumerate() {
+            if i == col {
+                byte_idx = idx;
+                break;
+            }
+        }
+        self.cursor = byte_idx;
+    }
+
     pub(crate) fn split_at_cursor(&self) -> (&str, &str, &str) {
         let idx = self.cursor.min(self.text.len());
         let before = &self.text[..idx];
@@ -488,6 +512,45 @@ impl SessionEngine {
         self.screen = Screen::Session;
         self.mode = Mode::AcceptEdits;
         self.toast = None;
+    }
+
+    pub(crate) fn handle_mouse_click_composer(&mut self, rel_x: usize) {
+        // Composer row has 1-cell left padding + "❯ " (2 cells) = 3-cell prefix.
+        let char_col = rel_x.saturating_sub(3);
+        self.composer.set_cursor_col(char_col);
+    }
+
+    pub(crate) fn handle_mouse_scroll(&mut self, up: bool) {
+        match self.screen {
+            Screen::Session => {
+                if up {
+                    self.viewing_turn = self.viewing_turn.saturating_sub(1);
+                } else {
+                    let max = self.turns.len().saturating_sub(1);
+                    self.viewing_turn = (self.viewing_turn + 1).min(max);
+                }
+            }
+            Screen::Approval | Screen::Palette => {
+                self.move_selection(if up { -1 } else { 1 });
+            }
+            Screen::Welcome => {}
+        }
+    }
+
+    pub(crate) fn click_approval_choice(&mut self, idx: usize) {
+        if self.screen == Screen::Approval && idx < APPROVAL_CHOICES.len() {
+            self.selected = idx;
+            self.handle_enter();
+        }
+    }
+
+    pub(crate) fn click_palette_item(&mut self, idx: usize) {
+        if self.screen == Screen::Palette {
+            let list = filtered_commands(&self.composer.text);
+            if let Some(entry) = list.get(idx) {
+                self.run_slash_command(entry.cmd);
+            }
+        }
     }
 
     pub(crate) fn handle_paste(&mut self, text: &str) {

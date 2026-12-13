@@ -107,6 +107,7 @@ pub struct Output<W: Write> {
     history: String,
     debug_group: Option<NodeId>,
     pub(super) paste: bool,
+    pub(super) mouse: bool,
     pub(crate) flush_pending: bool,
     pub(super) shutdown_steps: VecDeque<Vec<u8>>,
     pub(super) shutdown_flush_pending: bool,
@@ -186,6 +187,7 @@ impl<W: Write> Output<W> {
             history: String::new(),
             debug_group: None,
             paste: false,
+            mouse: false,
             kitty: kitty::KittyProtocol::default(),
             viewport: viewport::Viewport::new(options.columns, options.rows),
             clear: clear::ClearState::default(),
@@ -271,6 +273,19 @@ impl<W: Write> Output<W> {
                 b"\x1b[?2004l"
             })?;
             self.paste = enabled;
+            self.try_flush()?;
+        }
+        Ok(())
+    }
+
+    pub(crate) fn set_mouse(&mut self, enabled: bool) -> io::Result<()> {
+        if self.active && self.options.stdout_is_tty && self.mouse != enabled {
+            self.writer.write_all(if enabled {
+                b"\x1b[?1000h\x1b[?1002h\x1b[?1006h"
+            } else {
+                b"\x1b[?1006l\x1b[?1002l\x1b[?1000l"
+            })?;
+            self.mouse = enabled;
             self.try_flush()?;
         }
         Ok(())

@@ -47,6 +47,15 @@ pub(crate) fn BokstavCode() -> Element {
         use_hook(|| CopyValue::new(SessionEngine::new(initial_screen(), snapshot_mode)));
     let mut rev = use_signal(|| 0u64);
 
+    let home_ref = use_box_ref();
+    let branch_ref = use_box_ref();
+    let claim_ref = use_box_ref();
+    let mode_ref = use_box_ref();
+    let composer_ref = use_box_ref();
+    let tools_toggle_ref = use_box_ref();
+    let approval_refs = [use_box_ref(), use_box_ref(), use_box_ref()];
+    let palette_refs = [use_box_ref(), use_box_ref(), use_box_ref(), use_box_ref()];
+
     let anim_active = {
         let eng = engine.read();
         eng.screen == Screen::Welcome || eng.is_streaming()
@@ -64,6 +73,49 @@ pub(crate) fn BokstavCode() -> Element {
     });
     use_paste(true, move |text| {
         engine.write().handle_paste(&text);
+        rev += 1;
+    });
+    use_mouse(true, move |mouse| {
+        let mut eng = engine.write();
+        match mouse.kind {
+            MouseKind::ScrollUp => eng.handle_mouse_scroll(true),
+            MouseKind::ScrollDown => eng.handle_mouse_scroll(false),
+            MouseKind::Down(MouseButton::Left) => {
+                if home_ref.contains(mouse.x, mouse.y) {
+                    eng.switch_screen(Screen::Welcome);
+                } else if branch_ref.contains(mouse.x, mouse.y) {
+                    eng.switch_screen(Screen::Session);
+                } else if claim_ref.contains(mouse.x, mouse.y) {
+                    eng.switch_screen(Screen::Palette);
+                } else if mode_ref.contains(mouse.x, mouse.y) {
+                    eng.mode = eng.mode.next();
+                } else if eng.screen == Screen::Session
+                    && tools_toggle_ref.contains(mouse.x, mouse.y)
+                {
+                    eng.expanded_tools = !eng.expanded_tools;
+                } else if eng.screen == Screen::Approval {
+                    for (idx, choice) in approval_refs.iter().enumerate() {
+                        if choice.contains(mouse.x, mouse.y) {
+                            eng.click_approval_choice(idx);
+                            break;
+                        }
+                    }
+                } else if eng.screen == Screen::Palette
+                    && let Some(idx) = palette_refs
+                        .iter()
+                        .position(|item| item.contains(mouse.x, mouse.y))
+                {
+                    eng.click_palette_item(idx);
+                } else if eng.screen != Screen::Approval
+                    && let Some(bounds) = composer_ref.measure()
+                    && bounds.contains(mouse.x, mouse.y)
+                {
+                    let rel_x = mouse.x.saturating_sub(bounds.x.max(0) as usize);
+                    eng.handle_mouse_click_composer(rel_x);
+                }
+            }
+            _ => return,
+        }
         rev += 1;
     });
 
@@ -132,7 +184,7 @@ pub(crate) fn BokstavCode() -> Element {
 
     rsx! {
         column { width: cols, height: rows, background_color: GROUND, color: INK,
-            TopBar { project, branch, claim }
+            TopBar { project, branch, claim, nav_refs: [home_ref, branch_ref, claim_ref] }
             match active {
                 Screen::Welcome => rsx! { WelcomeView { cols, rows, spin_idx: anim.frame / 4 } },
                 Screen::Session => rsx! {
@@ -151,10 +203,11 @@ pub(crate) fn BokstavCode() -> Element {
                         queued_count,
                         spin_idx: anim.frame / 3,
                         toast,
+                        tools_toggle_ref,
                     }
                 },
                 Screen::Approval => rsx! {
-                    ApprovalView { cols, cmd: pending_cmd, selected, decision }
+                    ApprovalView { cols, cmd: pending_cmd, selected, decision, choice_refs: approval_refs }
                 },
                 Screen::Palette => rsx! { PaletteView { cols } },
             }
@@ -167,6 +220,7 @@ pub(crate) fn BokstavCode() -> Element {
                     empty,
                     placeholder: "Ask Bokstav anything, or type /demo to stream markdawn…",
                     hint: composer_hint,
+                    input_ref: composer_ref,
                 }
             }
             if active == Screen::Palette {
@@ -180,11 +234,12 @@ pub(crate) fn BokstavCode() -> Element {
                             label: item.desc,
                             hint: item.hint,
                             cmd_style: true,
+                            row_ref: palette_refs[idx],
                         }
                     }
                 }
             }
-            FooterBar { mode, context, hints: footer_hints }
+            FooterBar { mode, context, hints: footer_hints, mode_ref }
         }
     }
 }

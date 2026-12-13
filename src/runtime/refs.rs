@@ -86,6 +86,11 @@ impl BoxRef {
         (*self.current.try_peek().ok()?).map(|(_, bounds)| bounds)
     }
 
+    /// Returns true if the 0-based `(x, y)` cell falls inside this box's last laid-out bounds.
+    pub fn contains(self, x: usize, y: usize) -> bool {
+        self.measure().is_some_and(|m| m.contains(x, y))
+    }
+
     /// Subscribe to local geometry. Returns None before layout and after detach.
     pub fn metrics(self) -> Option<BoxMetrics> {
         *self.local.try_read().ok()?

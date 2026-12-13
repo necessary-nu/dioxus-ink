@@ -2153,4 +2153,33 @@ children (
             }
         )
     }
+
+    {
+        id ink-mouse-support
+        title "Add use_mouse hook, SGR mouse capture, hit-testing, and bokstav_code mouse demo"
+        kind @feat
+        sealed true
+        log (
+            {
+                at 2026-12-13T20:55:43.250223Z
+                author "brendan@necessary.nu"
+                kind @status
+                text "Todo → Doing (nplan start)"
+            }
+
+            {
+                at 2026-12-13T20:55:43.802803Z
+                author "brendan@necessary.nu"
+                kind @note
+                text "sealed — decomposition asserted complete (nplan seal)"
+            }
+
+            {
+                at 2026-12-13T21:07:56.942932Z
+                author "brendan@necessary.nu"
+                kind @status
+                text "Doing → Done (nplan complete)"
+            }
+        )
+    }
 )

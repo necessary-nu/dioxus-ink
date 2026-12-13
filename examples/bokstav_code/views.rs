@@ -4,7 +4,7 @@ use crate::{
     engine::{APPROVAL_CHOICES, Mode, StreamBlock, bokstav_markdown_theme},
 };
 use dioxus_ink::prelude::*;
-use markdawn::{InkOptions, InkRenderer};
+use markdawn::{Highlighter, InkOptions, InkRenderer};
 
 const SESSION_DIFF: &[(usize, &str, &str)] = &[
     (112, " ", "  pub fn on_key(&mut self, key: Key) -> Action {"),
@@ -110,18 +110,26 @@ fn Rule(width: usize, color: &'static str) -> Element {
 }
 
 #[component]
-pub(crate) fn TopBar(project: &'static str, branch: &'static str, claim: &'static str) -> Element {
+pub(crate) fn TopBar(
+    project: &'static str,
+    branch: &'static str,
+    claim: &'static str,
+    nav_refs: [BoxRef; 3],
+) -> Element {
+    let [home_ref, branch_ref, claim_ref] = nav_refs;
     rsx! {
         row { width: "100%", flex_shrink: 0, background_color: SURFACE, padding_x: 1,
-            text { color: ACCENT, bold: true, "bokstav" }
-            text { color: SUBTLE, " / " }
-            text { color: SOFT, "{project}" }
+            row { box_ref: home_ref,
+                text { color: ACCENT, bold: true, "bokstav" }
+                text { color: SUBTLE, " / " }
+                text { color: SOFT, "{project}" }
+            }
             spacer {}
             text { color: OK, "● macbook-pro · nrun" }
             text { color: SUBTLE, " │ " }
-            text { color: CYAN, "{branch}" }
+            row { box_ref: branch_ref, text { color: CYAN, "{branch}" } }
             text { color: SUBTLE, " │ " }
-            text { color: ACTION, "{claim}" }
+            row { box_ref: claim_ref, text { color: ACTION, "{claim}" } }
         }
     }
 }
@@ -196,6 +204,7 @@ pub(crate) fn ChoiceLine(
     label: &'static str,
     hint: &'static str,
     cmd_style: bool,
+    row_ref: BoxRef,
 ) -> Element {
     let bg = selected.then_some(PANEL);
     let key_color = if selected {
@@ -209,7 +218,7 @@ pub(crate) fn ChoiceLine(
     let caret = if selected { "❯ " } else { "  " };
     let padded_key = format!("{key_label:<key_width$}");
     rsx! {
-        row { width: "100%", background_color: bg, padding_x: 1,
+        row { box_ref: row_ref, width: "100%", background_color: bg, padding_x: 1,
             text { color: ACCENT, bold: true, "{caret}" }
             text { color: key_color, bold: true, "{padded_key}" }
             text { color: label_color, bold: selected, " {label}" }
@@ -228,11 +237,12 @@ pub(crate) fn Composer(
     empty: bool,
     placeholder: &'static str,
     hint: String,
+    input_ref: BoxRef,
 ) -> Element {
     rsx! {
         column { width: "100%", flex_shrink: 0,
             Rule { width, color: BORDER_STRONG }
-            row { width: "100%", padding_x: 1,
+            row { box_ref: input_ref, width: "100%", padding_x: 1,
                 text { color: ACCENT, bold: true, "❯ " }
                 if empty {
                     text { color: GROUND, background_color: ACCENT, " " }
@@ -251,11 +261,18 @@ pub(crate) fn Composer(
 }
 
 #[component]
-pub(crate) fn FooterBar(mode: Mode, context: String, hints: &'static str) -> Element {
+pub(crate) fn FooterBar(
+    mode: Mode,
+    context: String,
+    hints: &'static str,
+    mode_ref: BoxRef,
+) -> Element {
     let (label, fg, bg) = mode.badge();
     rsx! {
         row { width: "100%", flex_shrink: 0, padding_x: 1,
-            Chip { label, fg, bg }
+            row { box_ref: mode_ref, flex_shrink: 0,
+                Chip { label, fg, bg }
+            }
             row { flex_shrink: 0,
                 text { color: SOFT, " claude-opus-4-6 · markdawn" }
                 text { color: SUBTLE, " · " }
@@ -446,9 +463,12 @@ pub(crate) fn WelcomeView(cols: usize, rows: usize, spin_idx: u64) -> Element {
 
 #[component]
 fn StreamingMarkdown(blocks: Vec<StreamBlock>, streaming: bool) -> Element {
-    let renderer = InkRenderer::default()
+    let mut renderer = InkRenderer::default()
         .with_options(InkOptions::all())
         .with_theme(bokstav_markdown_theme());
+    if let Ok(highlighter) = Highlighter::new() {
+        renderer = renderer.with_highlighter(highlighter);
+    }
     rsx! {
         column { padding_left: 2, gap: 1, flex_shrink: 1,
             for block in blocks.iter() {
@@ -479,6 +499,7 @@ pub(crate) fn SessionView(
     queued_count: usize,
     spin_idx: u64,
     toast: Option<String>,
+    tools_toggle_ref: BoxRef,
 ) -> Element {
     let spinner = ["✶", "✸", "✹", "✺", "✹", "✷"][(spin_idx as usize) % 6];
     let block_count = blocks.len();
@@ -497,7 +518,7 @@ pub(crate) fn SessionView(
         column { flex_grow: 1, padding_x: 1, padding_top: 1, overflow_y: "hidden",
             PromptTurn { message: prompt, time, dimmed: false }
             if show_sample_tools {
-                row { padding_x: 1, margin_top: 1, flex_shrink: 0,
+                row { box_ref: tools_toggle_ref, padding_x: 1, margin_top: 1, flex_shrink: 0,
                     text { color: WARN, "✦ " }
                     text { color: SUBTLE, italic: true, "Thought for 2.4s — checked SessionHandle::on_key and ComposerState draft queue" }
                     spacer {}
@@ -554,6 +575,7 @@ pub(crate) fn ApprovalView(
     cmd: String,
     selected: usize,
     decision: Option<String>,
+    choice_refs: [BoxRef; 3],
 ) -> Element {
     let rule_w = cols.saturating_sub(2);
     rsx! {
@@ -609,6 +631,7 @@ pub(crate) fn ApprovalView(
                         label,
                         hint,
                         cmd_style: false,
+                        row_ref: choice_refs[index],
                     }
                 }
                 row { width: "100%", padding_x: 1, margin_top: 1,

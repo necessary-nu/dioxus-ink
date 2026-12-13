@@ -10,6 +10,18 @@ impl<W: Write> Output<W> {
         text.into_bytes()
     }
 
+    fn push_mode_teardown(&mut self) {
+        if self.mouse {
+            self.mouse = false;
+            self.shutdown_steps
+                .push_back(b"\x1b[?1006l\x1b[?1002l\x1b[?1000l".to_vec());
+        }
+        if self.paste {
+            self.paste = false;
+            self.shutdown_steps.push_back(b"\x1b[?2004l".to_vec());
+        }
+    }
+
     // [spec:dtui:req:ink.host.cleanup]
     pub(crate) fn prepare_shutdown(&mut self) {
         if !self.active {
@@ -21,10 +33,7 @@ impl<W: Write> Output<W> {
         self.kitty.pop(&mut kitty_pop);
         let kitty_bytes = (!kitty_pop.is_empty()).then(|| kitty_pop.into_bytes());
         if self.options.debug && !self.options.interactive {
-            if self.paste {
-                self.paste = false;
-                self.shutdown_steps.push_back(b"\x1b[?2004l".to_vec());
-            }
+            self.push_mode_teardown();
             if let Some(pop) = kitty_bytes {
                 self.shutdown_steps.push_back(pop);
             }
@@ -37,10 +46,7 @@ impl<W: Write> Output<W> {
                     self.shutdown_steps.push_back(ret.into_bytes());
                 }
             }
-            if self.paste {
-                self.paste = false;
-                self.shutdown_steps.push_back(b"\x1b[?2004l".to_vec());
-            }
+            self.push_mode_teardown();
             if let Some(pop) = kitty_bytes {
                 self.shutdown_steps.push_back(pop);
             }
@@ -51,10 +57,7 @@ impl<W: Write> Output<W> {
                 self.shutdown_steps.push_back(b"\x1b[?25h".to_vec());
             }
         } else {
-            if self.paste {
-                self.paste = false;
-                self.shutdown_steps.push_back(b"\x1b[?2004l".to_vec());
-            }
+            self.push_mode_teardown();
             if let Some(pop) = kitty_bytes {
                 self.shutdown_steps.push_back(pop);
             }

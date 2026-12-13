@@ -173,6 +173,18 @@ pub struct Metrics {
     pub client_height: usize,
 }
 
+impl Metrics {
+    /// Returns true if the 0-based `(x, y)` terminal cell falls inside this box.
+    pub fn contains(&self, x: usize, y: usize) -> bool {
+        let x = x as i32;
+        let y = y as i32;
+        x >= self.x
+            && y >= self.y
+            && x < self.x.saturating_add(self.width as i32)
+            && y < self.y.saturating_add(self.height as i32)
+    }
+}
+
 #[derive(Clone, Copy)]
 pub(crate) struct Clip {
     pub left: i32,

@@ -1,3 +1,6 @@
+[profile.dev.build-override]
+opt-level = 3
+
 [package]
 name = "dioxus-ink"
 version = "0.1.0"
@@ -17,7 +20,8 @@ rustix = { version = "1", default-features = false, features = ["std", "termios"
 
 [dev-dependencies]
 dioxus-renderer-oracle = { git = "https://github.com/necessary-nu/dioxus", rev = "a7e08e3bb3baef67f42d3e75d06dfd3a486f3353" }
-markdawn = { git = "https://github.com/necessary-nu/markdawn", rev = "52a3bc16932578d55e56c7af49f0ccc34d2d0904", default-features = false, features = ["dioxus-ink"] }
+markdawn = { git = "https://github.com/necessary-nu/markdawn", rev = "52a3bc16932578d55e56c7af49f0ccc34d2d0904", default-features = false, features = ["dioxus-ink", "highlight"] }
+ntreesitter-catalog = { git = "https://github.com/necessary-nu/ntreesitter", rev = "4cb2eaffb2569b3f881fa95659cf2852c164520c", default-features = false, features = ["rust", "silo"] }
 
 [[example]]
 name = "status"

@@ -78,7 +78,8 @@ fn screen_mode_theme_and_command_helpers() {
     assert_eq!(filtered_commands("/").len(), COMMANDS.len());
     assert_eq!(filtered_commands("/zzz").len(), COMMANDS.len());
 
-    assert!(build_markdown_response("demo please").contains("Parser::push_str"));
+    assert!(build_markdown_response("demo please").contains("apply_delta"));
+    assert!(build_markdown_response("demo please").contains(":fn countdown"));
     assert!(build_markdown_response("hello").contains("hello"));
 }
 
@@ -192,7 +193,7 @@ fn streaming_markdawn_turn_queue_and_esc_cancel() -> io::Result<()> {
     assert!(queued.contains("1 queued prompt"));
     assert!(queued.contains("Queued prompt"));
 
-    for step in 1..=50u64 {
+    for step in 61..=110u64 {
         view.tick(Duration::from_millis(step * 45))?;
     }
     let next_turn = view.frame.plain();
@@ -238,8 +239,9 @@ fn session_tools_toggle_and_slash_commands() -> io::Result<()> {
         view.tick(Duration::from_millis(step * 45))?;
     }
     let demo = view.frame.plain();
-    assert!(demo.contains("Streaming Markdown via markdawn + dioxus-ink"));
-    assert!(demo.contains("Parser::push_str"));
+    assert!(demo.contains("Streaming markdawn — Rust & Silo"));
+    assert!(demo.contains("pub fn apply_delta"));
+    assert!(demo.contains(":fn countdown"));
     assert!(demo.contains("Done ·"));
 
     type_text(&mut view, "/clear")?;
@@ -283,7 +285,7 @@ fn approval_gate_confirm_reject_and_compact_viewport() -> io::Result<()> {
 
     view.input(Input::Key(Key::press(KeyCode::Char('2'))))?;
     view.input(Input::Key(Key::press(KeyCode::Enter)))?;
-    for step in 1..=50u64 {
+    for step in 61..=110u64 {
         view.tick(Duration::from_millis(step * 45))?;
     }
     let after = view.frame.plain();
@@ -427,7 +429,8 @@ fn live_resize_reflows_streaming_markdawn_layout() -> io::Result<()> {
     for step in 1..=60u64 {
         view.tick(Duration::from_millis(step * 45))?;
     }
-    assert!(view.frame.plain().contains("Parser::push_str"));
+    assert!(view.frame.plain().contains("pub fn apply_delta"));
+    assert!(view.frame.plain().contains(":fn countdown"));
 
     view.resize(96, 28)?;
     let narrow = view.frame.plain();
@@ -438,7 +441,7 @@ fn live_resize_reflows_streaming_markdawn_layout() -> io::Result<()> {
     view.resize(136, 38)?;
     let wide = view.frame.plain();
     assert_eq!(view.frame.rows.len(), 38);
-    assert!(wide.contains("Streaming Markdown via markdawn + dioxus-ink"));
+    assert!(wide.contains("Streaming markdawn — Rust & Silo"));
 
     view.unmount()?;
     Ok(())
@@ -465,6 +468,75 @@ fn session_engine_tick_and_release_key_guards() -> io::Result<()> {
 
     view.input(Input::Key(alt_key('4')))?;
     assert!(view.frame.plain().contains("◈ nplan client.tui"));
+
+    view.unmount()?;
+    Ok(())
+}
+
+fn find_cell(frame: &dioxus_ink::Frame, needle: &str) -> (usize, usize) {
+    for (y, row) in frame.rows.iter().enumerate() {
+        let line: String = row.iter().map(|c| c.symbol.as_str()).collect();
+        if let Some(byte_x) = line.find(needle) {
+            let x = line[..byte_x].chars().count();
+            return (x, y);
+        }
+    }
+    panic!("could not find {needle:?} in frame:\n{}", frame.plain());
+}
+
+#[test]
+fn mouse_clicks_and_wheel_controls() -> io::Result<()> {
+    let mut view = mount_view(136, 38)?;
+
+    let (mx, my) = find_cell(&view.frame, "▸ plan mode");
+    view.input(Input::Mouse(Mouse::down(MouseButton::Left, mx + 2, my)))?;
+    assert!(view.frame.plain().contains("▸▸ accept edits"));
+
+    type_text(&mut view, "hello world")?;
+    let (cx, cy) = find_cell(&view.frame, "hello world");
+    view.input(Input::Mouse(Mouse::down(MouseButton::Left, cx + 5, cy)))?;
+    view.input(Input::Key(Key::press(KeyCode::Char('!'))))?;
+    assert!(view.frame.plain().contains("hello! world"));
+
+    let (px, py) = find_cell(&view.frame, "nplan: 4 ready");
+    view.input(Input::Mouse(Mouse::down(MouseButton::Left, px + 1, py)))?;
+    assert!(view.frame.plain().contains("◈ nplan client.tui"));
+
+    view.input(Input::Mouse(Mouse::scroll_down(10, 10)))?;
+    assert!(view.frame.plain().contains("❯ /plan"));
+    view.input(Input::Mouse(Mouse::scroll_up(10, 10)))?;
+    assert!(view.frame.plain().contains("❯ /demo"));
+
+    let (dx, dy) = find_cell(&view.frame, "❯ /demo");
+    view.input(Input::Mouse(Mouse::down(MouseButton::Left, dx + 1, dy)))?;
+    for step in 1..=60u64 {
+        view.tick(Duration::from_millis(step * 45))?;
+    }
+    assert!(view.frame.plain().contains("pub fn apply_delta"));
+    assert!(view.frame.plain().contains(":fn countdown"));
+    assert!(view.frame.plain().contains("turn 2/2"));
+
+    view.input(Input::Mouse(Mouse::scroll_up(20, 10)))?;
+    assert!(view.frame.plain().contains("turn 1/2"));
+    let (tx, ty) = find_cell(&view.frame, "Thought for 2.4s");
+    view.input(Input::Mouse(Mouse::down(MouseButton::Left, tx + 2, ty)))?;
+    assert!(view.frame.plain().contains("2 tool calls collapsed"));
+
+    view.input(Input::Key(Key::press(KeyCode::Function(3))))?;
+    let (ax, ay) = find_cell(&view.frame, "2. Yes, and don't ask again");
+    view.input(Input::Mouse(Mouse::down(MouseButton::Left, ax + 3, ay)))?;
+    for step in 61..=110u64 {
+        view.tick(Duration::from_millis(step * 45))?;
+    }
+    assert!(
+        view.frame
+            .plain()
+            .contains("Wire Fixtures & Integration Complete")
+    );
+
+    let (hx, hy) = find_cell(&view.frame, "bokstav");
+    view.input(Input::Mouse(Mouse::down(MouseButton::Left, hx + 1, hy)))?;
+    assert!(view.frame.plain().contains("Welcome back, Brendan"));
 
     view.unmount()?;
     Ok(())

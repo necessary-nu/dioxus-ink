@@ -1,4 +1,4 @@
-use super::{Key, use_focus_manager};
+use super::{Key, Mouse, use_focus_manager};
 use crate::runtime::use_stdin;
 use dioxus_core::prelude::*;
 use std::{
@@ -35,6 +35,7 @@ impl From<bool> for InputOptions {
 pub(super) enum Target {
     Key(Callback<Key>),
     Paste(Callback<String>),
+    Mouse(Callback<Mouse>),
 }
 
 struct Entry {
@@ -128,6 +129,13 @@ impl Registry {
             .any(|entry| matches!(entry.target, Target::Paste(_)))
     }
 
+    pub(super) fn has_mouse(&self) -> bool {
+        self.entries
+            .borrow()
+            .iter()
+            .any(|entry| matches!(entry.target, Target::Mouse(_)))
+    }
+
     pub(super) fn finish_commit(&self) {
         for entry in self.entries.borrow_mut().iter_mut() {
             entry.fresh = false;
@@ -181,6 +189,12 @@ fn use_listener(options: InputOptions, target: Target) {
 pub fn use_paste(options: impl Into<InputOptions>, mut handler: impl FnMut(String) + 'static) {
     let callback = use_callback(move |text| crate::runtime::discrete_updates(|| handler(text)));
     use_listener(options.into(), Target::Paste(callback));
+}
+
+/// Subscribe to terminal mouse events (enables SGR 1006 mouse capture while active).
+pub fn use_mouse(options: impl Into<InputOptions>, mut handler: impl FnMut(Mouse) + 'static) {
+    let callback = use_callback(move |mouse| crate::runtime::discrete_updates(|| handler(mouse)));
+    use_listener(options.into(), Target::Mouse(callback));
 }
 
 // [spec:dtui:req:ink.input.keys]

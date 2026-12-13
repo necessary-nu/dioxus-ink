@@ -559,6 +559,7 @@ impl<W: Write> Renderer<W> {
 
         let _ = self.stdin.settle();
         let _ = self.output.set_paste(false);
+        let _ = self.output.set_mouse(false);
 
         let mut error_tree = crate::tree::TerminalTree::default();
         let mut error_dom =

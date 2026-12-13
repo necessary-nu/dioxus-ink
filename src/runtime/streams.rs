@@ -1,6 +1,6 @@
 use super::Renderer;
 use crate::input::{
-    DecodedEvent, Input, InputParser, PENDING_ESCAPE_DELAY, decode_event, decode_key,
+    DecodedEvent, Input, InputParser, PENDING_ESCAPE_DELAY, decode_event_with_mouse, decode_key,
 };
 use dioxus_core::prelude::ReadableExt;
 use std::{
@@ -91,13 +91,23 @@ pub(super) struct InputDecoder {
 }
 
 impl InputDecoder {
+    #[cfg(test)]
     pub(super) fn push(&mut self, chunk: &str, now: Duration) -> Vec<DecodedEvent> {
+        self.push_with_mouse(chunk, now, false)
+    }
+
+    pub(super) fn push_with_mouse(
+        &mut self,
+        chunk: &str,
+        now: Duration,
+        mouse_active: bool,
+    ) -> Vec<DecodedEvent> {
         self.flush_at = None;
         let events = self
             .parser
             .push(chunk)
             .into_iter()
-            .map(decode_event)
+            .map(|event| decode_event_with_mouse(event, mouse_active))
             .collect();
         if self.parser.has_pending_escape() {
             self.flush_at = Some(now.saturating_add(PENDING_ESCAPE_DELAY));
@@ -145,7 +155,11 @@ impl<W: Write> Renderer<W> {
         let now = self.frames.now();
         let mut dispatched = false;
         let _priority = super::priority::enter(super::EventPriority::Discrete);
-        for event in self.input_decoder.push(&chunk, now) {
+        let mouse_active = crate::input::mouse_active(&self.dom);
+        for event in self
+            .input_decoder
+            .push_with_mouse(&chunk, now, mouse_active)
+        {
             if self.exited() {
                 break;
             }
