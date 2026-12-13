@@ -185,6 +185,13 @@ impl_evidence (
     ), rule_versions_seen (
         {id dtui:req:ink.host.incremental, version 0}
     )}
+    {id ink.layout.border-colors, covered_rules (
+        dtui:req:ink.layout.border-colors
+    ), covered_claims (
+        {impl_name rust, rule dtui:req:ink.layout.border-colors}
+    ), rule_versions_seen (
+        {id dtui:req:ink.layout.border-colors, version 0}
+    )}
     {id ink.layout.custom, covered_rules (
         dtui:req:ink.layout.custom
     ), covered_claims (

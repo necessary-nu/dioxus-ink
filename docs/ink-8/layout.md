@@ -162,17 +162,17 @@ Ink 8.0.0 · [styles.js](https://unpkg.com/ink@8.0.0/build/styles.js) · [render
 | `Box.borderBottom` | Bottom visibility. On when bordered. | `border_bottom` | Mapped | [S085](observations.md#s085) |
 | `Box.borderLeft` | Left visibility. On when bordered. | `border_left` | Mapped | [S086](observations.md#s086) |
 | `Box.borderColor` | All sides foreground. No explicit color by default. | `border_color` | Mapped | [borders](cases.md#borders) |
-| `Box.borderTopColor` | Top foreground. Overrides borderColor. | `border_top_color` | Mapped | — |
-| `Box.borderRightColor` | Right foreground. Overrides borderColor. | `border_right_color` | Mapped | — |
-| `Box.borderBottomColor` | Bottom foreground. Overrides borderColor. | `border_bottom_color` | Mapped | — |
-| `Box.borderLeftColor` | Left foreground. Overrides borderColor. | `border_left_color` | Mapped | — |
-| `Box.borderBackgroundColor` | All sides background. No explicit color by default. | `border_background_color` | Mapped | — |
-| `Box.borderTopBackgroundColor` | Top background. Overrides borderBackgroundColor. | `border_top_background_color` | Mapped | — |
-| `Box.borderRightBackgroundColor` | Right background. Overrides borderBackgroundColor. | `border_right_background_color` | Mapped | — |
-| `Box.borderBottomBackgroundColor` | Bottom background. Overrides borderBackgroundColor. | `border_bottom_background_color` | Mapped | — |
-| `Box.borderLeftBackgroundColor` | Left background. Overrides borderBackgroundColor. | `border_left_background_color` | Mapped | — |
-| `Box.borderDimColor` | All sides dimming. Off by default. | `border_dim_color` | Mapped | — |
-| `Box.borderTopDimColor` | Top dimming. Overrides borderDimColor. | `border_top_dim_color` | Mapped | — |
-| `Box.borderRightDimColor` | Right dimming. Overrides borderDimColor. | `border_right_dim_color` | Mapped | — |
-| `Box.borderBottomDimColor` | Bottom dimming. Overrides borderDimColor. | `border_bottom_dim_color` | Mapped | — |
-| `Box.borderLeftDimColor` | Left dimming. Overrides borderDimColor. | `border_left_dim_color` | Mapped | — |
+| `Box.borderTopColor` | Top foreground. Overrides borderColor. | `border_top_color` | Mapped | [border-colors](cases.md#border-colors) |
+| `Box.borderRightColor` | Right foreground. Overrides borderColor. | `border_right_color` | Mapped | [border-colors](cases.md#border-colors) |
+| `Box.borderBottomColor` | Bottom foreground. Overrides borderColor. | `border_bottom_color` | Mapped | [border-colors](cases.md#border-colors) |
+| `Box.borderLeftColor` | Left foreground. Overrides borderColor. | `border_left_color` | Mapped | [border-colors](cases.md#border-colors) |
+| `Box.borderBackgroundColor` | All sides background. No explicit color by default. | `border_background_color` | Mapped | [border-colors](cases.md#border-colors) |
+| `Box.borderTopBackgroundColor` | Top background. Overrides borderBackgroundColor. | `border_top_background_color` | Mapped | [border-colors](cases.md#border-colors) |
+| `Box.borderRightBackgroundColor` | Right background. Overrides borderBackgroundColor. | `border_right_background_color` | Mapped | [border-colors](cases.md#border-colors) |
+| `Box.borderBottomBackgroundColor` | Bottom background. Overrides borderBackgroundColor. | `border_bottom_background_color` | Mapped | [border-colors](cases.md#border-colors) |
+| `Box.borderLeftBackgroundColor` | Left background. Overrides borderBackgroundColor. | `border_left_background_color` | Mapped | [border-colors](cases.md#border-colors) |
+| `Box.borderDimColor` | All sides dimming. Off by default. | `border_dim_color` | Mapped | [border-colors](cases.md#border-colors) |
+| `Box.borderTopDimColor` | Top dimming. Overrides borderDimColor. | `border_top_dim_color` | Mapped | [border-colors](cases.md#border-colors) |
+| `Box.borderRightDimColor` | Right dimming. Overrides borderDimColor. | `border_right_dim_color` | Mapped | [border-colors](cases.md#border-colors) |
+| `Box.borderBottomDimColor` | Bottom dimming. Overrides borderDimColor. | `border_bottom_dim_color` | Mapped | [border-colors](cases.md#border-colors) |
+| `Box.borderLeftDimColor` | Left dimming. Overrides borderDimColor. | `border_left_dim_color` | Mapped | [border-colors](cases.md#border-colors) |

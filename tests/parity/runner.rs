@@ -47,6 +47,10 @@ const CASES: &[(&str, &str)] = &[
         "spans",
         "nested text decorations, foreground and background colors",
     ),
+    (
+        "border-colors",
+        "per-side foreground, background, dimming and removal",
+    ),
     ("static", "Static, reactive children and final pipe output"),
     (
         "incremental",

@@ -20,6 +20,7 @@ Each row links to the two programs. [Shared live controls](../../tests/parity/sc
 | <a name="truncate"></a>`truncate` | [JS](../../tests/parity/compare.mjs#L91) | [Rust](../../tests/parity/scenes.rs#L60) | All four truncation names on two lines at width six. |
 | <a name="borders"></a>`borders` | [JS](../../tests/parity/compare.mjs#L100) | [Rust](../../tests/parity/scenes.rs#L70) | Eight border presets in red with bottom disabled. Compares styled terminal cells. |
 | <a name="spans"></a>`spans` | [JS](../../tests/parity/compare.mjs#L118) | [Rust](../../tests/parity/scenes.rs#L80) | Nested red and blue foregrounds, yellow background and all six text decorations. |
+| <a name="border-colors"></a>`border-colors` | [JS](../../tests/parity/compare.mjs#L131) | [Rust](../../tests/parity/scenes.rs#L80) | Compare styled cells on all four sides and corners, explicit false dimming and restoration of global styles after removing side overrides. |
 | <a name="static"></a>`static` | [JS](../../tests/parity/compare.mjs#L265) | [Rust](../../tests/parity/scenes.rs#L89) | Append jobs in a pipe and check the final live text. |
 | <a name="keys"></a>`keys` | [JS](../../tests/parity/compare.mjs#L189) | [Rust](../../tests/parity/scenes.rs#L199) | Inactive listener, uppercase A, opted-out Ctrl+C, repeat, release and multiline paste. Rust injects decoded events. |
 | <a name="kitty"></a>`kitty` | [JS](../../tests/parity/compare.mjs#L285) | [Rust](../../tests/parity/scenes.rs#L271) | Push mask 11 and pop it on exit. No support query, timeout or flag selection on the Rust side. |

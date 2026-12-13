@@ -128,6 +128,43 @@ const renderCases = {
         ),
 };
 
+async function borderColors() {
+    const frame = (stage) => box({
+        borderStyle: 'single',
+        width: 5,
+        height: 3,
+        borderColor: 'cyan',
+        borderBackgroundColor: 'magenta',
+        borderDimColor: stage !== 2,
+        ...(stage > 0 && stage < 4 ? {
+            borderTopColor: 'red',
+            borderRightColor: 'yellow',
+            borderBottomColor: 'green',
+            borderLeftColor: 'blue',
+            borderTopBackgroundColor: 'blue',
+            borderRightBackgroundColor: 'red',
+            borderBottomBackgroundColor: 'yellow',
+            borderLeftBackgroundColor: 'green',
+            borderTopDimColor: stage === 2,
+            borderRightDimColor: stage >= 2,
+            borderBottomDimColor: stage >= 2,
+            borderLeftDimColor: stage === 2,
+        } : {}),
+    }, text('x'));
+    const snapshots = [];
+    await observe(frame(0), { debug: true }, async (state, instance) => {
+        await instance.waitUntilRenderFlush();
+        snapshots.push(state.out);
+        for (let stage = 1; stage <= 4; stage++) {
+            state.out = '';
+            instance.rerender(frame(stage));
+            await instance.waitUntilRenderFlush();
+            snapshots.push(state.out);
+        }
+    });
+    return snapshots.join('\n');
+}
+
 async function observe(element, options = {}, drive = async () => {}) {
     const stdin = Object.assign(new PassThrough(), {
         isTTY: true,
@@ -694,6 +731,11 @@ async function compare() {
         const render = async (s) => (styled ? terminal([s]) : s.normalize('NFC'));
         emit(name, await render(fixture()), await render(rust(name)));
     }
+    emit(
+        'border-colors',
+        await terminal([await borderColors()]),
+        await terminal([rust('border-colors')]),
+    );
     for (const fn of [metrics, keys, focus, clock, custom, insets]) emit(fn.name, await fn(), rust(fn.name));
     emit(
         'accessibility',

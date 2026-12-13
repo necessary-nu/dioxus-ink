@@ -168,6 +168,122 @@ fn borders() -> Element {
     }
 }
 
+fn border_colors() -> Element {
+    let mut step = use_signal(|| 0u8);
+    use_input(true, move |_| step += 1);
+    let stage = step();
+    let sides = (1..=3).contains(&stage);
+    rsx! {
+        row {
+            width: 5, height: 3, border_style: "single",
+            border_color: "cyan", border_background_color: "magenta", border_dim_color: stage != 2,
+            border_top_color: sides.then_some("red"),
+            border_right_color: sides.then_some("yellow"),
+            border_bottom_color: sides.then_some("green"),
+            border_left_color: sides.then_some("blue"),
+            border_top_background_color: sides.then_some("blue"),
+            border_right_background_color: sides.then_some("red"),
+            border_bottom_background_color: sides.then_some("yellow"),
+            border_left_background_color: sides.then_some("green"),
+            border_top_dim_color: sides.then_some(stage == 2),
+            border_right_dim_color: sides.then_some(stage >= 2),
+            border_bottom_dim_color: sides.then_some(stage >= 2),
+            border_left_dim_color: sides.then_some(stage == 2),
+            text { "x" }
+        }
+    }
+}
+
+// [spec:dtui:req:ink.layout.border-colors]
+fn border_frames(mut observe: impl FnMut(&dioxus_tui::Frame)) -> io::Result<()> {
+    let mut view = Renderer::mount(
+        VirtualDom::new(border_colors),
+        io::sink(),
+        Options {
+            columns: 20,
+            ..Options::default()
+        },
+    )?;
+    observe(&view.frame);
+    for _ in 1..=4 {
+        view.input(Input::Key(Key::press(KeyCode::Enter)))?;
+        observe(&view.frame);
+    }
+    view.unmount()?;
+    Ok(())
+}
+
+// [spec:dtui:req:ink.layout.border-colors/test]
+#[test]
+fn border_overrides_restore_global_colors() -> Result<(), String> {
+    struct Snapshots {
+        styles: Vec<Vec<dioxus_tui::TextStyle>>,
+    }
+
+    fn capture(points: &[(usize, usize)]) -> Snapshots {
+        let mut styles = Vec::new();
+        border_frames(|frame| {
+            styles.push(
+                points
+                    .iter()
+                    .map(|&(x, y)| frame.rows[y][x].style.clone())
+                    .collect(),
+            );
+        })
+        .unwrap();
+        Snapshots { styles }
+    }
+
+    fn verify(Snapshots { styles }: Snapshots) -> Result<(), String> {
+        if styles.len() != 5 {
+            return Err(format!("expected five border states, got {}", styles.len()));
+        }
+        let sides = [
+            ("red", "blue"),
+            ("yellow", "red"),
+            ("green", "yellow"),
+            ("blue", "green"),
+        ];
+        for (stage, frame) in styles.iter().enumerate() {
+            if frame.len() != 8 {
+                return Err(format!(
+                    "stage {stage} expected four sides and four corners"
+                ));
+            }
+            for (style, side) in frame.iter().zip([0, 0, 0, 1, 2, 2, 2, 3]) {
+                let (fg, bg) = if stage == 0 || stage == 4 {
+                    ("cyan", "magenta")
+                } else {
+                    sides[side]
+                };
+                let dim = match stage {
+                    1 => false,
+                    3 => side == 1 || side == 2,
+                    _ => true,
+                };
+                if style.color.as_deref() != Some(fg)
+                    || style.background.as_deref() != Some(bg)
+                    || style.dim != dim
+                {
+                    return Err(format!("stage {stage}, side {side} got {style:?}"));
+                }
+            }
+        }
+        Ok(())
+    }
+
+    verify(capture(&[
+        (0, 0),
+        (2, 0),
+        (4, 0),
+        (4, 1),
+        (4, 2),
+        (2, 2),
+        (0, 2),
+        (0, 1),
+    ]))
+}
+
 fn spans() -> Element {
     rsx! {
         text { color: "red", bold: true, "R"
@@ -519,6 +635,12 @@ pub fn run(name: &str) -> io::Result<()> {
         "truncate" => (truncate, 6),
         "borders" => (borders, 6),
         "spans" => (spans, 6),
+        "border-colors" => {
+            let mut rows = Vec::new();
+            border_frames(|frame| rows.extend(frame.lines(true)))?;
+            print!("{}", rows.join("\n"));
+            return io::stdout().flush();
+        }
         "metrics" => return metrics(),
         "window" => return window(),
         "focus" => return focus(),
