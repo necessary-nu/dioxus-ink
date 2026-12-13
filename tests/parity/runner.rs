@@ -32,6 +32,7 @@ mod pipe;
 mod raw;
 mod reader_live;
 mod reader_order;
+mod recovery;
 mod refs;
 mod render_string;
 mod resume;
@@ -231,6 +232,10 @@ const CASES: &[(&str, &str)] = &[
         "useApp.suspendTerminal manual handle, repeated resume, repaint flush, scope disposal and nested rejection",
     ),
     (
+        "recovery",
+        "useApp.suspendTerminal failure recovery across callback errors, begin/end handoff write and raw-mode failures, next draw and final terminal state",
+    ),
+    (
         "buffers",
         "alternate screen eligibility, teardown writes, cursor and primary scrollback",
     ),
@@ -412,6 +417,7 @@ const RUNNERS: &[(&str, fn() -> std::io::Result<()>)] = &[
     ("clear", clear::run),
     ("suspend", suspend::run),
     ("resume", resume::run),
+    ("recovery", recovery::run),
     ("sync", sync::run),
     ("raw", raw::run),
     ("focus-identity", focus_identity::run),

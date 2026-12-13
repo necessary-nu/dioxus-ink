@@ -1,6 +1,6 @@
 use super::{
-    App, Completion, FinishFn, Host, NESTED_SUSPEND_ERROR, PendingRequest, PendingResume, Queue,
-    Renderer, SuspendFuture,
+    App, Completion, Host, NESTED_SUSPEND_ERROR, PendingRequest, PendingResume, Queue, Renderer,
+    ResolveFn, SuspendFuture,
 };
 use dioxus_core::prelude::ReadableExt;
 use std::{
@@ -116,7 +116,9 @@ impl Queue {
         let slot = Completion::new();
         let ok_slot = slot.clone();
         state.pending_resume = Some(PendingResume {
-            finish: Some(Box::new(move || Completion::resolve(&ok_slot, Ok(())))),
+            finish: Some(Box::new(move |result| {
+                Completion::resolve(&ok_slot, result)
+            })),
         });
         SuspendFuture::managed(slot)
     }
@@ -168,7 +170,7 @@ impl<W: Write> Renderer<W> {
         let Some(mut pending) = self.suspend.take_pending_resume() else {
             return Ok(());
         };
-        let finish: FinishFn = pending.finish.take().unwrap_or_else(|| Box::new(|| {}));
+        let finish: ResolveFn = pending.finish.take().unwrap_or_else(|| Box::new(|_| {}));
         self.complete_interactive_resume(finish)?;
         if !self.exit.is_started() && !self.is_suspended() {
             self.dom.render_immediate(&mut self.tree);

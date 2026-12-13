@@ -219,6 +219,7 @@ impl<W: Write> Output<W> {
         Ok(output)
     }
 
+    // [spec:dtui:req:ink.runtime.recovery]
     pub fn resume(&mut self) -> io::Result<()> {
         if self.active {
             return Ok(());
@@ -227,22 +228,38 @@ impl<W: Write> Output<W> {
         self.clear.reset();
         self.shutdown_steps.clear();
         self.shutdown_flush_pending = false;
+        let mut first_error: Option<io::Error> = None;
         if self.options.interactive {
-            if self.options.alternate_screen {
-                self.writer.write_all(b"\x1b[?1049h")?;
+            if self.options.alternate_screen
+                && let Err(error) = self.writer.write_all(b"\x1b[?1049h")
+            {
+                first_error.get_or_insert(error);
             }
             if self.options.stdout_is_tty
                 && (self.options.alternate_screen
                     || (!self.options.live_reader() && !self.options.debug))
+                && let Err(error) = self.writer.write_all(b"\x1b[?25l")
             {
-                self.writer.write_all(b"\x1b[?25l")?;
+                first_error.get_or_insert(error);
             }
-            if self.options.alternate_screen && !self.options.debug {
-                self.writer.write_all(self.history.as_bytes())?;
+            if self.options.alternate_screen
+                && !self.options.debug
+                && !self.history.is_empty()
+                && let Err(error) = self.writer.write_all(self.history.as_bytes())
+            {
+                first_error.get_or_insert(error);
             }
-            self.kitty.restore(&mut self.writer)?;
+            if let Err(error) = self.kitty.restore(&mut self.writer) {
+                first_error.get_or_insert(error);
+            }
         }
-        self.try_flush()
+        if let Err(error) = self.try_flush() {
+            first_error.get_or_insert(error);
+        }
+        match first_error {
+            Some(error) => Err(error),
+            None => Ok(()),
+        }
     }
 
     // [spec:dtui:req:ink.input.paste]
@@ -442,6 +459,10 @@ impl<W: Write> Output<W> {
         let columns_changed = self.viewport.last_columns != self.options.columns;
         self.viewport.last_rows = viewport_rows;
         self.viewport.last_columns = self.options.columns;
+        let prev_live = (!permanent.is_empty()).then(|| self.live.clone());
+        let prev_cursor_row = self.cursor_row;
+        let prev_trailing_newline = self.viewport.trailing_newline;
+        let prev_displayed_cursor = self.viewport.displayed_cursor;
         let mut out = String::new();
         let same = self.live == lines
             && self.viewport.trailing_newline == next_trailing_newline
@@ -450,15 +471,23 @@ impl<W: Write> Output<W> {
             self.viewport.has_rendered_static = true;
             self.erase(&mut out);
             out.push_str(permanent);
-            if self.options.alternate_screen {
-                self.history.push_str(permanent);
-            }
         }
         if self.options.interactive && (!permanent.is_empty() || !same) {
             self.redraw(&mut out, &lines, cursor, columns_changed);
         }
-        if !out.is_empty() {
-            self.synchronized(|output| output.writer.write_all(out.as_bytes()))?;
+        if !out.is_empty()
+            && let Err(error) = self.synchronized(|output| output.writer.write_all(out.as_bytes()))
+        {
+            if let Some(live) = prev_live {
+                self.live = live;
+            }
+            self.cursor_row = prev_cursor_row;
+            self.viewport.trailing_newline = prev_trailing_newline;
+            self.viewport.displayed_cursor = prev_displayed_cursor;
+            return Err(error);
+        }
+        if !permanent.is_empty() && self.options.alternate_screen {
+            self.history.push_str(permanent);
         }
         self.live = lines;
         self.cursor = cursor;
@@ -556,13 +585,14 @@ impl<W: Write> Output<W> {
         self.viewport.displayed_cursor = active_cursor;
     }
 
+    // [spec:dtui:req:ink.runtime.recovery]
     pub fn suspend(&mut self) -> io::Result<()> {
         if !self.options.interactive {
             return Ok(());
         }
         self.clear.reset();
-        let result = self.erase_live();
-        result.and(self.finish())
+        self.erase_live()?;
+        self.finish()
     }
 
     pub(crate) fn kitty_active(&self) -> bool {

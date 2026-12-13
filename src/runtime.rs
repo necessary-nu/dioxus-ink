@@ -334,9 +334,6 @@ impl<W: Write> Renderer<W> {
             debug_commit || root_commit
         };
         if !self.is_suspended() && self.suspend.has_pending_requests() {
-            if !self.app.requests.peek().logs.borrow().is_empty() || self.frames.pending {
-                self.deliver_and_draw(Update::Flush, commit_debug, true)?;
-            }
             self.drain_suspend_requests()?;
             if self.is_suspended() {
                 return Ok(());
@@ -353,9 +350,23 @@ impl<W: Write> Renderer<W> {
 
     fn deliver_and_draw(
         &mut self,
+        request: Update,
+        debug_commit: bool,
+        settle_pending: bool,
+    ) -> io::Result<bool> {
+        self.deliver_and_draw_inner(request, debug_commit, settle_pending, true)
+    }
+
+    fn draw_after_resume(&mut self, request: Update, debug_commit: bool) -> io::Result<bool> {
+        self.deliver_and_draw_inner(request, debug_commit, true, false)
+    }
+
+    fn deliver_and_draw_inner(
+        &mut self,
         mut request: Update,
         debug_commit: bool,
         settle_pending: bool,
+        sync_paste: bool,
     ) -> io::Result<bool> {
         if self.stdin.settle()? {
             self.input_decoder.reset();
@@ -366,8 +377,10 @@ impl<W: Write> Renderer<W> {
             .iter()
             .any(|message| !matches!(message, writers::Message::Bytes { .. }));
         writers::Delivery::Live.send(&mut self.output, &mut self.stderr, messages)?;
-        self.output
-            .set_paste(crate::input::paste_active(&self.dom))?;
+        if sync_paste {
+            self.output
+                .set_paste(crate::input::paste_active(&self.dom))?;
+        }
         let dirty = self.tree.take_dirty();
         let changed = dirty || debug_commit || self.output.cursor != cursor;
         if matches!(request, Update::Scheduled | Update::Concurrent)

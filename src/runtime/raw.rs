@@ -165,10 +165,15 @@ impl InputStream {
         Ok(false)
     }
 
+    // [spec:dtui:req:ink.runtime.recovery]
     pub(super) fn pause(&self) -> io::Result<()> {
         self.0.paused.set(true);
-        if self.0.raw.get() {
-            self.0.set_raw(false)?;
+        if self.0.raw.get()
+            && let Err(error) = self.0.set_raw(false)
+        {
+            // Force recovery to reassert raw mode in case the failed transition left terminal state uncertain.
+            self.0.raw.set(false);
+            return Err(error);
         }
         Ok(())
     }

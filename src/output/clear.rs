@@ -63,9 +63,19 @@ impl<W: Write> Output<W> {
             return Ok(());
         }
         let mut out = String::new();
-        self.erase(&mut out);
+        if self.options.live_reader() {
+            self.erase_reader(&mut out);
+        } else if !self.live.is_empty() || self.viewport.trailing_newline {
+            self.erase_viewport_frame(&mut out);
+        }
         if !out.is_empty() {
             self.writer.write_all(out.as_bytes())?;
+        }
+        self.live.clear();
+        self.cursor_row = 0;
+        self.viewport.trailing_newline = false;
+        self.viewport.displayed_cursor = None;
+        if !out.is_empty() {
             self.try_flush()?;
         }
         Ok(())

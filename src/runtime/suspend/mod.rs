@@ -1,10 +1,14 @@
 mod manual;
+mod recovery;
+#[cfg(test)]
+mod recovery_tests;
 #[cfg(test)]
 mod resume_tests;
 #[cfg(test)]
 mod tests;
 
 pub use manual::TerminalSuspension;
+use recovery::{DoneGuard, PanicPayload, panic_io_error};
 
 use super::{App, Renderer, Update};
 use dioxus_core::prelude::*;
@@ -24,7 +28,9 @@ pub(super) const NESTED_SUSPEND_ERROR: &str =
 
 type BoxFuture = Pin<Box<dyn Future<Output = ()>>>;
 type FinishFn = Box<dyn FnOnce()>;
-type AsyncStartFn = Box<dyn FnOnce(Rc<Cell<bool>>) -> (BoxFuture, FinishFn)>;
+type ResolveFn = Box<dyn FnOnce(io::Result<()>)>;
+type PanicSlot = Rc<RefCell<Option<PanicPayload>>>;
+type AsyncStartFn = Box<dyn FnOnce(Rc<Cell<bool>>) -> (BoxFuture, ResolveFn, PanicSlot)>;
 
 struct Completion<T> {
     result: Option<io::Result<T>>,
@@ -119,7 +125,7 @@ impl<T> Future for SuspendFuture<T> {
 
 enum PendingRequest {
     Sync {
-        run: Box<dyn FnOnce() -> FinishFn>,
+        run: Box<dyn FnOnce() -> ResolveFn>,
         fail: Box<dyn FnOnce(io::Error)>,
     },
     Async {
@@ -143,12 +149,13 @@ impl PendingRequest {
 }
 
 struct PendingResume {
-    finish: Option<FinishFn>,
+    finish: Option<ResolveFn>,
 }
 
 struct ActiveCallback {
     done: Rc<Cell<bool>>,
-    finish: Option<FinishFn>,
+    finish: Option<ResolveFn>,
+    panic: PanicSlot,
     interactive: bool,
 }
 
@@ -224,7 +231,10 @@ impl Queue {
         state.requests.push_back(PendingRequest::Sync {
             run: Box::new(move || {
                 let value = action();
-                Box::new(move || Completion::resolve(&ok_slot, Ok(value)))
+                Box::new(move |resume| {
+                    let outcome = resume.map(|()| value);
+                    Completion::resolve(&ok_slot, outcome);
+                })
             }),
             fail: Box::new(move |error| Completion::resolve(&fail_slot, Err(error))),
         });
@@ -254,18 +264,34 @@ impl Queue {
             start: Box::new(move |done_flag| {
                 let future = action();
                 let store = value_cell.clone();
+                let panic_slot: PanicSlot = Rc::new(RefCell::new(None));
+                let panic_store = panic_slot.clone();
                 let driver = Box::pin(async move {
-                    let value = future.await;
-                    *store.borrow_mut() = Some(value);
-                    done_flag.set(true);
+                    let _done = DoneGuard(done_flag);
+                    let mut future = Box::pin(future);
+                    let outcome = std::future::poll_fn(|cx| {
+                        match catch_unwind(AssertUnwindSafe(|| future.as_mut().poll(cx))) {
+                            Ok(Poll::Pending) => Poll::Pending,
+                            Ok(Poll::Ready(value)) => Poll::Ready(Ok(value)),
+                            Err(payload) => Poll::Ready(Err(payload)),
+                        }
+                    })
+                    .await;
+                    match outcome {
+                        Ok(value) => *store.borrow_mut() = Some(value),
+                        Err(payload) => *panic_store.borrow_mut() = Some(payload),
+                    }
                 });
-                let finish = Box::new(move || {
-                    let outcome = value_cell.borrow_mut().take().ok_or_else(|| {
-                        io::Error::new(io::ErrorKind::Interrupted, "suspension cancelled")
-                    });
+                let finish: ResolveFn = Box::new(move |resume| {
+                    let outcome = match resume {
+                        Err(error) => Err(error),
+                        Ok(()) => value_cell.borrow_mut().take().ok_or_else(|| {
+                            io::Error::new(io::ErrorKind::Interrupted, "suspension cancelled")
+                        }),
+                    };
                     Completion::resolve(&ok_slot, outcome);
                 });
-                (driver, finish)
+                (driver, finish, panic_slot)
             }),
             fail: Box::new(move |error| Completion::resolve(&fail_slot, Err(error))),
         });
@@ -365,12 +391,12 @@ impl Host {
         if let Some(mut active) = active
             && let Some(finish) = active.finish.take()
         {
-            finish();
+            finish(Ok(()));
         }
         if let Some(mut pending) = pending_resume
             && let Some(finish) = pending.finish.take()
         {
-            finish();
+            finish(Ok(()));
         }
         for finish in completions {
             finish();
@@ -431,17 +457,13 @@ impl<W: Write> Renderer<W> {
     }
 
     // [spec:dtui:req:ink.runtime.suspend]
+    // [spec:dtui:req:ink.runtime.recovery]
     pub fn suspend<T>(&mut self, action: impl FnOnce() -> T) -> io::Result<T> {
         self.input_decoder.reset();
-        if !self.is_suspended()
-            && (!self.app.requests.peek().logs.borrow().is_empty() || self.frames.pending)
-        {
-            self.deliver_and_draw(Update::Flush, false, true)?;
-        }
         let interactive = self.begin_suspend()?;
         let outcome = catch_unwind(AssertUnwindSafe(action));
         let resumed = if interactive {
-            self.end_suspend()
+            self.end_suspend_recovered().into_io_result()
         } else {
             self.render()
         };
@@ -457,12 +479,23 @@ impl<W: Write> Renderer<W> {
     /// Yield terminal ownership for interactive sessions. Returns `Ok(true)` when terminal
     /// modes were released, or `Ok(false)` when non-interactive mode skipped the handoff.
     // [spec:dtui:req:ink.runtime.suspend]
+    // [spec:dtui:req:ink.runtime.recovery]
     pub(super) fn begin_suspend(&mut self) -> io::Result<bool> {
         if !self.output.options.interactive {
+            if !self.exit.is_started()
+                && (!self.app.requests.peek().logs.borrow().is_empty() || self.frames.pending)
+            {
+                self.deliver_and_draw(Update::Flush, false, true)?;
+            }
             return Ok(false);
         }
         if self.is_suspended() {
             return Err(io::Error::other(NESTED_SUSPEND_ERROR));
+        }
+        if !self.exit.is_started()
+            && (!self.app.requests.peek().logs.borrow().is_empty() || self.frames.pending)
+        {
+            self.deliver_and_draw(Update::Flush, false, true)?;
         }
         self.output.cancel_kitty_probe();
         self.suspend.set_suspended(true);
@@ -473,69 +506,40 @@ impl<W: Write> Renderer<W> {
         self.frames.pending = false;
         self.input_decoder.reset();
         if let Err(error) = self.output.suspend() {
-            self.suspend.set_suspended(false);
-            self.console.set_suspended(false);
-            let _ = self.output.resume();
-            let _ = self.output.set_paste(crate::input::paste_active(&self.dom));
+            self.recover_failed_begin(false);
             return Err(error);
         }
         if let Err(error) = self.stdin.pause() {
-            self.suspend.set_suspended(false);
-            self.console.set_suspended(false);
-            let _ = self.stdin.resume();
-            let _ = self.output.resume();
-            let _ = self.output.set_paste(crate::input::paste_active(&self.dom));
+            self.recover_failed_begin(true);
             return Err(error);
         }
         Ok(true)
     }
 
-    // [spec:dtui:req:ink.runtime.suspend]
-    pub(super) fn end_suspend(&mut self) -> io::Result<()> {
-        if !self.is_suspended() {
+    fn complete_interactive_resume(&mut self, finish: ResolveFn) -> io::Result<()> {
+        let report = self.end_suspend_recovered();
+        if let Some(error) = report.input_error {
+            finish(Err(error));
+            self.dom.process_events();
             return Ok(());
         }
-        if !self.exit.is_started() {
-            // Reconcile state updates made during suspension while still silenced so
-            // ref-counted input/paste owners are current before modes are restored.
-            self.dom.render_immediate(&mut self.tree);
-            crate::input::finish_commit(&self.dom);
-            self.app.requests.peek().logs.borrow_mut().clear();
-        }
-        self.suspend.set_suspended(false);
-        self.console.set_suspended(false);
         if !self.output.options.interactive || self.exit.is_started() {
-            return Ok(());
-        }
-        self.stdin.resume()?;
-        self.output.resume()?;
-        self.output
-            .set_paste(crate::input::paste_active(&self.dom))?;
-        if self.handle_root_error()? {
-            return Ok(());
-        }
-        self.deliver_and_draw(Update::Flush, self.output.options.debug, true)?;
-        Ok(())
-    }
-
-    fn complete_interactive_resume(&mut self, finish: FinishFn) -> io::Result<()> {
-        let _ = self.end_suspend();
-        if !self.output.options.interactive || self.exit.is_started() {
-            finish();
+            finish(Ok(()));
             return Ok(());
         }
         match self.output.flush() {
             Ok(()) => {
-                finish();
+                finish(Ok(()));
                 self.dom.process_events();
                 Ok(())
             }
             Err(error) if error.kind() == io::ErrorKind::WouldBlock => {
-                self.suspend.push_pending_completion(finish);
+                self.suspend
+                    .push_pending_completion(Box::new(move || finish(Ok(()))));
                 Ok(())
             }
             Err(_) => {
-                finish();
+                finish(Ok(()));
                 self.dom.process_events();
                 Ok(())
             }
@@ -549,10 +553,18 @@ impl<W: Write> Renderer<W> {
         let Some(finish) = active.finish.take() else {
             return Ok(());
         };
+        if let Some(payload) = active.panic.borrow_mut().take() {
+            if active.interactive {
+                let _ = self.end_suspend_recovered();
+            }
+            finish(Err(panic_io_error(&payload)));
+            self.dom.process_events();
+            resume_unwind(payload);
+        }
         if active.interactive {
             self.complete_interactive_resume(finish)?;
         } else {
-            finish();
+            finish(Ok(()));
             self.dom.process_events();
         }
         if !self.exit.is_started() && !self.is_suspended() {
@@ -574,7 +586,7 @@ impl<W: Write> Renderer<W> {
                     let interactive = match self.begin_suspend() {
                         Ok(value) => value,
                         Err(error) => {
-                            fail(error);
+                            self.fail_request_and_reconcile(fail, error);
                             continue;
                         }
                     };
@@ -586,7 +598,7 @@ impl<W: Write> Renderer<W> {
                             if interactive {
                                 self.complete_interactive_resume(finish)?;
                             } else {
-                                finish();
+                                finish(Ok(()));
                                 self.dom.process_events();
                             }
                             if !self.exit.is_started() && !self.is_suspended() {
@@ -596,8 +608,10 @@ impl<W: Write> Renderer<W> {
                         }
                         Err(payload) => {
                             if interactive {
-                                let _ = self.end_suspend();
+                                let _ = self.end_suspend_recovered();
                             }
+                            fail(panic_io_error(&payload));
+                            self.dom.process_events();
                             resume_unwind(payload);
                         }
                     }
@@ -606,7 +620,7 @@ impl<W: Write> Renderer<W> {
                     let interactive = match self.begin_suspend() {
                         Ok(value) => value,
                         Err(error) => {
-                            fail(error);
+                            self.fail_request_and_reconcile(fail, error);
                             continue;
                         }
                     };
@@ -615,14 +629,28 @@ impl<W: Write> Renderer<W> {
                     }
                     let done = Rc::new(Cell::new(false));
                     let flag = done.clone();
-                    let finish = self.dom.in_scope(ScopeId::ROOT, || {
-                        let (driver, finish) = start(flag);
-                        spawn(driver);
-                        finish
-                    });
+                    let started = catch_unwind(AssertUnwindSafe(|| {
+                        self.dom.in_scope(ScopeId::ROOT, || {
+                            let (driver, finish, panic) = start(flag);
+                            spawn(driver);
+                            (finish, panic)
+                        })
+                    }));
+                    let (finish, panic) = match started {
+                        Ok(parts) => parts,
+                        Err(payload) => {
+                            if interactive {
+                                let _ = self.end_suspend_recovered();
+                            }
+                            fail(panic_io_error(&payload));
+                            self.dom.process_events();
+                            resume_unwind(payload);
+                        }
+                    };
                     self.suspend.set_active_callback(ActiveCallback {
                         done,
                         finish: Some(finish),
+                        panic,
                         interactive,
                     });
                     self.dom.process_events();
@@ -642,7 +670,7 @@ impl<W: Write> Renderer<W> {
                     let interactive = match self.begin_suspend() {
                         Ok(value) => value,
                         Err(error) => {
-                            fail(error);
+                            self.fail_request_and_reconcile(fail, error);
                             continue;
                         }
                     };

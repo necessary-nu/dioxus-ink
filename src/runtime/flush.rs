@@ -274,9 +274,6 @@ impl<W: Write> Renderer<W> {
                 }
             }
             if !self.is_suspended() && self.suspend.has_pending_requests() {
-                if !self.app.requests.peek().logs.borrow().is_empty() || self.frames.pending {
-                    self.deliver_and_draw(Update::Flush, debug_commit, true)?;
-                }
                 self.drain_suspend_requests()?;
                 if self.is_suspended() {
                     self.release_flush_waiters();

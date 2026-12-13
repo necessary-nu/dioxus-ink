@@ -106,7 +106,8 @@ impl KittyProtocol {
     }
 
     fn enable(&mut self, writer: &mut impl Write, flags: KittyFlags) -> io::Result<()> {
-        write!(writer, "\x1b[>{}u", flags.wire_bits())?;
+        let sequence = format!("\x1b[>{}u", flags.wire_bits());
+        writer.write_all(sequence.as_bytes())?;
         self.active = true;
         self.negotiated_flags = Some(flags);
         Ok(())
