@@ -27,6 +27,14 @@ impl Options {
         }
     }
 
+    pub(super) fn render_throttle(self) -> Duration {
+        if self.debug || self.screen_reader || self.max_fps == 0 {
+            Duration::ZERO
+        } else {
+            self.frame_period()
+        }
+    }
+
     pub(super) fn frame_period(self) -> Duration {
         let fps = if self.max_fps == 0 { 30 } else { self.max_fps };
         Duration::from_millis(1000u64.div_ceil(u64::from(fps)))
@@ -52,22 +60,20 @@ pub(super) struct Frames {
     origin: Instant,
     clock: Option<Box<dyn Fn() -> Duration>>,
     next: Duration,
+    idle_at: Duration,
+    timer: Option<Duration>,
     pub pending: bool,
 }
 
 impl Frames {
     pub fn new(config: FrameOptions) -> Self {
-        let options = config.options;
-        let unpaced = options.debug || options.screen_reader || options.max_fps == 0;
         Self {
-            period: if unpaced {
-                Duration::ZERO
-            } else {
-                options.frame_period()
-            },
+            period: config.options.render_throttle(),
             origin: Instant::now(),
             clock: config.clock,
             next: Duration::ZERO,
+            idle_at: Duration::ZERO,
+            timer: None,
             pending: false,
         }
     }
@@ -95,13 +101,21 @@ impl Frames {
         if request == Update::Resize {
             return true;
         }
-        let immediate = request == Update::Flush;
-        self.pending |= changed;
-        if !self.pending && !immediate {
-            return false;
-        }
         let now = self.now();
-        if !immediate && now < self.next {
+        if changed || request == Update::Flush {
+            // A new burst can start after a quiet period even when its predecessor's
+            // trailing draw was delayed until this same host tick.
+            let throttled = request == Update::Scheduled && now < self.next && now < self.idle_at;
+            self.idle_at = now.saturating_add(self.period);
+            if throttled {
+                self.pending = true;
+                self.timer.get_or_insert(self.idle_at);
+                return false;
+            }
+            self.timer = Some(self.idle_at);
+        } else if self.pending && self.timer.is_some_and(|time| now >= time) {
+            self.timer = None;
+        } else {
             return false;
         }
         self.pending = false;
@@ -110,12 +124,14 @@ impl Frames {
     }
 
     pub fn due(&self) -> bool {
-        self.pending && self.now() >= self.next
+        self.pending && self.timer.is_some_and(|time| self.now() >= time)
     }
 
     pub fn wait(&self, timeout: Duration) -> Duration {
-        if self.pending {
-            timeout.min(self.next.saturating_sub(self.now()))
+        if self.pending
+            && let Some(time) = self.timer
+        {
+            timeout.min(time.saturating_sub(self.now()))
         } else {
             timeout
         }

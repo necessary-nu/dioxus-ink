@@ -11,6 +11,7 @@ mod reader_live;
 mod refs;
 mod roles;
 mod scenes;
+mod scheduler;
 mod states;
 mod static_items;
 mod width;
@@ -150,6 +151,10 @@ const CASES: &[(&str, &str)] = &[
         "partial component writes, stream routing, resizing and cursor restoration",
     ),
     ("clock", "useAnimation, frame limits and elapsed time"),
+    (
+        "scheduler",
+        "shared animation deadlines, coalescing and unsubscribe",
+    ),
     (
         "suspense",
         "concurrent updates and suspense fallback/resolution",

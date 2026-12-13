@@ -701,6 +701,7 @@ pub fn run(name: &str) -> io::Result<()> {
         "keys" => return key_trace(),
         "kitty" => return kitty(),
         "clock" => return ticks(),
+        "scheduler" => return crate::scheduler::run(),
         "render" => return crate::frames::run(),
         "host-mode" => return host_mode(),
         "initial-streams" => return super::initial_streams::run(),

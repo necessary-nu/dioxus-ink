@@ -79,14 +79,24 @@ pub fn use_animation(
     interval: impl Into<AnimationInterval>,
     active: impl Into<Option<bool>>,
 ) -> Animation {
-    let elapsed = use_app().elapsed;
+    let mut scheduler = use_app().animations;
+    let tick = use_signal(|| Duration::ZERO);
+    use_drop(move || {
+        if let Ok(mut slots) = scheduler.try_write() {
+            slots.unsubscribe(tick);
+        }
+    });
     let mut clock = use_hook(|| CopyValue::new(Clock::default()));
     let generation = use_signal(|| 0u64);
     let active = active.into().unwrap_or(true);
     let interval = active.then(|| interval.into().0);
-    // Inactive components must not subscribe to the shared tick signal.
-    let now = if active { elapsed() } else { *elapsed.peek() };
-    let mut sample = clock.write().sample(now, interval, generation());
+    let key = generation();
+    let mut clock = clock.write();
+    let mut now = if active { tick() } else { *tick.peek() };
+    if interval != clock.interval || key != clock.generation {
+        now = scheduler.write().restart(tick, interval);
+    }
+    let mut sample = clock.sample(now, interval, key);
     sample.generation = Some(generation);
     sample
 }

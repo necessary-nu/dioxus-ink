@@ -16,6 +16,7 @@ import { depth, palette } from './colors.mjs';
 import { writers } from './writers.mjs';
 import { width } from './width.mjs';
 import { geometry } from './geometry.mjs';
+import { scheduler } from './scheduler.mjs';
 
 const {
     Box,
@@ -617,12 +618,13 @@ async function controlledClock(run) {
         if (!timers.delete(timer)) cancel(timer);
     };
     try {
-        return await run((time) => {
+        const advance = (time) => {
             now = time;
             for (const timer of [...timers]) {
                 if (timer.due <= now && timers.delete(timer)) timer.run();
             }
-        });
+        };
+        return await run(advance, () => [...timers].map(timer => timer.due));
     } finally {
         Date.now = date;
         performance.now = time;
@@ -951,6 +953,7 @@ async function compare() {
         await terminal([await borderColors()]),
         await terminal([rust('border-colors')]),
     );
+    emit('scheduler', await scheduler(observe, controlledClock), rust('scheduler'));
     for (const fn of [metrics, keys, focus, clock, custom, insets]) emit(fn.name, await fn(), rust(fn.name));
     emit(
         'accessibility',

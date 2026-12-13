@@ -1,6 +1,7 @@
 mod frames;
 mod raw;
 mod refs;
+mod scheduler;
 mod streams;
 mod window;
 mod writers;
@@ -42,7 +43,7 @@ pub struct App {
     requests: CopyValue<Requests>,
     size: Signal<(usize, usize)>,
     metrics: Signal<BTreeMap<String, Metrics>>,
-    elapsed: Signal<Duration>,
+    animations: CopyValue<scheduler::Scheduler>,
     pub(crate) screen_reader: bool,
 }
 
@@ -52,7 +53,10 @@ impl App {
             requests: CopyValue::new_in_scope(Requests::default(), ScopeId::ROOT),
             size: Signal::new_in_scope((options.columns, options.rows), ScopeId::ROOT),
             metrics: Signal::new_in_scope(BTreeMap::new(), ScopeId::ROOT),
-            elapsed: Signal::new_in_scope(Duration::ZERO, ScopeId::ROOT),
+            animations: CopyValue::new_in_scope(
+                scheduler::Scheduler::new(options.render_throttle()),
+                ScopeId::ROOT,
+            ),
             screen_reader: options.screen_reader,
         }
     }
@@ -232,9 +236,21 @@ impl<W: Write> Renderer<W> {
         self.update(Update::Resize)
     }
 
+    /// Elapsed time since mount when the next animation is due. None means there are no subscribers.
+    pub fn next_animation_tick(&self) -> Option<Duration> {
+        self.app.animations.read().next()
+    }
+
     pub fn tick(&mut self, elapsed: Duration) -> io::Result<()> {
         self.frames.advance(elapsed);
-        self.app.elapsed.set(elapsed);
+        if self.frames.due()
+            && self
+                .next_animation_tick()
+                .is_some_and(|next| next <= elapsed)
+        {
+            self.update(Update::Scheduled)?;
+        }
+        self.app.animations.write().advance(elapsed);
         self.update(Update::Scheduled)
     }
 
@@ -305,7 +321,23 @@ pub fn run_with_options(app: fn() -> Element, config: impl Into<FrameOptions>) -
     let start = Instant::now();
     let mut last = start;
     while read_events && !renderer.exited() {
-        if event::poll(renderer.frames.wait(period.saturating_sub(last.elapsed())))? {
+        let mut timeout = renderer.frames.wait(period.saturating_sub(last.elapsed()));
+        if let Some(next) = renderer.next_animation_tick() {
+            timeout = timeout.min(next.saturating_sub(start.elapsed()));
+        }
+        let input_ready = event::poll(timeout)?;
+        let elapsed = start.elapsed();
+        if last.elapsed() >= period
+            || renderer.frames.due()
+            || renderer
+                .next_animation_tick()
+                .is_some_and(|next| next <= elapsed)
+        {
+            last = Instant::now();
+            renderer.tick(elapsed)?;
+        }
+        if input_ready {
+            renderer.app.animations.write().now = elapsed;
             match event::read()? {
                 Event::Resize(w, h) => renderer.resize(w.into(), h.into())?,
                 Event::Paste(s) => renderer.input(Input::Paste(s))?,
@@ -316,12 +348,6 @@ pub fn run_with_options(app: fn() -> Element, config: impl Into<FrameOptions>) -
                 }
                 _ => {}
             }
-        }
-        if last.elapsed() >= period {
-            last = Instant::now();
-            renderer.tick(start.elapsed())?;
-        } else if renderer.frames.due() {
-            renderer.update(Update::Scheduled)?;
         }
     }
     renderer.unmount()
