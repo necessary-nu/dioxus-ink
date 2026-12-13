@@ -79,11 +79,11 @@ Ink 8.0.0 · [render-to-string.js](https://unpkg.com/ink@8.0.0/build/render-to-s
 | `renderToString` | Return a synchronous string without taking terminal ownership. | Each call builds a fresh DOM and joins the rendered lines. | Mapped | [components](cases.md#components) |
 | `renderToString.tree` | Render one tree and clean up its state. | Accepts a root component. Each call creates a fresh DOM. | Mapped | [components](cases.md#components) |
 | `renderToString.columns` | Default 80. Set a virtual terminal width. | An explicit column count is required. | Mapped | [wrap](cases.md#wrap), [flex](cases.md#flex) |
-| `renderToString.static` | Prepend committed static rows before live text. | Pending permanent groups render before the live tree. | Mapped | — |
+| `renderToString.static` | Prepend committed static rows before live text. | Pending permanent groups render before the live tree, including layout-effect growth, removal and keyed replacement without trailing empty separators. | Mapped | [render-string](cases.md#render-string) |
 | `renderToString.styles` | Preserve color when color is enabled for the string renderer. | Forced color preserves styles and background padding in both permanent and live rows. | Mapped | [S120](observations.md#s120), [S121](observations.md#s121) |
-| `renderToString.hooks` | Return harmless defaults for hooks that need a live session. | An App context is installed. No I/O is driven. Some hooks still register state. | Partial | — |
-| `renderToString.effects` | Include synchronous layout updates in output and exclude later effect updates. | One rebuild with no follow-up effect drain or layout-effect equivalent. | Partial | — |
-| `renderToString.errors` | Propagate an uncaught render failure after cleanup. | `try_render_to_string` reports invalid text nesting. Other component failures still lack a general error channel. | Partial | — |
+| `renderToString.hooks` | Return harmless defaults for hooks that need a live session. | Headless `App`, `FocusManager` and `InputStream` contexts return Ink-matching defaults and no-op mutators without touching terminal modes or registering live listeners. | Mapped | [render-string](cases.md#render-string) |
+| `renderToString.effects` | Include synchronous layout updates in output and exclude later effect updates. | `use_layout_effect` commits synchronously with measured bounds and cleanup before return, while `use_effect` and spawned tasks stay excluded from output. | Mapped | [render-string](cases.md#render-string) |
+| `renderToString.errors` | Propagate an uncaught render failure after cleanup. | `try_render_to_string` and `try_render_dom_to_string` propagate uncaught render, layout-effect and inline-nesting errors after full tree teardown while honoring `ErrorBoundary`. | Mapped | [render-string](cases.md#render-string) |
 
 ## Flush and teardown behavior
 

@@ -109,6 +109,7 @@ pub enum Input {
 }
 
 struct State {
+    headless: bool,
     listeners: listeners::Registry,
     focus: focus::Registry,
 }
@@ -120,6 +121,7 @@ pub struct FocusManager(Rc<State>);
 pub fn use_focus_manager() -> FocusManager {
     use_root_context(|| {
         FocusManager(Rc::new(State {
+            headless: false,
             listeners: listeners::Registry::new(),
             focus: focus::Registry::new(),
         }))
@@ -129,11 +131,30 @@ pub fn use_focus_manager() -> FocusManager {
 // [spec:dtui:req:input.focus]
 // [spec:dtui:req:ink.input.navigation]
 impl FocusManager {
+    // [spec:dtui:req:ink.runtime.string]
+    pub(crate) fn headless() -> Self {
+        Self(Rc::new(State {
+            headless: true,
+            listeners: listeners::Registry::new(),
+            focus: focus::Registry::new(),
+        }))
+    }
+
+    pub(super) fn is_headless(&self) -> bool {
+        self.0.headless
+    }
+
     pub fn focused_id(&self) -> Option<String> {
+        if self.0.headless {
+            return None;
+        }
         self.0.focus.focused_id()
     }
 
     pub fn set_enabled(&self, enabled: bool) {
+        if self.0.headless {
+            return;
+        }
         self.0.focus.set_enabled(enabled);
     }
 
@@ -146,14 +167,23 @@ impl FocusManager {
     }
 
     pub fn focus(&self, id: &str) -> bool {
+        if self.0.headless {
+            return false;
+        }
         self.0.focus.focus(id)
     }
 
     pub fn focus_next(&self) {
+        if self.0.headless {
+            return;
+        }
         self.0.focus.traverse(false);
     }
 
     pub fn focus_previous(&self) {
+        if self.0.headless {
+            return;
+        }
         self.0.focus.traverse(true);
     }
 

@@ -430,6 +430,12 @@ struct HookState {
 pub fn use_focus(options: impl Into<FocusOptions>) -> Focus {
     let options = options.into();
     let manager = use_focus_manager();
+    if manager.is_headless() {
+        return Focus {
+            is_focused: false,
+            manager,
+        };
+    }
     let stdin = use_stdin();
     let state = use_hook(|| {
         Rc::new(RefCell::new(HookState {

@@ -25,11 +25,12 @@ pub mod prelude {
     pub use crate::output::{Options, use_static_items};
     pub use crate::runtime::{
         BoxMetrics, BoxRef, ErrorOverview, ErrorReport, EventPriority, ExitResult, ExitValue,
-        ExitWaiter, InputStream, OutputStream, RenderFlush, Renderer, StackFrame, Stdin,
-        Transition, current_update_priority, discrete_updates, measure_element, run,
-        start_transition, use_animation, use_app, use_box_metrics, use_box_ref, use_cursor,
-        use_deferred_value, use_is_screen_reader_enabled, use_stderr, use_stdin, use_stdin_data,
-        use_stdout, use_transition, use_window_size,
+        ExitWaiter, InputStream, LayoutCleanup, LayoutEffectOutput, OutputStream, RenderFlush,
+        Renderer, StackFrame, Stdin, Transition, current_update_priority, discrete_updates,
+        measure_element, run, start_transition, try_render_dom_to_string, use_animation, use_app,
+        use_box_metrics, use_box_ref, use_cursor, use_deferred_value, use_is_screen_reader_enabled,
+        use_layout_effect, use_stderr, use_stdin, use_stdin_data, use_stdout, use_transition,
+        use_window_size,
     };
     pub use crate::{
         AriaState, BorderStyle, TextTransform,

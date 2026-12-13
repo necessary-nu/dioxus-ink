@@ -28,6 +28,7 @@ mod raw;
 mod reader_live;
 mod reader_order;
 mod refs;
+mod render_string;
 mod roles;
 mod scenes;
 mod scheduler;
@@ -52,6 +53,10 @@ const CASES: &[(&str, &str)] = &[
     (
         "components",
         "renderToString, Box, Text, Newline, Spacer, Transform",
+    ),
+    (
+        "render-string",
+        "renderToString static history, hook defaults, synchronous layout effects, later effects and error cleanup",
     ),
     (
         "children",
@@ -346,6 +351,7 @@ fn main() -> std::io::Result<ExitCode> {
                 "box-observers" => box_observers::run(),
                 "geometry" => geometry::run(),
                 "refs" => refs::run(),
+                "render-string" => render_string::run(),
                 "scheduler" => scheduler::run(),
                 "scroll-bounds" => scroll_bounds::run(),
                 "render" => frames::run(),

@@ -269,6 +269,9 @@ impl App {
     }
 
     pub(super) fn request_exit(mut self, outcome: ExitResult) {
+        if self.headless {
+            return;
+        }
         if let Ok(mut requests) = self.requests.try_write()
             && !requests.exit_locked
         {

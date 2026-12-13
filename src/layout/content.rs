@@ -1,47 +1,16 @@
 use super::{Depth, Frame, Kind, NodeId, Target, TerminalTree};
+pub use crate::runtime::{render_to_string, try_render_to_string};
+#[cfg(test)]
 use dioxus_core::prelude::{Element, VirtualDom};
 use std::io;
 
-/// Panics on invalid text nesting. Use [`try_render_to_string`] to handle this error.
-pub fn render_to_string(app: fn() -> Element, columns: usize) -> String {
-    try_render_to_string(app, columns).unwrap_or_else(|error| panic!("{error}"))
-}
-
-/// Returns an invalid-input error if the component tree violates inline nesting rules.
-pub fn try_render_to_string(app: fn() -> Element, columns: usize) -> io::Result<String> {
-    render_string(app, columns, Depth::detect(Depth::Plain))
-}
-
+#[cfg(test)]
 pub(super) fn render_string(
     app: fn() -> Element,
     columns: usize,
     depth: Depth,
 ) -> io::Result<String> {
-    let mut dom = VirtualDom::new(app);
-    let context = dom.in_scope(dioxus_core::prelude::ScopeId::ROOT, || {
-        crate::runtime::App::new(crate::output::Options {
-            columns,
-            // Ink's string renderer has no live accessibility context.
-            screen_reader: false,
-            ..Default::default()
-        })
-    });
-    dom.provide_root_context(context);
-    let mut tree = TerminalTree::default();
-    dom.rebuild(&mut tree);
-    tree.validate_text(tree.roots(), false, false)?;
-    let mut lines = Vec::new();
-    let target = Target::String(depth);
-    for (group, ids) in tree.pending(&Default::default(), false) {
-        if ids.is_empty() {
-            continue;
-        }
-        let frame = tree.layout_roots(columns, target, Some((group, ids)));
-        lines.extend(frame.string_rows());
-    }
-    let live = tree.layout_roots(columns, target, None);
-    lines.extend(live.string_rows());
-    Ok(lines.join("\n"))
+    crate::runtime::string::render_string_at_depth(VirtualDom::new(app), columns, depth)
 }
 
 impl TerminalTree {
@@ -67,7 +36,12 @@ impl TerminalTree {
     }
 
     // [spec:dtui:req:ink.text.children]
-    fn validate_text(&self, children: &[NodeId], inline: bool, reader: bool) -> io::Result<()> {
+    pub(crate) fn validate_text(
+        &self,
+        children: &[NodeId],
+        inline: bool,
+        reader: bool,
+    ) -> io::Result<()> {
         for &id in children {
             let node = &self[id];
             if reader && node.skip_reader_children() {

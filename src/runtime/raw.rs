@@ -15,6 +15,7 @@ struct Source {
     listeners: RefCell<Vec<Listener>>,
     toggle: Option<RefCell<Toggle>>,
     tty: bool,
+    headless: bool,
     requests: Cell<usize>,
     raw: Cell<bool>,
 }
@@ -26,8 +27,16 @@ impl Source {
             listeners: RefCell::default(),
             toggle: toggle.map(RefCell::new),
             tty,
+            headless: false,
             requests: Cell::new(0),
             raw: Cell::new(false),
+        }
+    }
+
+    fn headless() -> Self {
+        Self {
+            headless: true,
+            ..Self::new(io::empty(), None, false)
         }
     }
 
@@ -109,6 +118,11 @@ impl InputStream {
         })
     }
 
+    // [spec:dtui:req:ink.runtime.string]
+    pub(super) fn headless() -> Self {
+        Self(Rc::new(Source::headless()))
+    }
+
     pub(super) fn install(self, dom: &VirtualDom) -> Self {
         dom.provide_root_context(self.0.clone());
         self
@@ -185,6 +199,9 @@ pub fn use_stdin() -> Stdin {
 /// A host delivering decoded events through [super::Renderer::input] has no raw bytes.
 pub fn use_stdin_data(mut callback: impl FnMut(&[u8]) + 'static) {
     let source = use_source();
+    if source.headless {
+        return;
+    }
     let listener = use_callback(move |data: Rc<[u8]>| callback(&data));
     use_hook(|| source.listeners.borrow_mut().push(listener));
     use_drop(move || {
@@ -204,6 +221,9 @@ impl Stdin {
     /// next renderer commit or unmount and reports errors to the host.
     // [spec:dtui:req:ink.hooks.raw]
     pub fn set_raw_mode(&self, enabled: bool) -> io::Result<()> {
+        if self.source.headless {
+            return Ok(());
+        }
         let count = self.requests.get().ok_or(io::ErrorKind::BrokenPipe)?;
         let total = &self.source.requests;
         if enabled {

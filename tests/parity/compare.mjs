@@ -38,6 +38,7 @@ import { inputKeys } from './input_keys.mjs';
 import { kittyMode } from './kitty_mode.mjs';
 import { kittyEvents } from './kitty_events.mjs';
 import { inputListeners } from './input_listeners.mjs';
+import { renderString } from './render_string.mjs';
 import { scrollBounds } from './scroll_bounds.mjs';
 import { paste } from './paste.mjs';
 import { inputPriority } from './input_priority.mjs';
@@ -742,6 +743,7 @@ async function compare() {
     emit('exit-lifecycle', ...(await exitLifecycle(terminal, binary, rust)));
     emit('concurrent', await concurrent(), rust('concurrent'));
     emit('errors', ...(await errors(terminal, rust)));
+    emit('render-string', await renderString(), JSON.parse(rust('render-string')));
     emit('cursor-commit', ...await cursorCommit(terminal, rust));
     emit('suspense', await suspense(), rust('suspense'));
     emit('raw', await raw(observe), rust('raw'));

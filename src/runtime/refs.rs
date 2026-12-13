@@ -98,6 +98,12 @@ impl BoxRef {
         value.as_ref().as_any().downcast_ref::<Self>().copied()
     }
 
+    fn update_measure(mut self, current: Option<(NodeId, Metrics)>) {
+        if let Ok(mut snapshot) = self.current.try_write() {
+            *snapshot = current;
+        }
+    }
+
     // [spec:dtui:req:ink.hooks.metrics]
     fn update(mut self, current: Option<(NodeId, Metrics)>, local: Option<BoxMetrics>) {
         // A removed subtree can also own the handle, in which case both slots are gone.
@@ -116,6 +122,25 @@ impl BoxRef {
 pub(super) struct Attached(Vec<BoxRef>);
 
 impl Attached {
+    /// Update non-reactive measurement snapshots without triggering reactive `use_box_metrics` renders.
+    pub(super) fn commit_measurements(&mut self, tree: &TerminalTree, frame: &Frame) {
+        let previous = self.0.len();
+        for (&id, &bounds) in &frame.metrics {
+            let Some(handle) = BoxRef::from_node(&tree[id]) else {
+                continue;
+            };
+            handle.update_measure(Some((id, bounds)));
+            self.0.push(handle);
+        }
+        for handle in self.0.drain(..previous) {
+            if let Some(id) = handle.node_id()
+                && (frame.measure(id).is_none() || BoxRef::from_node(&tree[id]) != Some(handle))
+            {
+                handle.update_measure(None);
+            }
+        }
+    }
+
     // [spec:dtui:req:ink.layout.refs]
     pub(super) fn commit(&mut self, tree: &TerminalTree, frame: &Frame) {
         let previous = self.0.len();

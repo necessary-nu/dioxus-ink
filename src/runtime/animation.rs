@@ -79,7 +79,11 @@ pub fn use_animation(
     interval: impl Into<AnimationInterval>,
     active: impl Into<Option<bool>>,
 ) -> Animation {
-    let mut scheduler = use_app().animations;
+    let app = use_app();
+    if app.headless {
+        return Animation::default();
+    }
+    let mut scheduler = app.animations;
     let tick = use_signal(|| Duration::ZERO);
     use_drop(move || {
         if let Ok(mut slots) = scheduler.try_write() {

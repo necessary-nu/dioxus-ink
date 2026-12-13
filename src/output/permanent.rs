@@ -108,7 +108,7 @@ impl TerminalTree {
 
     // An empty batch can still move the index backwards. Advance only after
     // a successful write so a failed draw can retry the same items.
-    pub(super) fn commit_items(
+    pub(crate) fn commit_items(
         &self,
         lengths: &mut HashMap<NodeId, usize>,
         groups: &[(NodeId, &[NodeId])],

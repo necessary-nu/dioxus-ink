@@ -117,7 +117,7 @@ impl CursorState {
     }
 }
 
-fn collect_foreground_scopes(
+pub(super) fn collect_foreground_scopes(
     dom: &VirtualDom,
     scope_id: ScopeId,
     order: &mut HashMap<ScopeId, usize>,
@@ -156,7 +156,11 @@ fn walk_vnode(dom: &VirtualDom, vnode: MountedVNode<'_>, order: &mut HashMap<Sco
 /// Requests are published only when the component's render commits to the foreground tree.
 // [spec:dtui:req:ink.hooks.cursor]
 pub fn use_cursor(position: Option<(usize, usize)>) {
-    let mut cursor = use_app().cursor;
+    let app = use_app();
+    if app.headless {
+        return;
+    }
+    let mut cursor = app.cursor;
     let slot = use_hook(|| {
         let token = cursor.write().alloc();
         let scope = current_scope_id();

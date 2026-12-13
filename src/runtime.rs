@@ -10,6 +10,7 @@ mod raw;
 mod refs;
 mod scheduler;
 mod streams;
+pub(crate) mod string;
 mod window;
 mod writers;
 
@@ -19,6 +20,10 @@ pub use errors::{ErrorOverview, ErrorReport, StackFrame};
 pub use exit::{ExitResult, ExitValue, ExitWaiter};
 pub use flush::RenderFlush;
 pub use priority::{EventPriority, current_update_priority, discrete_updates};
+pub use string::{
+    LayoutCleanup, LayoutEffectOutput, render_to_string, try_render_dom_to_string,
+    try_render_to_string, use_layout_effect,
+};
 pub(crate) use writers::Channel;
 pub use writers::{OutputStream, use_stderr, use_stdout};
 
@@ -65,7 +70,9 @@ pub struct App {
     metrics: Signal<BTreeMap<String, Metrics>>,
     animations: CopyValue<scheduler::Scheduler>,
     concurrent: CopyValue<concurrent::Concurrent>,
+    layout_effects: CopyValue<string::LayoutEffects>,
     pub(crate) screen_reader: bool,
+    pub(crate) headless: bool,
 }
 
 impl App {
@@ -80,7 +87,27 @@ impl App {
                 ScopeId::ROOT,
             ),
             concurrent: CopyValue::new_in_scope(concurrent::Concurrent::default(), ScopeId::ROOT),
+            layout_effects: CopyValue::new_in_scope(
+                string::LayoutEffects::default(),
+                ScopeId::ROOT,
+            ),
             screen_reader: options.screen_reader,
+            headless: false,
+        }
+    }
+
+    // [spec:dtui:req:ink.runtime.string]
+    pub(super) fn headless() -> Self {
+        let (columns, rows) = window::resolve(0, 0, window::detect);
+        Self {
+            headless: true,
+            ..Self::new(Options {
+                columns,
+                rows,
+                // Ink's string renderer has no live accessibility context.
+                screen_reader: false,
+                ..Default::default()
+            })
         }
     }
 
@@ -97,6 +124,9 @@ impl App {
     }
 
     fn enqueue(self, message: writers::Message) {
+        if self.headless {
+            return;
+        }
         if let Ok(requests) = self.requests.try_read() {
             requests.logs.borrow_mut().push(message);
         }
@@ -278,6 +308,9 @@ impl<W: Write> Renderer<W> {
             .collect();
         if *self.app.metrics.peek() != metrics {
             self.app.metrics.set(metrics);
+        }
+        if !self.app.layout_effects.peek().is_empty() {
+            string::LayoutEffects::flush(self.app.layout_effects, &self.dom);
         }
         Ok(true)
     }

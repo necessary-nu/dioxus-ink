@@ -142,6 +142,9 @@ struct HookState {
 
 fn use_listener(options: InputOptions, target: Target) {
     let manager = use_focus_manager();
+    if manager.is_headless() {
+        return;
+    }
     let stdin = use_stdin();
     let state = use_hook(|| {
         Rc::new(RefCell::new(HookState {
