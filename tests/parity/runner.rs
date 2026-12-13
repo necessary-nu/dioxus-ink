@@ -38,6 +38,7 @@ mod static_style;
 mod strings;
 mod sync;
 mod transforms;
+mod viewport;
 mod width;
 mod writers;
 
@@ -213,6 +214,10 @@ const CASES: &[(&str, &str)] = &[
         "alternate screen eligibility, teardown writes, cursor and primary scrollback",
     ),
     (
+        "viewport",
+        "exact height, overflow, shrink, cursor, scrollback, alternate replay and resize",
+    ),
+    (
         "static-style",
         "permanent group sizing, colors, direction, position and hidden batches",
     ),
@@ -357,6 +362,7 @@ fn main() -> std::io::Result<ExitCode> {
                 "input-priority" => input_priority::run(),
                 "writers" => writers::run(),
                 "buffers" => alternate::run(),
+                "viewport" => viewport::run(),
                 "sync" => sync::run(),
                 "raw" => raw::run(),
                 "focus-identity" => focus_identity::run(),

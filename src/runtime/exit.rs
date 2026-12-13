@@ -359,8 +359,12 @@ impl<W: Write> Renderer<W> {
     pub(super) fn start_teardown(&mut self) -> io::Result<()> {
         let logs = self.app.requests.peek().logs.clone();
         let mounted = self.app.concurrent.peek().is_mounted();
+        self.output.begin_unmount();
         if mounted
-            && (self.output.options.debug || self.frames.pending || !logs.borrow().is_empty())
+            && (self.output.options.debug
+                || self.frames.pending
+                || !logs.borrow().is_empty()
+                || self.output.needs_unmount_render())
         {
             self.render()?;
         }

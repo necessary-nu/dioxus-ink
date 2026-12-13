@@ -82,6 +82,7 @@ mod permanent;
 mod reader_live;
 mod reader_order;
 mod sync;
+mod viewport;
 mod writers;
 pub use permanent::use_static_items;
 
@@ -107,6 +108,7 @@ pub struct Output<W: Write> {
     pub(super) shutdown_buffer: Vec<u8>,
     pub(super) shutdown_flush_pending: bool,
     pub(super) kitty: kitty::KittyProtocol,
+    viewport: viewport::Viewport,
 }
 
 // Frame::lines emits complete styles separated by resets. The suffix must
@@ -181,6 +183,7 @@ impl<W: Write> Output<W> {
             debug_group: None,
             paste: false,
             kitty: kitty::KittyProtocol::default(),
+            viewport: viewport::Viewport::new(options.columns, options.rows),
             flush_pending: false,
             shutdown_buffer: Vec::new(),
             shutdown_flush_pending: false,
@@ -256,10 +259,17 @@ impl<W: Write> Output<W> {
                 if columns < self.options.columns {
                     self.clear()?;
                 }
+                self.viewport.last_columns = columns;
+                self.viewport.last_rows = rows;
+            } else if self.options.interactive && !self.options.debug {
+                if self.viewport.should_clear_on_resize(columns, rows) {
+                    self.clear()?;
+                    self.viewport.last_columns = columns;
+                    self.viewport.last_rows = rows;
+                }
             } else {
-                self.cursor_row = self.cursor_row.min(rows.saturating_sub(1));
-                self.live.truncate(rows);
-                self.clear()?;
+                self.viewport.last_columns = columns;
+                self.viewport.last_rows = rows;
             }
             self.options.columns = columns;
             self.options.rows = rows;
@@ -267,24 +277,19 @@ impl<W: Write> Output<W> {
         Ok(())
     }
 
-    fn erase(&mut self, out: &mut String) {
+    pub(super) fn erase(&mut self, out: &mut String) {
         if self.options.live_reader() {
             self.erase_reader(out);
-        } else if self.options.interactive && !self.options.debug && !self.live.is_empty() {
-            if self.options.stdout_is_tty && self.cursor.is_some() {
-                out.push_str("\x1b[?25l");
-            }
-            move_to(out, self.cursor_row, 0, 0);
-            for i in 0..self.live.len() {
-                if i > 0 {
-                    out.push_str("\x1b[1B");
-                }
-                out.push_str("\x1b[2K");
-            }
-            move_to(out, self.live.len() - 1, 0, 0);
+        } else if self.options.interactive
+            && !self.options.debug
+            && (!self.live.is_empty() || self.viewport.trailing_newline)
+        {
+            self.erase_viewport_frame(out);
         }
         self.live.clear();
         self.cursor_row = 0;
+        self.viewport.trailing_newline = false;
+        self.viewport.displayed_cursor = None;
     }
 
     pub fn clear(&mut self) -> io::Result<()> {
@@ -337,16 +342,7 @@ impl<W: Write> Output<W> {
                 frame.lines(styled)
             }
         };
-        let frame = tree.layout_at_depth(
-            opts.columns,
-            if opts.interactive && !opts.debug {
-                opts.rows
-            } else {
-                usize::MAX
-            },
-            depth,
-            opts.screen_reader,
-        )?;
+        let frame = tree.layout_at_depth(opts.columns, usize::MAX, depth, opts.screen_reader)?;
         let live = if opts.screen_reader {
             tree.spoken(tree.roots())
         } else {
@@ -382,6 +378,8 @@ impl<W: Write> Output<W> {
             self.live = live;
             self.cursor = cursor;
         } else {
+            self.viewport
+                .sync_static_group(tree, &pending, &mut self.history);
             self.present(live, cursor, &permanent)?;
             self.report_frame(duration)?;
         }
@@ -409,9 +407,26 @@ impl<W: Write> Output<W> {
             self.cursor = cursor;
             return Ok(());
         }
+        if self.options.interactive
+            && self
+                .viewport
+                .should_clear_terminal(self.options, self.live.len(), lines.len())
+        {
+            return self.present_full_clear(lines, cursor, permanent);
+        }
+        let viewport_rows = viewport::Viewport::effective_rows(self.options);
+        let is_fullscreen = viewport::Viewport::is_fullscreen(self.options, lines.len());
+        let next_trailing_newline = !lines.is_empty() && !is_fullscreen;
+        let columns_changed = self.viewport.last_columns != self.options.columns;
+        self.viewport.last_rows = viewport_rows;
+        self.viewport.last_columns = self.options.columns;
+        let active_cursor = self.valid_cursor(cursor, lines.len());
         let mut out = String::new();
-        let same = self.live == lines && self.cursor == cursor;
+        let same = self.live == lines
+            && self.viewport.trailing_newline == next_trailing_newline
+            && self.viewport.displayed_cursor == active_cursor;
         if !permanent.is_empty() {
+            self.viewport.has_rendered_static = true;
             self.erase(&mut out);
             out.push_str(permanent);
             if self.options.alternate_screen {
@@ -419,7 +434,7 @@ impl<W: Write> Output<W> {
             }
         }
         if self.options.interactive && (!permanent.is_empty() || !same) {
-            self.redraw(&mut out, &lines, cursor);
+            self.redraw(&mut out, &lines, cursor, columns_changed);
         }
         if !out.is_empty() {
             self.synchronized(|output| output.writer.write_all(out.as_bytes()))?;
@@ -430,7 +445,7 @@ impl<W: Write> Output<W> {
     }
 
     // [spec:dtui:req:ink.host.incremental]
-    fn update_rows(&mut self, out: &mut String, lines: &[String]) {
+    fn update_rows(&mut self, out: &mut String, lines: &[String], same_columns: bool) {
         let old_len = self.live.len();
         for i in (lines.len()..old_len).rev() {
             move_to(out, self.cursor_row, i, 0);
@@ -451,7 +466,7 @@ impl<W: Write> Output<W> {
                 out.push_str("\x1b[K");
                 out.push_str(line);
             } else {
-                let (column, style, suffix) = if old_len == lines.len() {
+                let (column, style, suffix) = if same_columns && old_len == lines.len() {
                     changed_suffix(&self.live[i], line, self.options.columns)
                 } else {
                     (0, "", line.as_str())
@@ -465,33 +480,59 @@ impl<W: Write> Output<W> {
         }
     }
 
-    fn redraw(&mut self, out: &mut String, lines: &[String], cursor: Option<(usize, usize)>) {
+    pub(super) fn redraw(
+        &mut self,
+        out: &mut String,
+        lines: &[String],
+        cursor: Option<(usize, usize)>,
+        columns_changed: bool,
+    ) {
+        let is_fullscreen = viewport::Viewport::is_fullscreen(self.options, lines.len());
+        let next_trailing_newline = !lines.is_empty() && !is_fullscreen;
+        let active_cursor = self.valid_cursor(cursor, lines.len());
         if self.options.stdout_is_tty {
             out.push_str("\x1b[?25l");
         }
-        if self.live != lines || self.live.is_empty() {
+        let content_changed = self.live != lines
+            || self.live.is_empty()
+            || self.viewport.trailing_newline != next_trailing_newline;
+        if content_changed {
             if self.options.incremental && !self.live.is_empty() {
-                self.update_rows(out, lines);
+                let allocated_rows = self.live.len() + usize::from(self.viewport.trailing_newline);
+                self.update_rows(out, lines, !columns_changed);
+                if next_trailing_newline && !lines.is_empty() && allocated_rows <= lines.len() {
+                    move_to(out, self.cursor_row, lines.len() - 1, 0);
+                    out.push_str("\r\n");
+                    self.cursor_row = lines.len();
+                }
             } else {
                 self.erase(out);
                 out.push_str(&lines.join("\r\n"));
-                self.cursor_row = lines.len().saturating_sub(1);
+                if next_trailing_newline {
+                    out.push_str("\r\n");
+                    self.cursor_row = lines.len();
+                } else {
+                    self.cursor_row = lines.len().saturating_sub(1);
+                }
             }
         }
-        if let Some((x, y)) = cursor.filter(|&(x, y)| {
-            self.options.stdout_is_tty && x < self.options.columns && y < lines.len()
-        }) {
+        if let Some((x, y)) = active_cursor {
             move_to(out, self.cursor_row, y, x);
             self.cursor_row = y;
             out.push_str("\x1b[?25h");
-        } else if !lines.is_empty()
-            && lines.len() < self.options.rows
-            && !self.options.screen_reader
-        {
-            move_to(out, self.cursor_row, lines.len() - 1, 0);
-            out.push_str("\r\n");
-            self.cursor_row = lines.len();
+        } else if !lines.is_empty() {
+            let target = if next_trailing_newline {
+                lines.len()
+            } else {
+                lines.len() - 1
+            };
+            if self.cursor_row != target {
+                move_to(out, self.cursor_row, target, 0);
+                self.cursor_row = target;
+            }
         }
+        self.viewport.trailing_newline = next_trailing_newline;
+        self.viewport.displayed_cursor = active_cursor;
     }
 
     pub fn suspend(&mut self) -> io::Result<()> {
@@ -736,6 +777,7 @@ mod tests {
                     format!("\x1b[32m{prefix}x\x1b[0m"),
                     "next a\u{301}".into(),
                 ],
+                true,
             );
             Edit {
                 update,
@@ -820,7 +862,7 @@ mod tests {
         );
         assert!(output.contains("\x1b[6C\x1b[K1"));
         assert!(output.contains("\x1b[2C\x1b[?25h"));
-        assert!(output.contains("\x1b[1B\r\n"));
+        assert!(output.contains("\x1b[2B"));
     }
 
     // [spec:dtui:req:ink.access.mode/test]

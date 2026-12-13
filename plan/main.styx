@@ -1731,6 +1731,13 @@ children (
                                 kind @note
                                 text "sealed — decomposition asserted complete (nplan seal)"
                             }
+
+                            {
+                                at 2026-12-13T17:31:23.390464Z
+                                author "brendan@necessary.nu"
+                                kind @status
+                                text "Todo → Doing (nplan worktree)"
+                            }
                         )
                     }
 

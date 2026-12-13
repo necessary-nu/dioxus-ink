@@ -1,5 +1,5 @@
 use super::Output;
-use crate::{ansi::move_to, runtime::Channel};
+use crate::runtime::Channel;
 use std::io::{self, Write};
 
 impl<W: Write> Output<W> {
@@ -18,12 +18,8 @@ impl<W: Write> Output<W> {
             }
             out.push('\n');
         } else if self.options.interactive {
-            if self.cursor_row < self.live.len()
-                && !self.options.debug
-                && !self.options.live_reader()
-            {
-                move_to(&mut out, self.cursor_row, self.live.len() - 1, 0);
-                out.push_str("\r\n");
+            if !self.options.debug && !self.options.live_reader() {
+                self.return_cursor_to_bottom(&mut out);
             }
             self.kitty.pop(&mut out);
             if self.paste {
@@ -48,6 +44,9 @@ impl<W: Write> Output<W> {
             }
         }
         self.live.clear();
+        self.cursor_row = 0;
+        self.viewport.trailing_newline = false;
+        self.viewport.displayed_cursor = None;
         self.shutdown_buffer = out.into_bytes();
         self.shutdown_flush_pending = true;
     }
@@ -162,7 +161,7 @@ impl<W: Write> Output<W> {
             if output.options.live_reader() {
                 out.push_str(&lines.join("\n"));
             } else if !lines.is_empty() {
-                output.redraw(&mut out, &lines, output.cursor);
+                output.redraw(&mut out, &lines, output.cursor, false);
             }
             output.writer.write_all(out.as_bytes())?;
             output.live = lines;

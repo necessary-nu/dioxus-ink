@@ -41,6 +41,7 @@ import { inputListeners } from './input_listeners.mjs';
 import { scrollBounds } from './scroll_bounds.mjs';
 import { paste } from './paste.mjs';
 import { inputPriority } from './input_priority.mjs';
+import { viewport } from './viewport.mjs';
 
 const {
     Spacer,
@@ -712,6 +713,7 @@ async function compare() {
     emit('writers', ...await writers(observe, terminal, rust));
     await kitty();
     emit('buffers', ...await buffers(observe, terminal, rust));
+    emit('viewport', ...await viewport(rust));
     emit('sync', ...await sync(observe, rust));
     for (const name of ['static', 'debug', 'inline', 'alternate']) {
         const analyze = async (bytes) => {
