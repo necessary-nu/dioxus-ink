@@ -678,6 +678,7 @@ pub fn run(name: &str) -> io::Result<()> {
         "escapes" => (super::escapes::escapes, 6),
         "wrap" => (wrap, 6),
         "truncate" => (truncate, 6),
+        "palette" => return super::colors::palette(),
         "depth" => (super::colors::depth, 12),
         "borders" => (borders, 6),
         "spans" => (spans, 6),

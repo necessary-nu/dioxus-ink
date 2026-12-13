@@ -18,3 +18,26 @@ export function depth() {
         row('rgb(10, 255, 240)', span(false, 'bg')),
         row('', span(undefined, 'plain'))), {columns: 12});
 }
+
+export async function palette(observe) {
+    const basic = ['black', 'red', 'green', 'yellow', 'blue', 'magenta', 'cyan', 'white'];
+    function swatches(bright) {
+        const names = basic.map(name => bright ? name + 'Bright' : name);
+        names.push(bright ? 'grey' : 'gray');
+        const color = bright ? 'yellow' : 'magentaBright';
+        const backgroundColor = bright ? 'cyan' : 'blueBright';
+        return h(Box, {flexDirection: 'column'}, names.map((name, key) =>
+            h(Text, {key, color, backgroundColor}, 'L',
+                span(name, 'F'), h(Text, {backgroundColor: name}, 'B'), 'R')));
+    }
+    const frames = [];
+    await observe(swatches(false), {debug: true}, async (state, app) => {
+        await app.waitUntilRenderFlush();
+        frames.push(state.out);
+        state.out = '';
+        app.rerender(swatches(true));
+        await app.waitUntilRenderFlush();
+        frames.push(state.out);
+    });
+    return frames.join('\n');
+}

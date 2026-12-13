@@ -231,4 +231,49 @@ mod tests {
         }
         Ok(())
     }
+
+    // [spec:dtui:req:ink.text.palette/test]
+    #[test]
+    fn named_colors_select_both_ansi_channels() -> Result<(), String> {
+        struct Swatch {
+            name: String,
+            foreground: u8,
+            channels: [Option<String>; 2],
+        }
+
+        fn sample(name: String, foreground: u8) -> Swatch {
+            let channels = [false, true].map(|background| color(&name, background));
+            Swatch {
+                name,
+                channels,
+                foreground,
+            }
+        }
+
+        fn verify(
+            Swatch {
+                name,
+                channels,
+                foreground,
+            }: Swatch,
+        ) -> Result<(), String> {
+            let expected = [foreground, foreground + 10].map(|code| Some(code.to_string()));
+            if channels != expected {
+                return Err(format!("{name} gave {channels:?}, expected {expected:?}"));
+            }
+            Ok(())
+        }
+
+        for (index, name) in [
+            "black", "red", "green", "yellow", "blue", "magenta", "cyan", "white",
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            verify(sample(name.to_owned(), 30 + index as u8))?;
+            verify(sample(format!("{name}Bright"), 90 + index as u8))?;
+        }
+        verify(sample("gray".into(), 90))?;
+        verify(sample("grey".into(), 90))
+    }
 }

@@ -1,6 +1,6 @@
 schema_version 8
 
-last_sync_at 2026-12-13T14:56:45.041121Z
+last_sync_at 2026-12-13T14:56:50.033273Z
 
 rule_versions (
     {id dtui:req:elements.rsx, version 0}
@@ -261,6 +261,13 @@ impl_evidence (
         {impl_name rust, rule dtui:req:ink.text.escapes}
     ), rule_versions_seen (
         {id dtui:req:ink.text.escapes, version 0}
+    )}
+    {id ink.text.palette, covered_rules (
+        dtui:req:ink.text.palette
+    ), covered_claims (
+        {impl_name rust, rule dtui:req:ink.text.palette}
+    ), rule_versions_seen (
+        {id dtui:req:ink.text.palette, version 0}
     )}
     {id ink.text.static-items, covered_rules (
         dtui:req:ink.text.static-items

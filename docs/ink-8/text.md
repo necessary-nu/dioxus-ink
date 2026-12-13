@@ -60,24 +60,24 @@ Ink 8.0.0 · [colorize.js](https://unpkg.com/ink@8.0.0/build/colorize.js) · [sa
 
 | Feature | Ink behavior | Dioxus counterpart or gap | Status | Comparisons |
 | --- | --- | --- | --- | --- |
-| `Color.black` | Named foreground or background. | `ansi::color` accepts black. | Mapped | — |
+| `Color.black` | Named foreground or background. | `ansi::color` accepts black. | Mapped | [palette](cases.md#palette) |
 | `Color.red` | Named foreground or background. | `ansi::color` accepts red. | Mapped | [spans](cases.md#spans) |
-| `Color.green` | Named foreground or background. | `ansi::color` accepts green. | Mapped | — |
+| `Color.green` | Named foreground or background. | `ansi::color` accepts green. | Mapped | [palette](cases.md#palette) |
 | `Color.yellow` | Named foreground or background. | `ansi::color` accepts yellow. | Mapped | [spans](cases.md#spans) |
 | `Color.blue` | Named foreground or background. | `ansi::color` accepts blue. | Mapped | [spans](cases.md#spans) |
-| `Color.magenta` | Named foreground or background. | `ansi::color` accepts magenta. | Mapped | — |
-| `Color.cyan` | Named foreground or background. | `ansi::color` accepts cyan. | Mapped | — |
-| `Color.white` | Named foreground or background. | `ansi::color` accepts white. | Mapped | — |
-| `Color.blackBright` | Named foreground or background. | `ansi::color` accepts blackBright. | Mapped | — |
-| `Color.redBright` | Named foreground or background. | `ansi::color` accepts redBright. | Mapped | — |
-| `Color.greenBright` | Named foreground or background. | `ansi::color` accepts greenBright. | Mapped | — |
-| `Color.yellowBright` | Named foreground or background. | `ansi::color` accepts yellowBright. | Mapped | — |
-| `Color.blueBright` | Named foreground or background. | `ansi::color` accepts blueBright. | Mapped | — |
-| `Color.magentaBright` | Named foreground or background. | `ansi::color` accepts magentaBright. | Mapped | — |
-| `Color.cyanBright` | Named foreground or background. | `ansi::color` accepts cyanBright. | Mapped | — |
-| `Color.whiteBright` | Named foreground or background. | `ansi::color` accepts whiteBright. | Mapped | — |
-| `Color.gray` | Alias of bright black. | `ansi::color` accepts gray. | Mapped | — |
-| `Color.grey` | Alias of bright black. | `ansi::color` accepts grey. | Mapped | — |
+| `Color.magenta` | Named foreground or background. | `ansi::color` accepts magenta. | Mapped | [palette](cases.md#palette) |
+| `Color.cyan` | Named foreground or background. | `ansi::color` accepts cyan. | Mapped | [palette](cases.md#palette) |
+| `Color.white` | Named foreground or background. | `ansi::color` accepts white. | Mapped | [palette](cases.md#palette) |
+| `Color.blackBright` | Named foreground or background. | `ansi::color` accepts blackBright. | Mapped | [palette](cases.md#palette) |
+| `Color.redBright` | Named foreground or background. | `ansi::color` accepts redBright. | Mapped | [palette](cases.md#palette) |
+| `Color.greenBright` | Named foreground or background. | `ansi::color` accepts greenBright. | Mapped | [palette](cases.md#palette) |
+| `Color.yellowBright` | Named foreground or background. | `ansi::color` accepts yellowBright. | Mapped | [palette](cases.md#palette) |
+| `Color.blueBright` | Named foreground or background. | `ansi::color` accepts blueBright. | Mapped | [palette](cases.md#palette) |
+| `Color.magentaBright` | Named foreground or background. | `ansi::color` accepts magentaBright. | Mapped | [palette](cases.md#palette) |
+| `Color.cyanBright` | Named foreground or background. | `ansi::color` accepts cyanBright. | Mapped | [palette](cases.md#palette) |
+| `Color.whiteBright` | Named foreground or background. | `ansi::color` accepts whiteBright. | Mapped | [palette](cases.md#palette) |
+| `Color.gray` | Alias of bright black. | `ansi::color` accepts gray. | Mapped | [palette](cases.md#palette) |
+| `Color.grey` | Alias of bright black. | `ansi::color` accepts grey. | Mapped | [palette](cases.md#palette) |
 | `Color.hex` | Hex colors through Chalk, including short RGB and six-digit RGB. | Short and six-digit hex resolve to RGB before palette conversion. | Mapped | [depth](cases.md#depth) |
 | `Color.rgb` | rgb(r,g,b) accepts whitespace around channels. | Three decimal byte channels accept surrounding whitespace. | Mapped | [depth](cases.md#depth) |
 | `Color.ansi256` | Indexed ansi256(n), including space around the index. | Accepts one optional space on either side of the index and converts it for basic terminals. | Mapped | [depth](cases.md#depth) |

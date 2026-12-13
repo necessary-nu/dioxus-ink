@@ -7,7 +7,7 @@ import * as ink from 'ink';
 import xterm from '@xterm/headless';
 import { staticItems } from './static_items.mjs';
 import { escapes } from './escapes.mjs';
-import { depth } from './colors.mjs';
+import { depth, palette } from './colors.mjs';
 
 const {
     Box,
@@ -925,6 +925,11 @@ async function compare() {
             execFileSync(binary, ['depth'], options),
         ];
     });
+    emit(
+        'palette',
+        await terminal([await palette(observe)]),
+        await terminal([rust('palette')]),
+    );
     emit('depth', levels.map(([js]) => js), levels.map(([, rs]) => rs));
     for (const [name, fixture] of Object.entries(renderCases)) {
         const styled = ['borders', 'spans', 'escapes'].includes(name);

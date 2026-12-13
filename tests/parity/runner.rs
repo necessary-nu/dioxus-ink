@@ -62,6 +62,10 @@ const CASES: &[(&str, &str)] = &[
     ),
     ("truncate", "start, middle and end truncation"),
     (
+        "palette",
+        "named foregrounds and backgrounds, gray aliases and parent restoration",
+    ),
+    (
         "depth",
         "color conversion, nested resets and background padding at each color level",
     ),

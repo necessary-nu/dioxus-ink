@@ -150,12 +150,14 @@ impl Scene<'_> {
             } else {
                 &node.children
             };
-            let style = parent.inherit(node, self.depth);
+            let mut style = TextStyle::default();
             let mut children = vec![];
             let flex = if matches!(node.tag(), Some("text" | "transform" | "newline")) {
+                // A stretched text leaf colors only its glyphs. The box beneath owns the remaining cells.
                 let text = Text::new(self.tree, id, parent, self.depth);
                 self.flex.new_leaf_with_context(node.style(), text)
             } else {
+                style = parent.inherit(node, self.depth);
                 children = self.children(ids, &style);
                 self.flex
                     .new_with_children(node.style(), &flex_ids(&children))
@@ -691,6 +693,30 @@ mod tests {
             render_string(app, 8, Depth::TrueColor).unwrap(),
             "\x1b[31mred\x1b[39m\n\x1b[44ma       \x1b[49m"
         );
+    }
+
+    #[test]
+    fn text_background_stops_at_the_last_glyph() {
+        fn app() -> Element {
+            rsx! {
+                column { background_color: "green",
+                    text { background_color: "red", "A " text { background_color: "yellow", "B" } "C" }
+                }
+                text { background_color: "blue", "D" }
+            }
+        }
+        let frame = mount(app).layout(6, 2);
+        let backgrounds = |row: usize| {
+            frame.rows[row]
+                .iter()
+                .map(|cell| cell.style.background.as_deref())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            backgrounds(0),
+            ["red", "red", "yellow", "red", "green", "green"].map(Some)
+        );
+        assert_eq!(backgrounds(1), [Some("blue"), None, None, None, None, None]);
     }
 
     #[test]

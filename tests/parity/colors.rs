@@ -25,3 +25,63 @@ pub fn depth() -> Element {
         }
     }
 }
+
+fn swatches() -> Element {
+    let mut bright = use_signal(|| false);
+    use_input(true, move |_| bright.set(true));
+    let (names, fg, bg) = if bright() {
+        (
+            [
+                "blackBright",
+                "redBright",
+                "greenBright",
+                "yellowBright",
+                "blueBright",
+                "magentaBright",
+                "cyanBright",
+                "whiteBright",
+                "grey",
+            ],
+            "yellow",
+            "cyan",
+        )
+    } else {
+        (
+            [
+                "black", "red", "green", "yellow", "blue", "magenta", "cyan", "white", "gray",
+            ],
+            "magentaBright",
+            "blueBright",
+        )
+    };
+    rsx! {
+        column {
+            for (index, name) in names.into_iter().enumerate() {
+                text { key: "{index}", color: fg, background_color: bg, "L"
+                    text { color: name, "F" }
+                    text { background_color: name, "B" }
+                    "R"
+                }
+            }
+        }
+    }
+}
+
+// [spec:dtui:req:ink.text.palette]
+pub fn palette() -> std::io::Result<()> {
+    let mut view = Renderer::mount(
+        VirtualDom::new(swatches),
+        std::io::sink(),
+        Options {
+            columns: 20,
+            rows: 24,
+            ..Default::default()
+        },
+    )?;
+    let mut rows = view.frame.lines(true);
+    view.input(Input::Key(Key::press(KeyCode::Enter)))?;
+    rows.extend(view.frame.lines(true));
+    view.unmount()?;
+    print!("{}", rows.join("\n"));
+    Ok(())
+}
