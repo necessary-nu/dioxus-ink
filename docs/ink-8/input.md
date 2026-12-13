@@ -28,7 +28,7 @@ Ink 8.0.0 · [hooks/use-input.js](https://unpkg.com/ink@8.0.0/build/hooks/use-in
 | `useInput.priority` | Apply discrete event priority to keyboard updates. | `Renderer::input` calls render after dispatch. No event priority API. | Partial | — |
 | `useInput.ctrlC` | Intercept Ctrl+C presses and repeats by default. Allow releases and opt-out. | `Renderer::input` skips listeners on intercepted events. Direct `dispatch_input` bypasses the policy. | Mapped | [keys](cases.md#keys), [tty](cases.md#tty) |
 | `useInput.control` | Convert Ctrl+letter and Ctrl+Space to their logical text with ctrl set. | Terminal decoder supplies character and modifiers. Check Ctrl+Space separately. | Partial | [keys](cases.md#keys) |
-| `useInput.chunks` | Split repeated backspaces and Ctrl+C out of plain text chunks. Preserve ordinary runs. | run handles individual terminal events. No raw-chunk hook. | Partial | — |
+| `useInput.chunks` | Split repeated backspaces and Ctrl+C out of plain text chunks. Preserve ordinary runs. | `use_stdin_data` observes reads, but `read_input` still dispatches one character at a time. | Partial | — |
 | `useInput.escapeSequences` | Parse legacy CSI and SS3 key sequences including modified keys. | Terminal library decodes events. Hosts using Renderer supply decoded Input. | Partial | [tty](cases.md#tty) |
 | `useInput.incomplete` | Buffer split escapes and eventually flush an isolated or partial escape. | Timeout and partial-sequence behavior delegated to the terminal reader. | Partial | — |
 | `useInput.replies` | Consume keyboard queries and discard unsupported complete terminal replies. | run drops unsupported events. Custom hosts must filter responses themselves. | Partial | — |
@@ -113,13 +113,13 @@ Ink 8.0.0 · [kitty-keyboard.js](https://unpkg.com/ink@8.0.0/build/kitty-keyboar
 | `KittyKeyboardOptions.mode.enabled` | Force the requested flags when both streams are TTYs, even in CI. | Interactive custom Output can push flags without a probe. run still probes. | Partial | [kitty](cases.md#kitty) |
 | `KittyKeyboardOptions.mode.disabled` | Skip protocol setup. | Leave `kitty_keyboard` false. | Mapped | [tty](cases.md#tty) |
 | `KittyKeyboardOptions.flags` | OR named flags together. Default to disambiguateEscapeCodes alone. | Combine `KittyFlags` in `Options.kitty_flags` with `union`. The default is bit 1. An explicit empty selection emits zero. | Mapped | [kitty](cases.md#kitty) |
-| `KittyKeyboardOptions.restore` | Pop on suspension or shutdown. Restore negotiated flags on resume. | Output owns the fixed push and pop. The case checks normal teardown. | Mapped | [kitty](cases.md#kitty) |
+| `KittyKeyboardOptions.restore` | Pop on suspension or shutdown. Restore negotiated flags on resume. | Output pushes the selected mask, pops on suspend or finish, and reuses the mask on resume. The paired case checks normal teardown. | Mapped | [kitty](cases.md#kitty) |
 | `kittyFlags` | Export named protocol flag masks. KittyFlagName is their key union. | `KittyFlags` exposes five typed masks. `wire_bits()` includes the all-key bit when associated text is selected. | Mapped | [kitty](cases.md#kitty) |
 | `kittyFlags.disambiguateEscapeCodes` | Bit 1 disambiguates escape sequences. | `KittyFlags::DISAMBIGUATE_ESCAPE_CODES`. | Mapped | [kitty](cases.md#kitty) |
-| `kittyFlags.reportEventTypes` | Bit 2 requests press, repeat and release. | Included in 11. KeyKind carries phases. | Partial | [kitty](cases.md#kitty), [keys](cases.md#keys) |
-| `kittyFlags.reportAlternateKeys` | Bit 4 requests alternate key codes. | No selectable bit or alternate-key field. | Missing | — |
+| `kittyFlags.reportEventTypes` | Bit 2 requests press, repeat and release. | `KittyFlags::REPORT_EVENT_TYPES` selects this bit. `KeyKind` carries phases but cannot express a missing phase. | Partial | [kitty](cases.md#kitty), [keys](cases.md#keys) |
+| `kittyFlags.reportAlternateKeys` | Bit 4 requests alternate key codes. | `KittyFlags::REPORT_ALTERNATE_KEYS` selects this bit. The decoded key still lacks an alternate-key field. | Partial | [kitty](cases.md#kitty) |
 | `kittyFlags.reportAllKeysAsEscapeCodes` | Bit 8 requests escape encoding for all keys. | `KittyFlags::REPORT_ALL_KEYS_AS_ESCAPE_CODES`. | Mapped | [kitty](cases.md#kitty) |
-| `kittyFlags.reportAssociatedText` | Bit 16 requests associated text and implies bit 8. | No request bit or multi-code-point input channel. | Missing | — |
+| `kittyFlags.reportAssociatedText` | Bit 16 requests associated text and implies bit 8. | `KittyFlags::REPORT_ASSOCIATED_TEXT` also enables bit 8. The input event still lacks a multi-code-point text channel. | Partial | [kitty](cases.md#kitty) |
 | `kittyModifiers` | Export modifier bit masks. Subtract one from the wire value before testing bits. | `KittyModifiers::from_parameter` accepts wire values from 1 through 256 and subtracts one. | Mapped | [kitty](cases.md#kitty) |
 
 ## Kitty modifier masks

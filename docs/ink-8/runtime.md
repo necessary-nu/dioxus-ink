@@ -83,7 +83,7 @@ Ink 8.0.0 · [render-to-string.js](https://unpkg.com/ink@8.0.0/build/render-to-s
 | `renderToString.styles` | Preserve color when color is enabled for the string renderer. | Forced color preserves styles and background padding in both permanent and live rows. | Mapped | [S120](observations.md#s120), [S121](observations.md#s121) |
 | `renderToString.hooks` | Return harmless defaults for hooks that need a live session. | An App context is installed. No I/O is driven. Some hooks still register state. | Partial | — |
 | `renderToString.effects` | Include synchronous layout updates in output and exclude later effect updates. | One rebuild with no follow-up effect drain or layout-effect equivalent. | Partial | — |
-| `renderToString.errors` | Propagate an uncaught render failure after cleanup. | String return has no error channel for component failures. | Partial | — |
+| `renderToString.errors` | Propagate an uncaught render failure after cleanup. | `try_render_to_string` reports invalid text nesting. Other component failures still lack a general error channel. | Partial | — |
 
 ## Flush and teardown behavior
 

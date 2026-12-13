@@ -41,34 +41,76 @@ let content = if std::env::var("FORCE_COLOR").is_ok_and(|s| !matches!(s.as_str()
 assert_eq!(render_to_string(Message, 13), format!("╭───────────╮\n│ {content} │\n╰───────────╯"));
 ```
 
-Call `run(Message)` to run interactively. Use `runtime::run_with_options` for
-alternate screen, enhanced keyboard input, or screen-reader mode. For custom
-streams, mount a `VirtualDom` with `Renderer::mount`, pass decoded events to
-`input`, call `resize` or `tick` as needed, and call `unmount` for the exit result.
-The custom host owns raw mode. Each render flushes the writer.
+Call `run(Message)` to use the built-in host. It checks stdout and CI to
+choose interactive output and reads terminal events when stdin is a TTY.
+Use `runtime::run_with_options` to select the alternate screen, keyboard
+enhancements or screen-reader mode. `Options::default()` reads
+`INK_SCREEN_READER=true`. Set `screen_reader` explicitly to override it.
 
-- `render_to_string` uses the requested width for layout. Unclipped content
-  can extend past that width. Set `FORCE_COLOR=1` for component styles in
-  strings. Embedded SGR styles survive even when component colors are off.
-- `row` and `column` accept flex attributes in snake case. Dimensions are
-  cell counts or percentages. Use `id` and `use_box_metrics` for measurements.
-- Nest styled `text`, `newline` and `transform` for inline content. A
-  `transform_line` takes a Dioxus `AttributeValue::any_value` wrapping a
-  `dioxus_tui::LineTransform`. Use `permanent` with keyed direct children
-  to commit each item to scrollback once.
+For a custom host, mount a `VirtualDom` with `Renderer::mount` or pass input,
+output and error streams to `Renderer::mount_with_streams`. A zero value for
+either dimension requests detection. Send decoded events with `input`, or
+use `read_input` for UTF-8 characters and ASCII control keys. Call `resize`
+and `tick` as needed, then `unmount` for the exit result. Scheduled updates
+share the `max_fps` limit. `render()` flushes pending updates immediately.
+`Options::with_on_render` accepts a closure that runs after a frame write.
+With `debug` enabled, each render appends a snapshot with permanent history.
+Use explicit `unmount()` to write the final snapshot and report I/O errors.
+
+- `render_to_string` uses the requested width. Unclipped content can extend
+  past it. Set `FORCE_COLOR` to 0, 1, 2 or 3 for plain, basic, indexed or
+  truecolor output. Embedded SGR codes retain their own colors.
+- Use `row` and `column` with snake-case flex attributes. Dimensions accept
+  cell counts or percentages. Border styles accept named presets and
+  `BorderStyle` patterns. Attach a `use_box_ref()` handle with `box_ref`
+  and use `measure_element(handle)` for absolute coordinates. It returns
+  zeros before layout and after detach. `handle.measure()` returns `None` in
+  those cases. `use_box_metrics(handle)` subscribes to parent-relative bounds.
+  Passing a string ID retains the absolute-coordinate lookup.
+- Nest `text`, `newline` and `transform` for inline content. A `transform_line`
+  takes a Dioxus `AttributeValue::any_value` wrapping a `dioxus_tui::LineTransform`.
+  A nonempty string outside `text` or a box inside `text` causes an invalid-input error.
+  Use `try_render_to_string` or `TerminalTree::try_layout` to handle the
+  error. The infallible versions panic on invalid nesting.
+- `permanent` appends children after the last committed length.
+  `use_static_items(&items, |item, index| ...)` runs a callback for new items
+  with their absolute indices. Hidden additions count toward the committed
+  length. A keyed remount starts a fresh list.
 - `use_input(active, handler)` receives keys. `use_paste(active, handler)`
   receives pasted strings. `use_focus(id, active, auto_focus)` reports focus.
   `use_focus_manager().focused_id()` reads the current ID.
+- `use_stdin()` reads from the shared input stream and balances raw-mode
+  requests across components. Use `InputStream::with_raw_mode` to supply a
+  mode setter with a custom reader. `use_stdin_data` observes component
+  reads and `read_input`. Decoded `input` events carry no raw bytes.
+- `use_stdout()` and `use_stderr()` queue data for the next host update.
+  `write` restores the live view around each write. `write_raw` sends bytes
+  directly on that update. `use_stdout().size()` tracks the viewport.
+  On unmount, component logs and raw writes run before the alternate
+  buffer closes. Writes that would repaint the view are ignored.
+- `use_animation` accepts a duration or optional milliseconds. Pausing keeps
+  the latest sample. Reactivation, interval changes and `reset()` restart
+  the clock. `Renderer::next_animation_tick()` gives the earliest deadline
+  among subscribers, measured from mount.
+- `AriaState::default().checked(true)` supplies an ordered
+  boolean state for `aria_state` in reader mode.
 - `use_app()` provides `log` and `exit`. Cursor coordinates start at the
   top left of the live frame. `use_cursor(None)` hides the cursor.
 
+For existing callers, `Options` gained `stdout_is_tty` and `kitty_flags`.
+Use `..Options::default()` to fill unspecified fields. For a custom pipe,
+set `stdout_is_tty` to false or use `Options::for_output(false)`. Interactive
+TTYs can enter the alternate buffer and synchronize frame writes. Enabling
+`kitty_keyboard` now requests disambiguation alone by default. Combine
+`KittyFlags` to select other requests. Include `..` when destructuring
+`Animation`, which retains a private reset handle.
+
 ## What parity means
 
-**Full parity is still open.** The [Ink 8 feature inventory](docs/ink-8/README.md)
-maps every public export, option and component prop to the current Rust API
-or a gap. All [23 bundled scenes](docs/ink-8/cases.md) and
-[124 headless comparisons](docs/ink-8/observations.md) matched at `b273954`,
-including the 12 inputs that differed at `0a44e7d`.
+**Full parity is still open.** At `5e3b4fc`, all [51 paired scenes](docs/ink-8/cases.md)
+and [124 headless comparisons](docs/ink-8/observations.md) matched Ink, including
+the 12 inputs that differed at `0a44e7d`. The [feature inventory](docs/ink-8/README.md)
+tracks 102 rows that still need implementation or comparison work.
 
 A Dioxus app should be able to reproduce every documented Ink interaction.
 Rust names and ownership can differ. The reference is the
@@ -107,7 +149,7 @@ npm ci --prefix tests/parity --ignore-scripts
 cargo run --locked --example parity
 ```
 
-This runs the 23 scenes and the [headless replay](tests/parity/replay.py).
+This runs the 51 scenes and the [headless replay](tests/parity/replay.py).
 The replay builds a temporary Rust application offline and compares live
 output on both sides with the recorded Ink strings. Both batches use matching
 color settings. A mismatch fails the command.
@@ -124,12 +166,15 @@ not run Ink.
 
 | Cases | Observations |
 | --- | --- |
-| `components`, `flex`, `position`, `scroll`, `metrics` | Fixed-width strings, clipped cells, element and client sizes |
-| `wrap`, `truncate`, `spans`, `borders` | Line breaks, Unicode text, colors, decorations and border cells |
-| `keys`, `kitty`, `focus`, `tty` | Handler order, mode changes, focus IDs, paste, resize and raw mode restoration |
-| `static`, `inline`, `alternate`, `debug` | Pipe output, permanent items, live rows, incremental writes, cursor and screen state through clear and suspension |
-| `streams`, `render`, `clock`, `suspense`, `exit` | Log streams, callback timing, animation ticks, fallback and resolution, exit results and errors |
-| `accessibility` | Spoken text with labels, roles, state and hidden content |
+| `components`, `children`, `flex`, `position`, `insets`, `scroll`, `custom` | Sibling spacing, nesting errors, layout, clipping, style removal and custom borders |
+| `metrics`, `refs`, `geometry`, `box-observers`, `window` | Absolute and relative bounds, keyed identity, detach, resize and size detection |
+| `wrap`, `truncate`, `width`, `spans`, `borders`, `border-colors`, `palette`, `depth`, `escapes` | Unicode wrapping, subcell widths, styled cells, colors and terminal controls |
+| `keys`, `kitty`, `focus`, `tty`, `raw` | Key phases, keyboard flags, traversal, paste, resize and raw mode ownership |
+| `static`, `static-items`, `static-style`, `debug`, `debug-updates` | Permanent layouts, hidden items, debug snapshots and history |
+| `inline`, `incremental`, `alternate`, `buffers`, `sync`, `host-mode` | Scrollback, changed rows, cursor positions, screen restoration and synchronized writes |
+| `streams`, `initial-streams`, `writers` | Session isolation, startup diagnostics, partial writes and repaint order |
+| `render`, `clock`, `scheduler`, `suspense`, `exit` | Frame limits, callbacks, animation intervals, fallback, resolution and exit |
+| `accessibility`, `reader-mode`, `reader-live`, `labels`, `roles`, `states` | Environment overrides, spoken content, nested roles, state transitions and duplicate suppression |
 
 The [PTY driver](tests/parity/terminal.py) sends both programs the same terminal
 events. The runner compares terminal state with xterm.js, normalizes plain
@@ -139,5 +184,5 @@ durations vary by machine.
 
 These are representative comparisons. The suite does not exhaust every style
 combination, terminal emulator or concurrent scheduling order. Rust apps route
-logs through `use_app().log` and `log_error` explicitly. Custom hosts supply
-decoded events and own raw mode while `run` handles terminal input directly.
+logs through `use_app().log` and `log_error` explicitly. Custom hosts can pass
+decoded events. The built-in host handles terminal input directly.
