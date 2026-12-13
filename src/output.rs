@@ -87,18 +87,20 @@ pub(super) fn clean(s: &str) -> String {
 }
 
 pub struct Output<W: Write> {
-    writer: W,
+    pub(super) writer: W,
     pub(crate) on_render: Option<Box<dyn FnMut(std::time::Duration)>>,
     pub(crate) options: Options,
     lengths: HashMap<NodeId, usize>,
-    live: Vec<String>,
-    cursor_row: usize,
+    pub(super) live: Vec<String>,
+    pub(super) cursor_row: usize,
     pub(crate) cursor: Option<(usize, usize)>,
-    active: bool,
+    pub(super) active: bool,
     history: String,
     debug_group: Option<NodeId>,
-    paste: bool,
+    pub(super) paste: bool,
     pub(crate) flush_pending: bool,
+    pub(super) shutdown_buffer: Vec<u8>,
+    pub(super) shutdown_flush_pending: bool,
 }
 
 // Frame::lines emits complete styles separated by resets. The suffix must
@@ -164,6 +166,8 @@ impl<W: Write> Output<W> {
             debug_group: None,
             paste: false,
             flush_pending: false,
+            shutdown_buffer: Vec::new(),
+            shutdown_flush_pending: false,
         };
         output.resume()?;
         Ok(output)
@@ -174,6 +178,8 @@ impl<W: Write> Output<W> {
             return Ok(());
         }
         self.active = true;
+        self.shutdown_buffer.clear();
+        self.shutdown_flush_pending = false;
         if self.options.interactive {
             if self.options.alternate_screen {
                 self.writer.write_all(b"\x1b[?1049h")?;
@@ -459,43 +465,8 @@ impl<W: Write> Output<W> {
     }
 
     pub fn finish(&mut self) -> io::Result<()> {
-        if !self.active {
-            return Ok(());
-        }
-        self.active = false;
-        let mut out = String::new();
-        if self.options.debug && !self.options.interactive {
-            out.push('\n');
-        }
-        if self.options.interactive {
-            if self.cursor_row < self.live.len()
-                && !self.options.debug
-                && !self.options.live_reader()
-            {
-                move_to(&mut out, self.cursor_row, self.live.len() - 1, 0);
-                out.push_str("\r\n");
-            }
-            if self.options.kitty_keyboard {
-                out.push_str("\x1b[<u");
-            }
-            if self.paste {
-                out.push_str("\x1b[?2004l");
-                self.paste = false;
-            }
-            if self.options.alternate_screen {
-                out.push_str("\x1b[?1049l");
-            }
-            if self.options.stdout_is_tty {
-                out.push_str("\x1b[?25h");
-            }
-        } else if !self.options.debug && !self.live.is_empty() {
-            out.push_str(&self.live.join("\n"));
-            out.push('\n');
-        }
-        self.live.clear();
-        self.writer.write_all(out.as_bytes())?;
-        self.flush_pending = false;
-        self.writer.flush()
+        self.prepare_shutdown();
+        self.flush_shutdown()
     }
 }
 

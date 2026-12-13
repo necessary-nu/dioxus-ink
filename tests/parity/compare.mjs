@@ -26,6 +26,7 @@ import { width } from './width.mjs';
 import { geometry } from './geometry.mjs';
 import { boxObservers } from './box_observers.mjs';
 import { flush } from './flush.mjs';
+import { exitLifecycle } from './exit_lifecycle.mjs';
 import { scheduler } from './scheduler.mjs';
 import { concurrent } from './concurrent.mjs';
 import { inputChunks } from './input_chunks.mjs';
@@ -725,6 +726,7 @@ async function compare() {
     await compareFrames();
     emit('flush', ...(await flush(terminal, rust)));
     emit('exit', await exits(), rust('exit'));
+    emit('exit-lifecycle', ...(await exitLifecycle(terminal, binary, rust)));
     emit('concurrent', await concurrent(), rust('concurrent'));
     emit('cursor-commit', ...await cursorCommit(terminal, rust));
     emit('suspense', await suspense(), rust('suspense'));

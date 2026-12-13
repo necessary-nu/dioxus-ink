@@ -250,6 +250,18 @@ pub fn use_paste(active: bool, handler: impl FnMut(String) + 'static) {
     use_registration(active, Target::Paste(callback));
 }
 
+pub(crate) fn input_active(dom: &VirtualDom) -> bool {
+    dom.in_scope(ScopeId::ROOT, try_consume_context::<FocusManager>)
+        .is_some_and(|manager| {
+            manager
+                .0
+                .registrations
+                .borrow()
+                .iter()
+                .any(|entry| entry.active)
+        })
+}
+
 pub(crate) fn paste_active(dom: &VirtualDom) -> bool {
     dom.in_scope(ScopeId::ROOT, try_consume_context::<FocusManager>)
         .is_some_and(|manager| {

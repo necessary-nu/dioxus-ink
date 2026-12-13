@@ -7,6 +7,7 @@ mod coverage;
 mod cursor_commit;
 mod debug;
 mod escapes;
+mod exit_lifecycle;
 mod flush;
 mod focus_identity;
 mod frames;
@@ -223,6 +224,10 @@ const CASES: &[(&str, &str)] = &[
     ),
     ("exit", "useApp, waitUntilExit, results, errors and cleanup"),
     (
+        "exit-lifecycle",
+        "exit empty, typed values, errors, idle sessions and slow writer shutdown settlement",
+    ),
+    (
         "labels",
         "box, text and transform labels, hidden subtrees, callbacks and permanent items",
     ),
@@ -293,6 +298,8 @@ fn main() -> std::io::Result<ExitCode> {
                 "scheduler" => scheduler::run(),
                 "render" => frames::run(),
                 "flush" => flush::run(),
+                "exit-lifecycle" => exit_lifecycle::run(),
+                "exit-pty-idle" => exit_lifecycle::run_pty_idle(),
                 "initial-streams" => initial_streams::run(),
                 "input-chunks" => input_chunks::run(),
                 "input-keys" => input_keys::run(),

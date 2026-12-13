@@ -1,5 +1,6 @@
 mod concurrent;
 mod cursor;
+mod exit;
 
 mod flush;
 mod frames;
@@ -12,6 +13,7 @@ mod writers;
 
 pub use concurrent::{Transition, start_transition, use_deferred_value, use_transition};
 pub use cursor::use_cursor;
+pub use exit::{ExitResult, ExitValue, ExitWaiter};
 pub use flush::RenderFlush;
 pub(crate) use writers::Channel;
 pub use writers::{OutputStream, use_stderr, use_stdout};
@@ -46,7 +48,8 @@ use std::{
 #[derive(Default)]
 struct Requests {
     logs: Rc<RefCell<Vec<writers::Message>>>,
-    exit: Option<io::Result<i32>>,
+    exit: Option<ExitResult>,
+    exit_locked: bool,
     flush: flush::Queue,
 }
 
@@ -77,8 +80,8 @@ impl App {
         }
     }
 
-    pub fn exit(mut self, result: io::Result<i32>) {
-        self.requests.write().exit.get_or_insert(result);
+    pub fn exit(self, result: io::Result<i32>) {
+        self.request_exit(ExitResult::from(result));
     }
 
     pub fn log(self, message: impl Into<String>) {
@@ -124,6 +127,7 @@ pub struct Renderer<W: Write> {
     stderr: Box<dyn Write>,
     box_refs: refs::Attached,
     flush: flush::Host,
+    exit: exit::Host,
 }
 
 impl<W: Write> Renderer<W> {
@@ -166,6 +170,7 @@ impl<W: Write> Renderer<W> {
             stderr: Box::new(stderr),
             box_refs: refs::Attached::default(),
             flush,
+            exit: exit::Host::default(),
         };
         if !options.concurrent {
             renderer.mount_tree()?;
@@ -179,6 +184,9 @@ impl<W: Write> Renderer<W> {
 
     /// Explicit renders commit immediately, including updates queued within a frame period.
     pub fn render(&mut self) -> io::Result<()> {
+        if self.exit.is_started() {
+            return Ok(());
+        }
         if !self.app.concurrent.peek().is_mounted() {
             return self.mount_tree();
         }
@@ -264,10 +272,13 @@ impl<W: Write> Renderer<W> {
     }
 
     pub fn input(&mut self, input: Input) -> io::Result<()> {
+        if self.exit.is_started() {
+            return Ok(());
+        }
         if self.output.options.exit_on_ctrl_c
             && matches!(&input, Input::Key(k) if k.ctrl && k.code == KeyCode::Char('c') && !k.is_release())
         {
-            self.app.exit(Ok(0));
+            self.app.exit_empty();
         } else if self.app.concurrent.peek().is_mounted() {
             dispatch_input(&mut self.dom, input);
         }
@@ -279,6 +290,9 @@ impl<W: Write> Renderer<W> {
 
     /// A zero dimension indicates missing output information. The other axis stays authoritative.
     pub fn resize(&mut self, columns: usize, rows: usize) -> io::Result<()> {
+        if self.exit.is_started() {
+            return Ok(());
+        }
         let (columns, rows) = window::resolve(columns, rows, window::detect);
         let mounted = self.app.concurrent.peek().is_mounted();
         if (columns, rows) == *self.app.size.peek() {
@@ -303,6 +317,9 @@ impl<W: Write> Renderer<W> {
     }
 
     pub fn tick(&mut self, elapsed: Duration) -> io::Result<()> {
+        if self.exit.is_started() {
+            return self.try_finish_shutdown();
+        }
         self.frames.advance(elapsed);
         if !self.app.concurrent.peek().is_mounted() {
             self.mount_tree()?;
@@ -328,6 +345,9 @@ impl<W: Write> Renderer<W> {
     }
 
     pub fn clear(&mut self) -> io::Result<()> {
+        if self.exit.is_started() {
+            return Ok(());
+        }
         self.output.clear()
     }
 
@@ -341,26 +361,23 @@ impl<W: Write> Renderer<W> {
     }
 
     pub fn exited(&self) -> bool {
-        self.app.requests.read().exit.is_some()
+        self.exit.is_started()
+            || self
+                .app
+                .requests
+                .try_read()
+                .is_ok_and(|requests| requests.exit.is_some())
     }
 
     // [spec:dtui:req:ink.host.alternate]
     pub fn unmount(mut self) -> io::Result<i32> {
-        let logs = self.app.requests.peek().logs.clone();
-        let mounted = self.app.concurrent.peek().is_mounted();
-        if mounted
-            && (self.output.options.debug || self.frames.pending || !logs.borrow().is_empty())
-        {
-            self.render()?;
+        if self.exit.is_settled() {
+            return self.exit.finish().into_code();
         }
-        let exit = self.app.requests.write().exit.take();
-        // Keep the alternate buffer active while component destructors use the streams.
-        drop(self.dom);
-        writers::Delivery::Cleanup.send(&mut self.output, &mut self.stderr, logs.take())?;
-        self.stdin.close()?;
-        self.output.finish()?;
-        self.flush.close();
-        exit.unwrap_or(Ok(0))
+        if !self.exit.is_started() {
+            self.start_teardown()?;
+        }
+        self.complete_shutdown(true)?.into_code()
     }
 }
 
@@ -408,7 +425,7 @@ pub fn run_with_options(app: fn() -> Element, config: impl Into<FrameOptions>) -
     }
     let start = Instant::now();
     let mut last = start;
-    while read_events && !renderer.exited() {
+    while read_events && !renderer.exited() && !renderer.is_idle() {
         let mut timeout = if renderer.has_pending_flush() {
             Duration::ZERO
         } else {

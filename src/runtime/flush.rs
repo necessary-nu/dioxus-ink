@@ -158,6 +158,9 @@ impl<W: Write> Renderer<W> {
     /// Returns `io::ErrorKind::WouldBlock` while the writer delays acknowledgement.
     // [spec:dtui:req:ink.runtime.flush]
     pub fn wait_until_render_flush(&mut self) -> io::Result<()> {
+        if self.exit.is_started() {
+            return self.complete_shutdown(false).map(|_| ());
+        }
         self.settle_flush(Update::Scheduled, false, true, true)
     }
 
@@ -165,7 +168,7 @@ impl<W: Write> Renderer<W> {
         self.flush.has_waiters() || self.output.flush_pending
     }
 
-    fn has_dirty_dom(&mut self) -> bool {
+    pub(super) fn has_dirty_dom(&mut self) -> bool {
         std::pin::pin!(self.dom.wait_for_work())
             .poll(&mut Context::from_waker(Waker::noop()))
             .is_ready()

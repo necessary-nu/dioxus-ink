@@ -108,6 +108,10 @@ impl InputStream {
         reader.next_chunk(|bytes| self.0.notify(bytes))
     }
 
+    pub(super) fn is_active(&self) -> bool {
+        self.0.requests.get() > 0 || !self.0.listeners.borrow().is_empty()
+    }
+
     pub(super) fn settle(&self) -> io::Result<()> {
         // Defer the physical release until after reconciliation. A replacement
         // owner in the same commit can keep raw mode enabled.

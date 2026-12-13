@@ -1,8 +1,92 @@
 use super::Output;
-use crate::runtime::Channel;
+use crate::{ansi::move_to, runtime::Channel};
 use std::io::{self, Write};
 
 impl<W: Write> Output<W> {
+    pub(crate) fn prepare_shutdown(&mut self) {
+        if !self.active {
+            return;
+        }
+        self.active = false;
+        let mut out = String::new();
+        if self.options.debug && !self.options.interactive {
+            out.push('\n');
+        }
+        if self.options.interactive {
+            if self.cursor_row < self.live.len()
+                && !self.options.debug
+                && !self.options.live_reader()
+            {
+                move_to(&mut out, self.cursor_row, self.live.len() - 1, 0);
+                out.push_str("\r\n");
+            }
+            if self.options.kitty_keyboard {
+                out.push_str("\x1b[<u");
+            }
+            if self.paste {
+                out.push_str("\x1b[?2004l");
+                self.paste = false;
+            }
+            if self.options.alternate_screen {
+                out.push_str("\x1b[?1049l");
+            }
+            if self.options.stdout_is_tty {
+                out.push_str("\x1b[?25h");
+            }
+        } else if !self.options.debug && !self.live.is_empty() {
+            out.push_str(&self.live.join("\n"));
+            out.push('\n');
+        }
+        self.live.clear();
+        self.shutdown_buffer = out.into_bytes();
+        self.shutdown_flush_pending = true;
+    }
+
+    pub(crate) fn flush_shutdown(&mut self) -> io::Result<()> {
+        while !self.shutdown_buffer.is_empty() {
+            match self.writer.write(&self.shutdown_buffer) {
+                Ok(0) => {
+                    self.shutdown_buffer.clear();
+                    self.shutdown_flush_pending = false;
+                    self.flush_pending = false;
+                    return Err(io::ErrorKind::WriteZero.into());
+                }
+                Ok(written) => {
+                    self.shutdown_buffer.drain(..written);
+                }
+                Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
+                Err(error) => {
+                    if error.kind() == io::ErrorKind::WouldBlock {
+                        self.flush_pending = true;
+                    } else {
+                        self.shutdown_buffer.clear();
+                        self.shutdown_flush_pending = false;
+                        self.flush_pending = false;
+                    }
+                    return Err(error);
+                }
+            }
+        }
+        if self.shutdown_flush_pending {
+            match self.writer.flush() {
+                Ok(()) => {
+                    self.shutdown_flush_pending = false;
+                    self.flush_pending = false;
+                }
+                Err(error) => {
+                    if error.kind() == io::ErrorKind::WouldBlock {
+                        self.flush_pending = true;
+                    } else {
+                        self.shutdown_flush_pending = false;
+                        self.flush_pending = false;
+                    }
+                    return Err(error);
+                }
+            }
+        }
+        Ok(())
+    }
+
     pub(crate) fn try_flush(&mut self) -> io::Result<()> {
         match self.writer.flush() {
             Ok(()) => {

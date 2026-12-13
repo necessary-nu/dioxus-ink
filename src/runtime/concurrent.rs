@@ -54,6 +54,10 @@ impl Concurrent {
         !self.mounted || !self.deferred.is_empty() || !self.transitions.is_empty()
     }
 
+    pub(super) fn has_active_transitions(&self) -> bool {
+        !self.pending_counts.is_empty()
+    }
+
     fn is_deferred_pass(&self) -> bool {
         self.phase == Phase::Deferred
     }
