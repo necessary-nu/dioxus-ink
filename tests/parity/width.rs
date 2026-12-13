@@ -1,7 +1,9 @@
 use dioxus_tui::prelude::*;
 use std::io;
 
-const WIDTHS: [f64; 7] = [0., 0.001, 0.25, 0.5, 0.75, 1., 0.];
+const WIDTHS: [f64; 15] = [
+    0., 0.001, 0.25, 0.5, 0.75, 1., 0., 0.25, 0.49, 0.5, 0.25, 0.25, 0., 0.1, 0.25,
+];
 const MODES: [&str; 6] = [
     "wrap",
     "hard",
@@ -14,8 +16,12 @@ const MODES: [&str; 6] = [
 fn samples() -> Element {
     let mut stage = use_signal(|| 0usize);
     use_input(true, move |_| stage += 1);
-    let step = stage();
-    let width = WIDTHS[step];
+    let width = WIDTHS[stage()];
+    let step = match stage() {
+        7..=10 => 6,
+        12..=14 => 11,
+        i => i,
+    };
     rsx! {
         column {
             text { "{width}" }
@@ -32,7 +38,7 @@ fn samples() -> Element {
     }
 }
 
-pub fn run() -> io::Result<()> {
+fn snapshots() -> io::Result<Vec<String>> {
     let options = Options {
         columns: 20,
         debug: true,
@@ -45,6 +51,26 @@ pub fn run() -> io::Result<()> {
         snapshots.push(app.frame.plain());
     }
     app.unmount()?;
-    print!("{}", snapshots.join("\0"));
+    Ok(snapshots)
+}
+
+pub fn run() -> io::Result<()> {
+    print!("{}", snapshots()?.join("\0"));
     Ok(())
+}
+
+#[test]
+fn subcell_width_reuses_zero_until_text_changes() {
+    let frames = snapshots().unwrap();
+    let content = |step: usize| frames[step].split_once('\n').unwrap().1;
+    for step in [7, 8, 10] {
+        assert_eq!(content(step), content(6));
+    }
+    assert!(content(9).starts_with("wrap\nA\n界\n6\n"));
+    assert!(content(11).starts_with("wrap\nA\n界\n1\n1\n"));
+    assert!(content(11).contains("truncate\n…\nc\n\n…"));
+    assert!(content(12).starts_with("wrap\nA\n界\n1\n1\n"));
+    assert!(content(12).contains("truncate\n\n\n\n\n|\n…\n!"));
+    assert_eq!(content(12), content(13));
+    assert_eq!(content(11), content(14));
 }

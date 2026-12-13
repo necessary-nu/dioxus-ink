@@ -188,7 +188,7 @@ impl Scene<'_> {
                             .width
                             .or(available.width.into_option())
                             .unwrap_or(f32::INFINITY);
-                        let (w, h) = text.measure(limit.ceil() as usize);
+                        let (w, h) = text.measure(text.cell_limit(limit));
                         Size {
                             width: known.width.unwrap_or(w as f32),
                             height: known.height.unwrap_or(h as f32),
@@ -202,11 +202,21 @@ impl Scene<'_> {
     // [spec:dtui:req:ink.text.width]
     fn paint_layout(&self, item: &BoxNode) -> Layout {
         let mut layout = *self.flex.layout(item.flex).unwrap();
-        if self.flex.get_node_context(item.flex).is_some() {
+        if let Some(text) = self.flex.get_node_context(item.flex) {
             let raw = self.flex.unrounded_layout(item.flex);
             // Yoga rounds text origins down to keep fractional alignment from cutting a glyph.
             layout.location = raw.location;
-            if raw.content_box_width() > 0. && layout.content_box_width() == 0. {
+            let width = raw.content_box_width();
+            let cells = text.cell_limit(width);
+            if width < 0.5 {
+                self.tree
+                    .subcell
+                    .borrow_mut()
+                    .entry(item.id)
+                    .or_default()
+                    .record(width, cells);
+            }
+            if cells > 0 && layout.content_box_width() == 0. {
                 layout.size.width += 1.;
             }
         }

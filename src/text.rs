@@ -18,8 +18,27 @@ pub(crate) struct Glyph {
 
 type Line = Vec<Glyph>;
 
+#[derive(Default, Clone, Copy)]
+pub(crate) struct Subcell {
+    zero: bool,
+    smallest_positive: Option<f32>,
+}
+
+impl Subcell {
+    pub fn record(&mut self, width: f32, cells: usize) {
+        if cells == 0 {
+            self.zero = true;
+        } else if width > 0. {
+            self.smallest_positive =
+                Some(self.smallest_positive.map_or(width, |old| old.min(width)));
+        }
+    }
+}
+
 pub(crate) struct Text {
     lines: Vec<Line>,
+    subcell: Subcell,
+    row_truncation: bool,
     wrap: String,
     transform: Option<LineTransform>,
 }
@@ -131,9 +150,34 @@ impl Text {
         content.flatten(tree, id, parent, depth);
         Self {
             lines: split(&content.value, &content.spans),
+            subcell: tree.subcell.borrow().get(&id).copied().unwrap_or_default(),
+            row_truncation: tree[id]
+                .string("wrap")
+                .is_some_and(|s| s.starts_with("truncate"))
+                && tree[id]
+                    .parent
+                    .is_some_and(|p| tree[p].direction().starts_with("row")),
             wrap: tree[id].string("wrap").unwrap_or("wrap").into(),
             transform: transform_for(tree, id),
         }
+    }
+
+    // Yoga can reuse measurements whose constraints round to the same cell.
+    // A row's truncated text also needs its previous flex basis to fit.
+    pub fn cell_limit(&self, width: f32) -> usize {
+        if width < 0.5 {
+            if self
+                .subcell
+                .smallest_positive
+                .is_some_and(|min| !self.row_truncation || width >= min)
+            {
+                return 1;
+            }
+            if self.subcell.zero {
+                return 0;
+            }
+        }
+        width.ceil() as usize
     }
 
     pub fn measure(&self, width: usize) -> (usize, usize) {

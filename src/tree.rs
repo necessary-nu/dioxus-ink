@@ -1,4 +1,5 @@
 use dioxus_core::dioxus_vdom::{AttributeValue, BorrowedAttributeValue, ElementId, WriteMutations};
+use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::ops::Index;
 
@@ -60,6 +61,7 @@ pub struct TerminalTree {
     stack: Vec<NodeId>,
     next: u64,
     dirty: bool,
+    pub(crate) subcell: RefCell<HashMap<NodeId, crate::text::Subcell>>,
 }
 
 impl Default for TerminalTree {
@@ -73,6 +75,7 @@ impl Default for TerminalTree {
             stack: vec![root],
             next: 1,
             dirty: false,
+            subcell: RefCell::default(),
         }
     }
 }
@@ -104,6 +107,18 @@ impl TerminalTree {
 
     fn node_mut(&mut self, id: NodeId) -> &mut Node {
         self.dirty = true;
+        // A span mutation invalidates its enclosing text run. A change to
+        // the containing box leaves the measured text itself untouched.
+        let measured = self.subcell.get_mut();
+        if !measured.is_empty() {
+            let mut current = Some(id);
+            while let Some(node) = current {
+                if measured.remove(&node).is_some() {
+                    break;
+                }
+                current = self.nodes[&node].parent;
+            }
+        }
         self.nodes.get_mut(&id).expect("unknown terminal node")
     }
 
@@ -140,6 +155,7 @@ impl TerminalTree {
     }
 
     fn discard(&mut self, id: NodeId) {
+        self.subcell.get_mut().remove(&id);
         let node = self.nodes.remove(&id).expect("removed node");
         if let Some(key) = node.element_id {
             self.ids.remove(&key);
