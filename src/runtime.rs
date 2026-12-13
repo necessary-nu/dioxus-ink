@@ -5,6 +5,7 @@ mod exit;
 
 mod flush;
 mod frames;
+mod priority;
 mod raw;
 mod refs;
 mod scheduler;
@@ -17,6 +18,7 @@ pub use cursor::use_cursor;
 pub use errors::{ErrorOverview, ErrorReport, StackFrame};
 pub use exit::{ExitResult, ExitValue, ExitWaiter};
 pub use flush::RenderFlush;
+pub use priority::{EventPriority, current_update_priority, discrete_updates};
 pub(crate) use writers::Channel;
 pub use writers::{OutputStream, use_stderr, use_stdout};
 
@@ -280,16 +282,22 @@ impl<W: Write> Renderer<W> {
         Ok(true)
     }
 
-    pub fn input(&mut self, input: Input) -> io::Result<()> {
-        if self.exit.is_started() {
-            return Ok(());
-        }
+    pub(super) fn dispatch_session_input(&mut self, input: Input) {
         let input = crate::input::resolve_event(&self.dom, input);
         if self.output.options.exit_on_ctrl_c && matches!(&input, Input::Key(k) if k.is_ctrl_c()) {
             self.app.exit_empty();
         } else if self.app.concurrent.peek().is_mounted() {
             dispatch_input(&mut self.dom, input);
         }
+    }
+
+    // [spec:dtui:req:ink.input.priority]
+    pub fn input(&mut self, input: Input) -> io::Result<()> {
+        if self.exit.is_started() {
+            return Ok(());
+        }
+        let _priority = priority::enter(EventPriority::Discrete);
+        self.dispatch_session_input(input);
         if !self.app.concurrent.peek().is_mounted() {
             return Ok(());
         }

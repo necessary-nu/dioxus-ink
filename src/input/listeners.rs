@@ -175,15 +175,16 @@ fn use_listener(options: InputOptions, target: Target) {
 }
 
 // [spec:dtui:req:ink.input.paste]
-pub fn use_paste(options: impl Into<InputOptions>, handler: impl FnMut(String) + 'static) {
-    let callback = use_callback(handler);
+pub fn use_paste(options: impl Into<InputOptions>, mut handler: impl FnMut(String) + 'static) {
+    let callback = use_callback(move |text| crate::runtime::discrete_updates(|| handler(text)));
     use_listener(options.into(), Target::Paste(callback));
 }
 
 // [spec:dtui:req:ink.input.keys]
 // [spec:dtui:req:ink.input.listeners]
-pub fn use_input(options: impl Into<InputOptions>, handler: impl FnMut(Key) + 'static) {
-    let callback = use_callback(handler);
+// [spec:dtui:req:ink.input.priority]
+pub fn use_input(options: impl Into<InputOptions>, mut handler: impl FnMut(Key) + 'static) {
+    let callback = use_callback(move |key| crate::runtime::discrete_updates(|| handler(key)));
     use_listener(options.into(), Target::Key(callback));
 }
 

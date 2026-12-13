@@ -1,4 +1,4 @@
-use super::{Renderer, Update, use_app};
+use super::{EventPriority, Renderer, Update, priority, use_app};
 use dioxus_core::prelude::*;
 use std::{
     collections::HashMap,
@@ -7,13 +7,6 @@ use std::{
     pin::Pin,
     task::{Context, Waker},
 };
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(super) enum Phase {
-    #[default]
-    Urgent,
-    Deferred,
-}
 
 enum PendingTransition {
     Sync {
@@ -29,7 +22,6 @@ enum PendingTransition {
 #[derive(Default)]
 pub(super) struct Concurrent {
     mounted: bool,
-    phase: Phase,
     next_token: usize,
     deferred: Vec<(usize, Box<dyn FnOnce()>)>,
     transitions: Vec<PendingTransition>,
@@ -56,10 +48,6 @@ impl Concurrent {
 
     pub(super) fn has_active_transitions(&self) -> bool {
         !self.pending_counts.is_empty()
-    }
-
-    fn is_deferred_pass(&self) -> bool {
-        self.phase == Phase::Deferred
     }
 
     fn alloc_token(&mut self) -> usize {
@@ -137,30 +125,6 @@ impl Concurrent {
         let deferred = self.deferred.drain(..).map(|(_, apply)| apply).collect();
         let transitions = std::mem::take(&mut self.transitions);
         (deferred, transitions)
-    }
-}
-
-struct PhaseGuard {
-    concurrent: CopyValue<Concurrent>,
-    previous: Phase,
-}
-
-impl PhaseGuard {
-    fn enter(mut concurrent: CopyValue<Concurrent>, phase: Phase) -> Self {
-        let previous = concurrent.peek().phase;
-        concurrent.write().phase = phase;
-        Self {
-            concurrent,
-            previous,
-        }
-    }
-}
-
-impl Drop for PhaseGuard {
-    fn drop(&mut self) {
-        if let Ok(mut state) = self.concurrent.try_write() {
-            state.phase = self.previous;
-        }
     }
 }
 
@@ -269,7 +233,7 @@ pub fn use_deferred_value<T: PartialEq + Clone + 'static>(
         concurrent.write().cancel_deferred(slot.token);
         return current;
     }
-    if concurrent.peek().is_deferred_pass() {
+    if priority::current_update_priority() == EventPriority::Deferred {
         let mut committed = slot.committed;
         *committed.write() = value.clone();
         *target.write() = value.clone();
@@ -304,7 +268,7 @@ pub fn use_deferred_value<T: PartialEq + Clone + 'static>(
 impl<W: Write> Renderer<W> {
     pub(super) fn mount_tree(&mut self) -> io::Result<()> {
         if self.app.concurrent.write().take_mount() {
-            let _guard = PhaseGuard::enter(self.app.concurrent, Phase::Urgent);
+            let _guard = priority::enter(EventPriority::Default);
             self.dom.rebuild(&mut self.tree);
             crate::input::finish_commit(&self.dom);
             self.update(Update::Flush)?;
@@ -326,6 +290,7 @@ impl<W: Write> Renderer<W> {
             self.mount_tree()?;
             return Ok(true);
         }
+        let _guard = priority::enter(EventPriority::Deferred);
         let has_queued = self.app.concurrent.peek().has_pending();
         let dom_ready = std::pin::pin!(self.dom.wait_for_work())
             .poll(&mut Context::from_waker(Waker::noop()))
@@ -333,7 +298,6 @@ impl<W: Write> Renderer<W> {
         if !has_queued && !dom_ready {
             return Ok(false);
         }
-        let _guard = PhaseGuard::enter(self.app.concurrent, Phase::Deferred);
         let (deferred, transitions) = self.app.concurrent.write().take_work();
         let mut concurrent = self.app.concurrent;
         self.dom.in_scope(ScopeId::ROOT, || {

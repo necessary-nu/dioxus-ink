@@ -18,6 +18,7 @@ mod initial_streams;
 mod input_chunks;
 mod input_keys;
 mod input_listeners;
+mod input_priority;
 mod kitty_events;
 mod kitty_mode;
 mod labels;
@@ -158,6 +159,10 @@ const CASES: &[(&str, &str)] = &[
     (
         "paste",
         "usePaste default active state, raw and bracketed mode lifecycle, fragmented paste markers, embedded controls and fallback to useInput",
+    ),
+    (
+        "input-priority",
+        "discrete keyboard update priority, callback, echo and deferred commit order during suspense and transitions",
     ),
     (
         "kitty",
@@ -349,6 +354,7 @@ fn main() -> std::io::Result<ExitCode> {
                 "kitty-events" => kitty_events::run(),
                 "input-listeners" => input_listeners::run(),
                 "paste" => paste::run(),
+                "input-priority" => input_priority::run(),
                 "writers" => writers::run(),
                 "buffers" => alternate::run(),
                 "sync" => sync::run(),

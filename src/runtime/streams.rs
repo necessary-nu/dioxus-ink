@@ -2,6 +2,7 @@ use super::Renderer;
 use crate::input::{
     DecodedEvent, Input, InputParser, PENDING_ESCAPE_DELAY, decode_event, decode_key,
 };
+use dioxus_core::prelude::ReadableExt;
 use std::{
     io::{self, Read, Write},
     time::Duration,
@@ -122,6 +123,7 @@ impl<W: Write> Renderer<W> {
     /// Read one raw chunk, buffering incomplete escapes and filtering terminal replies.
     /// Returns false at EOF or after an exit request.
     // [spec:dtui:req:ink.input.chunks]
+    // [spec:dtui:req:ink.input.priority]
     pub fn read_input(&mut self) -> io::Result<bool> {
         if self.exited() {
             return Ok(false);
@@ -130,17 +132,25 @@ impl<W: Write> Renderer<W> {
             return Ok(false);
         };
         let now = self.frames.now();
+        let mut dispatched = false;
+        let _priority = super::priority::enter(super::EventPriority::Discrete);
         for event in self.input_decoder.push(&chunk, now) {
             if self.exited() {
                 break;
             }
             match event {
-                DecodedEvent::Input(input) => self.input(input)?,
+                DecodedEvent::Input(input) => {
+                    self.dispatch_session_input(input);
+                    dispatched = true;
+                }
                 DecodedEvent::KittyQueryReply => {
                     self.output.handle_kitty_query_reply(now)?;
                 }
                 DecodedEvent::Discarded => {}
             }
+        }
+        if dispatched && self.app.concurrent.peek().is_mounted() {
+            self.update_with_effects(super::Update::Scheduled, true)?;
         }
         Ok(true)
     }
