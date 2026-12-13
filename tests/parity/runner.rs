@@ -13,6 +13,7 @@ mod errors;
 mod escapes;
 mod exit_lifecycle;
 mod flush;
+mod flush_concurrent;
 mod focus_identity;
 mod focus_navigation;
 mod frames;
@@ -279,6 +280,10 @@ const CASES: &[(&str, &str)] = &[
         "waitUntilRenderFlush, effects, throttled output and delayed writer acknowledgement",
     ),
     (
+        "flush-concurrent",
+        "concurrent waitUntilRenderFlush across suspended updates, unmount, error exit, broken streams and post-exit calls",
+    ),
+    (
         "writers",
         "partial component writes, stream routing, resizing and cursor restoration",
     ),
@@ -381,6 +386,7 @@ const RUNNERS: &[(&str, fn() -> std::io::Result<()>)] = &[
     ("scroll-bounds", scroll_bounds::run),
     ("render", frames::run),
     ("flush", flush::run),
+    ("flush-concurrent", flush_concurrent::run),
     ("exit-lifecycle", exit_lifecycle::run),
     ("exit-pty-idle", exit_lifecycle::run_pty_idle),
     ("cleanup", cleanup::run),

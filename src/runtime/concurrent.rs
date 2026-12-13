@@ -22,6 +22,7 @@ enum PendingTransition {
 #[derive(Default)]
 pub(super) struct Concurrent {
     mounted: bool,
+    rerender_pending: bool,
     next_token: usize,
     deferred: Vec<(usize, Box<dyn FnOnce()>)>,
     transitions: Vec<PendingTransition>,
@@ -38,12 +39,24 @@ impl Concurrent {
             false
         } else {
             self.mounted = true;
+            self.rerender_pending = false;
             true
         }
     }
 
+    pub(super) fn mark_rerender(&mut self) {
+        self.rerender_pending = true;
+    }
+
+    pub(super) fn clear_rerender(&mut self) {
+        self.rerender_pending = false;
+    }
+
     pub(super) fn has_pending(&self) -> bool {
-        !self.mounted || !self.deferred.is_empty() || !self.transitions.is_empty()
+        !self.mounted
+            || self.rerender_pending
+            || !self.deferred.is_empty()
+            || !self.transitions.is_empty()
     }
 
     pub(super) fn has_active_transitions(&self) -> bool {
@@ -121,10 +134,11 @@ impl Concurrent {
             .push(PendingTransition::Async { id, future });
     }
 
-    fn take_work(&mut self) -> (Vec<Box<dyn FnOnce()>>, Vec<PendingTransition>) {
+    fn take_work(&mut self) -> (bool, Vec<Box<dyn FnOnce()>>, Vec<PendingTransition>) {
+        let rerender = std::mem::take(&mut self.rerender_pending);
         let deferred = self.deferred.drain(..).map(|(_, apply)| apply).collect();
         let transitions = std::mem::take(&mut self.transitions);
-        (deferred, transitions)
+        (rerender, deferred, transitions)
     }
 }
 
@@ -298,7 +312,7 @@ impl<W: Write> Renderer<W> {
         if !has_queued && !dom_ready {
             return Ok(false);
         }
-        let (deferred, transitions) = self.app.concurrent.write().take_work();
+        let (rerender, deferred, transitions) = self.app.concurrent.write().take_work();
         let mut concurrent = self.app.concurrent;
         self.dom.in_scope(ScopeId::ROOT, || {
             for apply in deferred {
@@ -327,7 +341,7 @@ impl<W: Write> Renderer<W> {
                 }
             }
         });
-        self.update(Update::Concurrent)?;
+        self.update_commit(Update::Concurrent, false, rerender)?;
         Ok(true)
     }
 

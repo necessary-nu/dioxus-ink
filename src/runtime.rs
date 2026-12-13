@@ -298,6 +298,9 @@ impl<W: Write> Renderer<W> {
                     .poll(&mut Context::from_waker(Waker::noop()))
                     .is_ready());
         self.dom.render_immediate(&mut self.tree);
+        if let Ok(mut concurrent) = self.app.concurrent.try_write() {
+            concurrent.clear_rerender();
+        }
         crate::input::finish_commit(&self.dom);
         if self.handle_root_error()? {
             return Ok(());
@@ -309,7 +312,7 @@ impl<W: Write> Renderer<W> {
             if self.suspend.is_callback_done() {
                 self.finish_async_suspend()?;
             } else if self.is_suspended() {
-                if self.flush.has_waiters() {
+                if !self.flush.is_unmounting() && !self.exited() && self.flush.has_waiters() {
                     self.release_flush_waiters();
                 }
                 return Ok(());
@@ -324,7 +327,9 @@ impl<W: Write> Renderer<W> {
                 return Ok(());
             }
         }
-        if self.flush.has_waiters() || self.suspend.has_pending_completions() {
+        if (!self.flush.is_unmounting() && !self.exited() && self.flush.has_waiters())
+            || self.suspend.has_pending_completions()
+        {
             return self.settle_flush(request, debug_commit || root_commit, drain_effects, false);
         }
         self.deliver_and_draw(request, debug_commit || root_commit, false)?;
@@ -473,10 +478,10 @@ impl<W: Write> Renderer<W> {
         }
         self.app.animations.write().advance(elapsed);
         self.dom.process_events();
-        self.update(Update::Scheduled)?;
         if self.has_pending_concurrent_work() {
             self.step_concurrent()?;
         }
+        self.update(Update::Scheduled)?;
         Ok(())
     }
 

@@ -5,7 +5,9 @@ mod tests;
 pub(super) use root::RootSlot;
 pub use root::{KeyedOutput, OutputKey, Root, SessionOutput, SharedOutput};
 
-use super::{App, ExitResult, ExitWaiter, FrameOptions, InputStream, Renderer, Update};
+use super::{
+    App, ExitResult, ExitWaiter, FrameOptions, InputStream, RenderFlush, Renderer, Update,
+};
 use crate::{Frame, input::Input, tree::TerminalTree};
 use dioxus_core::prelude::*;
 use root::build_root_dom;
@@ -148,6 +150,9 @@ impl<W: Write> Renderer<W> {
         if let Some(slot) = &mut self.root_slot {
             slot.replace(next);
             if !self.app.concurrent.peek().is_mounted() || self.output.options.concurrent {
+                if self.output.options.concurrent {
+                    self.app.concurrent.write().mark_rerender();
+                }
                 return Ok(());
             }
             return self.update_commit(Update::Scheduled, true, true);
@@ -288,6 +293,11 @@ impl Session {
 
     pub fn wait_until_render_flush(&self) -> io::Result<()> {
         self.inner.borrow_mut().wait_until_render_flush()
+    }
+
+    // [spec:dtui:req:ink.runtime.pending]
+    pub fn render_flush_waiter(&self) -> RenderFlush {
+        self.inner.borrow().render_flush_waiter()
     }
 
     pub fn wait_until_exit(&self) -> io::Result<ExitResult> {

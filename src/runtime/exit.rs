@@ -398,14 +398,17 @@ impl<W: Write> Renderer<W> {
         }
         match self.output.flush_shutdown() {
             Ok(()) => {
+                // Settle exit before waking flush waiters so awaiters observe Ink's exit-first order.
+                let outcome = self.exit.finish();
                 self.flush.close();
-                Ok(self.exit.finish())
+                Ok(outcome)
             }
             Err(error) if error.kind() == io::ErrorKind::WouldBlock => Err(error),
             Err(_) => {
                 // Settle once with the requested outcome so broken streams never hang waiters or mask app results.
+                let outcome = self.exit.finish();
                 self.flush.close();
-                Ok(self.exit.finish())
+                Ok(outcome)
             }
         }
     }

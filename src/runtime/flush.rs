@@ -1,3 +1,5 @@
+mod pending;
+
 use super::{App, Renderer, Update};
 use dioxus_core::prelude::ReadableExt;
 use std::{
@@ -5,7 +7,7 @@ use std::{
     future::Future,
     io::{self, Write},
     pin::Pin,
-    rc::Rc,
+    rc::{Rc, Weak},
     task::{Context, Poll, Waker},
 };
 
@@ -17,7 +19,8 @@ struct Waiter {
 
 struct State {
     closed: bool,
-    waiters: Vec<Rc<RefCell<Waiter>>>,
+    unmounting: bool,
+    waiters: Vec<Weak<RefCell<Waiter>>>,
 }
 
 #[derive(Clone)]
@@ -33,6 +36,7 @@ impl Queue {
     fn detached() -> Self {
         Self(Rc::new(RefCell::new(State {
             closed: true,
+            unmounting: false,
             waiters: Vec::new(),
         })))
     }
@@ -40,6 +44,7 @@ impl Queue {
     fn live() -> Self {
         Self(Rc::new(RefCell::new(State {
             closed: false,
+            unmounting: false,
             waiters: Vec::new(),
         })))
     }
@@ -49,19 +54,33 @@ impl Queue {
         if state.closed {
             return RenderFlush { waiter: None };
         }
+        state.waiters.retain(|waiter| waiter.strong_count() > 0);
         let waiter = Rc::new(RefCell::new(Waiter::default()));
-        state.waiters.push(waiter.clone());
+        state.waiters.push(Rc::downgrade(&waiter));
         RenderFlush {
             waiter: Some(waiter),
         }
     }
 
     fn has_waiters(&self) -> bool {
-        !self.0.borrow().waiters.is_empty()
+        let mut state = self.0.borrow_mut();
+        state.waiters.retain(|waiter| waiter.strong_count() > 0);
+        !state.waiters.is_empty()
     }
 
     fn take_waiters(&self) -> Vec<Rc<RefCell<Waiter>>> {
         std::mem::take(&mut self.0.borrow_mut().waiters)
+            .into_iter()
+            .filter_map(|waiter| waiter.upgrade())
+            .collect()
+    }
+
+    fn begin_unmount(&self) {
+        self.0.borrow_mut().unmounting = true;
+    }
+
+    fn is_unmounting(&self) -> bool {
+        self.0.borrow().unmounting
     }
 
     fn close(&self) {
@@ -70,7 +89,12 @@ impl Queue {
             state.closed = true;
             std::mem::take(&mut state.waiters)
         };
-        release(waiters);
+        release(
+            waiters
+                .into_iter()
+                .filter_map(|waiter| waiter.upgrade())
+                .collect(),
+        );
     }
 }
 
@@ -85,8 +109,20 @@ impl Host {
         self.0.clone()
     }
 
+    pub(super) fn register(&self) -> RenderFlush {
+        self.0.register()
+    }
+
     pub(super) fn has_waiters(&self) -> bool {
         self.0.has_waiters()
+    }
+
+    pub(super) fn begin_unmount(&self) {
+        self.0.begin_unmount();
+    }
+
+    pub(super) fn is_unmounting(&self) -> bool {
+        self.0.is_unmounting()
     }
 
     fn take_waiters(&self) -> Vec<Rc<RefCell<Waiter>>> {
@@ -123,6 +159,14 @@ pub struct RenderFlush {
     waiter: Option<Rc<RefCell<Waiter>>>,
 }
 
+impl RenderFlush {
+    pub fn is_settled(&self) -> bool {
+        self.waiter
+            .as_ref()
+            .is_none_or(|waiter| waiter.borrow().ready)
+    }
+}
+
 impl Future for RenderFlush {
     type Output = ();
 
@@ -154,14 +198,11 @@ impl App {
 }
 
 impl<W: Write> Renderer<W> {
-    /// Drain pending effects, flush throttled output and wait for writer acknowledgement.
+    /// Drain pending effects, concurrent work, throttled output and writer acknowledgement.
     /// Returns `io::ErrorKind::WouldBlock` while the writer delays acknowledgement.
     // [spec:dtui:req:ink.runtime.flush]
     pub fn wait_until_render_flush(&mut self) -> io::Result<()> {
-        if self.exit.is_started() {
-            return self.complete_shutdown().map(|_| ());
-        }
-        self.settle_flush(Update::Scheduled, false, true, true)
+        self.wait_until_concurrent_render_flush()
     }
 
     pub(super) fn has_pending_flush(&self) -> bool {
@@ -206,6 +247,13 @@ impl<W: Write> Renderer<W> {
                     }
                     Err(error) => Err(error),
                 };
+            }
+            if self.exited() {
+                if propagate_would_block {
+                    self.start_teardown();
+                    return self.complete_shutdown().map(|_| ());
+                }
+                return Ok(());
             }
             run_dom = true;
             if self.is_suspended() || self.suspend.has_active_callback() {
@@ -253,6 +301,9 @@ impl<W: Write> Renderer<W> {
                     if !self.app.requests.peek().logs.borrow().is_empty() || self.has_dirty_dom() {
                         self.deliver_and_draw(Update::Scheduled, false, false)?;
                     }
+                }
+                if self.flush.is_unmounting() || self.exited() {
+                    return Ok(());
                 }
                 // Take waiters before waking so continuations requesting another flush join the next barrier.
                 self.release_flush_waiters();
@@ -326,7 +377,7 @@ mod tests {
         }
     }
 
-    fn strip_ansi(text: &str) -> String {
+    pub(super) fn strip_ansi(text: &str) -> String {
         let mut out = String::new();
         let mut chars = text.chars().peekable();
         while let Some(ch) = chars.next() {

@@ -1,6 +1,6 @@
 schema_version 8
 
-last_sync_at 2026-12-13T18:16:01.516602Z
+last_sync_at 2026-12-13T18:20:21.254605Z
 
 rule_versions (
     {id dtui:req:elements.rsx, version 0}
@@ -464,6 +464,13 @@ impl_evidence (
         {impl_name rust, rule dtui:req:ink.runtime.frames}
     ), rule_versions_seen (
         {id dtui:req:ink.runtime.frames, version 0}
+    )}
+    {id ink.runtime.pending, covered_rules (
+        dtui:req:ink.runtime.pending
+    ), covered_claims (
+        {impl_name rust, rule dtui:req:ink.runtime.pending}
+    ), rule_versions_seen (
+        {id dtui:req:ink.runtime.pending, version 0}
     )}
     {id ink.runtime.sessions, covered_rules (
         dtui:req:ink.runtime.sessions

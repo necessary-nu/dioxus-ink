@@ -133,6 +133,7 @@ impl<W: Write> Renderer<W> {
         }
         let logs = self.app.requests.peek().logs.clone();
         let mounted = self.app.concurrent.peek().is_mounted();
+        self.flush.begin_unmount();
         self.output.begin_unmount();
         if mounted
             && !self.is_suspended()
@@ -163,6 +164,7 @@ impl<W: Write> Renderer<W> {
         if self.exit.is_started() {
             return;
         }
+        self.flush.begin_unmount();
         let logs = self.app.requests.peek().logs.clone();
         {
             let mut requests = self.app.requests.write();
