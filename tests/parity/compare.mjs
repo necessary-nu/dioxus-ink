@@ -13,6 +13,7 @@ import { readerLive } from './reader_live.mjs';
 import { readerOrder } from './reader_order.mjs';
 import { raw } from './raw.mjs';
 import { focusIdentity } from './focus_identity.mjs';
+import { focusNavigation } from './focus_navigation.mjs';
 import { labels } from './labels.mjs';
 import { links } from './links.mjs';
 import { transforms } from './transforms.mjs';
@@ -739,6 +740,7 @@ async function compare() {
     emit('suspense', await suspense(), rust('suspense'));
     emit('raw', await raw(observe), rust('raw'));
     emit('focus-identity', await focusIdentity(observe), rust('focus-identity'));
+    emit('focus-navigation', await focusNavigation(observe, controlledClock), rust('focus-navigation'));
     emit('input-chunks', await inputChunks(observe, controlledClock), rust('input-chunks'));
     emit('input-keys', await inputKeys(observe, controlledClock), rust('input-keys'));
     emit('kitty-mode', ...(await kittyMode(controlledClock, binary)));

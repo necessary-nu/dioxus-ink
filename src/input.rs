@@ -127,6 +127,7 @@ pub fn use_focus_manager() -> FocusManager {
 }
 
 // [spec:dtui:req:input.focus]
+// [spec:dtui:req:ink.input.navigation]
 impl FocusManager {
     pub fn focused_id(&self) -> Option<String> {
         self.0.focus.focused_id()
@@ -134,6 +135,14 @@ impl FocusManager {
 
     pub fn set_enabled(&self, enabled: bool) {
         self.0.focus.set_enabled(enabled);
+    }
+
+    pub fn enable_focus(&self) {
+        self.set_enabled(true);
+    }
+
+    pub fn disable_focus(&self) {
+        self.set_enabled(false);
     }
 
     pub fn focus(&self, id: &str) -> bool {
@@ -149,15 +158,8 @@ impl FocusManager {
     }
 
     fn dispatch(&self, event: Input) {
-        if let Input::Key(k) = &event
-            && !k.is_release()
-            && !(k.ctrl || k.meta || k.super_key || k.hyper)
-        {
-            match k.code {
-                KeyCode::Tab => self.0.focus.traverse(k.shift),
-                KeyCode::Escape if !k.shift => self.0.focus.clear(),
-                _ => {}
-            }
+        if let Input::Key(k) = &event {
+            self.0.focus.handle_key(k);
         }
         // Release the registry borrow before calling application code.
         let listeners = self.0.listeners.snapshot();
@@ -318,6 +320,7 @@ mod tests {
     fn modified_tab_release_and_disabled_focus() {
         let (mut dom, mut tree, manager, log) = mount();
         assert!(!manager.focus("b"));
+        assert!(!manager.focus("missing"));
         assert!(manager.focus("c"));
         let mut key = Key::press(KeyCode::Tab);
         key.kind = KeyKind::Release;
@@ -328,13 +331,25 @@ mod tests {
         dom.render_immediate(&mut tree);
         assert_eq!(manager.focused_id().as_deref(), Some("c"));
         assert_eq!(log.0.borrow().len(), 6);
-        manager.set_enabled(false);
-        manager.focus_next();
+
+        manager.disable_focus();
         assert!(manager.focused_id().is_none());
-        manager.set_enabled(true);
+        dispatch_input(&mut dom, Input::Key(Key::press(KeyCode::Tab)));
+        assert!(manager.focused_id().is_none());
+        manager.focus_next();
+        assert_eq!(manager.focused_id().as_deref(), Some("a"));
         manager.focus_previous();
         assert_eq!(manager.focused_id().as_deref(), Some("d"));
+        assert!(manager.focus("c"));
+        assert_eq!(manager.focused_id().as_deref(), Some("c"));
+        dispatch_input(&mut dom, Input::Key(Key::press(KeyCode::Escape)));
+        assert_eq!(manager.focused_id().as_deref(), Some("c"));
+
+        manager.enable_focus();
+        assert_eq!(manager.focused_id().as_deref(), Some("c"));
         dispatch_input(&mut dom, Input::Key(Key::press(KeyCode::Escape)));
         assert!(manager.focused_id().is_none());
+        manager.focus_previous();
+        assert_eq!(manager.focused_id().as_deref(), Some("d"));
     }
 }

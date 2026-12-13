@@ -94,13 +94,13 @@ Ink 8.0.0 · [hooks/use-focus.js](https://unpkg.com/ink@8.0.0/build/hooks/use-fo
 | `useFocus.removal` | Unmounting a focused component clears its ID. | `use_drop` unregisters and reconciles. | Mapped | [focus](cases.md#focus) |
 | `useFocusManager` | Access focus state and commands for the app. | `use_focus_manager` returns a root-scoped FocusManager. | Mapped | [focus](cases.md#focus) |
 | `useFocusManager.enableFocus` | Allow keyboard traversal again. | `set_enabled`(true). | Mapped | [focus](cases.md#focus) |
-| `useFocusManager.disableFocus` | Clear active focus and stop keyboard traversal. | `set_enabled`(false) also blocks programmatic operations. | Partial | [focus](cases.md#focus) |
-| `useFocusManager.focusNext` | Advance, wrapping to the first active target. | `focus_next` skips disabled entries. Explicit calls also check the global switch. | Partial | — |
-| `useFocusManager.focusPrevious` | Move back, wrapping to the last active target. | `focus_previous` uses reversed IDs and checks the global switch. | Partial | — |
-| `useFocusManager.focus` | Choose an existing active ID. Ignore missing and inactive targets. | focus returns success and additionally requires the global switch. | Partial | [focus](cases.md#focus) |
+| `useFocusManager.disableFocus` | Clear active focus and stop keyboard traversal. | `disable_focus` / `set_enabled(false)` clears active focus and blocks keyboard Tab and Escape without blocking programmatic focus calls. | Mapped | [focus](cases.md#focus), [focus-navigation](cases.md#focus-navigation) |
+| `useFocusManager.focusNext` | Advance, wrapping to the first active target. | `focus_next` advances across active entries with wraparound and works even while keyboard traversal is disabled. | Mapped | [focus-navigation](cases.md#focus-navigation) |
+| `useFocusManager.focusPrevious` | Move back, wrapping to the last active target. | `focus_previous` moves backward across active entries with wraparound and works even while keyboard traversal is disabled. | Mapped | [focus-navigation](cases.md#focus-navigation) |
+| `useFocusManager.focus` | Choose an existing active ID. Ignore missing and inactive targets. | `focus` selects an active target, ignores missing or inactive IDs, and works even while keyboard traversal is disabled. | Mapped | [focus](cases.md#focus), [focus-navigation](cases.md#focus-navigation) |
 | `useFocusManager.activeId` | Expose the active ID or undefined. | `focused_id` returns `Option<String>`. | Mapped | [focus](cases.md#focus) |
 | `useFocusManager.tab` | Tab advances, Shift+Tab reverses. Ignore other modifiers and releases. | FocusManager dispatches both directions before key callbacks. | Mapped | [focus](cases.md#focus) |
-| `useFocusManager.escape` | Unmodified Escape clears focus, except releases. | dispatch clears the signal. | Mapped | — |
+| `useFocusManager.escape` | Unmodified Escape clears focus, except releases. | `handle_key` clears focus on unmodified Escape press or repeat only while keyboard focus is enabled, ignoring releases and modifiers. | Mapped | [focus-navigation](cases.md#focus-navigation) |
 
 ## Kitty keyboard negotiation
 

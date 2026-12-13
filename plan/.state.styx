@@ -1,6 +1,6 @@
 schema_version 8
 
-last_sync_at 2026-12-13T17:25:58.688625Z
+last_sync_at 2026-12-13T17:30:36.507764Z
 
 rule_versions (
     {id dtui:req:elements.rsx, version 0}
@@ -338,6 +338,13 @@ impl_evidence (
         {impl_name rust, rule dtui:req:ink.input.listeners}
     ), rule_versions_seen (
         {id dtui:req:ink.input.listeners, version 0}
+    )}
+    {id ink.input.navigation, covered_rules (
+        dtui:req:ink.input.navigation
+    ), covered_claims (
+        {impl_name rust, rule dtui:req:ink.input.navigation}
+    ), rule_versions_seen (
+        {id dtui:req:ink.input.navigation, version 0}
     )}
     {id ink.layout.border-colors, covered_rules (
         dtui:req:ink.layout.border-colors

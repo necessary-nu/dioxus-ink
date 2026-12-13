@@ -10,6 +10,7 @@ mod escapes;
 mod exit_lifecycle;
 mod flush;
 mod focus_identity;
+mod focus_navigation;
 mod frames;
 mod geometry;
 mod initial_streams;
@@ -171,6 +172,10 @@ const CASES: &[(&str, &str)] = &[
     (
         "focus-identity",
         "generated and explicit focus IDs, autofocus, targeted focus, order and raw mode",
+    ),
+    (
+        "focus-navigation",
+        "disabled focus traversal, programmatic next/previous/target calls, wraparound and Tab/Escape modifiers and phases",
     ),
     (
         "raw",
@@ -337,6 +342,7 @@ fn main() -> std::io::Result<ExitCode> {
                 "sync" => sync::run(),
                 "raw" => raw::run(),
                 "focus-identity" => focus_identity::run(),
+                "focus-navigation" => focus_navigation::run(),
                 "labels" => labels::run(),
                 "links" => links::run(),
                 "transforms" => transforms::run(),

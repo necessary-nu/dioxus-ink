@@ -1,4 +1,4 @@
-use super::{FocusManager, use_focus_manager};
+use super::{FocusManager, Key, KeyCode, use_focus_manager};
 use crate::runtime::use_stdin;
 use dioxus_core::prelude::*;
 use std::{
@@ -161,6 +161,7 @@ impl Registry {
         active
     }
 
+    // [spec:dtui:req:ink.input.navigation]
     pub(super) fn set_enabled(&self, enabled: bool) {
         self.enabled.set(enabled);
         if !enabled {
@@ -168,13 +169,13 @@ impl Registry {
         }
     }
 
+    // [spec:dtui:req:ink.input.navigation]
     pub(super) fn focus(&self, id: &str) -> bool {
-        if self.enabled.get()
-            && self
-                .entries
-                .borrow()
-                .iter()
-                .any(|entry| entry.id == id && entry.active)
+        if self
+            .entries
+            .borrow()
+            .iter()
+            .any(|entry| entry.id == id && entry.active)
         {
             self.auto_focused_token.set(None);
             self.set_focused(Some(id.into()));
@@ -183,15 +184,14 @@ impl Registry {
         false
     }
 
+    // [spec:dtui:req:ink.input.navigation]
     pub(super) fn traverse(&self, reverse: bool) {
-        if !self.enabled.get() {
-            return;
-        }
         let mut ids = self.active_ids();
         if reverse {
             ids.reverse();
         }
         if ids.is_empty() {
+            self.clear();
             return;
         }
         let index = ids
@@ -200,6 +200,24 @@ impl Registry {
             .map_or(0, |i| (i + 1) % ids.len());
         self.auto_focused_token.set(None);
         self.set_focused(Some(ids.swap_remove(index)));
+    }
+
+    // [spec:dtui:req:ink.input.navigation]
+    pub(super) fn handle_key(&self, key: &Key) {
+        if !self.enabled.get()
+            || key.is_release()
+            || key.ctrl
+            || key.meta
+            || key.super_key
+            || key.hyper
+        {
+            return;
+        }
+        match key.code {
+            KeyCode::Tab => self.traverse(key.shift),
+            KeyCode::Escape if !key.shift => self.clear(),
+            _ => {}
+        }
     }
 
     fn insert_position(entries: &[FocusEntry], scope: ScopeId) -> usize {
