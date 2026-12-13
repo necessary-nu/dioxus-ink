@@ -2,6 +2,8 @@
 
 **Full parity is still open.** At `b273954`, all [23 bundled scenes](cases.md) and [124 headless inputs](observations.md) matched Ink. The [full check](../../README.md#run-the-ink-comparisons) still flags 253 inventory rows. Of those, 31 lack an equivalent, 132 have partial support and 90 have an implementation without a linked comparison.
 
+The `ink` branch of the work breakdown assigns those rows to 60 tasks. Search the [acceptance criteria](../spec/ink.md) for a feature name to find its nplan ID, the behavior to compare and the related rows. Run `nplan next` to see which tasks are ready. The final `ink.verify` task depends on all seven areas.
+
 This inventory covers the [pinned npm package](../../tests/parity/package-lock.json), its [public entry point](https://github.com/vadimdemedes/ink/blob/v8.0.0/src/index.ts), [shipped declarations](https://unpkg.com/ink@8.0.0/build/index.d.ts) and [versioned guide](https://github.com/vadimdemedes/ink/blob/v8.0.0/readme.md). The [export index](#export-index) includes all **24 runtime exports and 24 type exports**. The chapters break them down into options, props, nested fields, named values and observable behavior. The scope is Ink core. Separate widget packages and arbitrary React, Node or terminal-emulator behavior are outside it.
 
 ## Regressions fixed since the initial inventory

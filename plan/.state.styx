@@ -1,9 +1,70 @@
 schema_version 8
 
-last_sync_at 2026-12-13T14:17:46.256021Z
+last_sync_at 2026-12-13T14:25:29.733278Z
 
 rule_versions (
     {id dtui:req:elements.rsx, version 0}
+    {id dtui:req:ink.access.labels, version 0}
+    {id dtui:req:ink.access.live, version 0}
+    {id dtui:req:ink.access.mode, version 0}
+    {id dtui:req:ink.access.order, version 0}
+    {id dtui:req:ink.access.roles, version 0}
+    {id dtui:req:ink.access.states, version 0}
+    {id dtui:req:ink.hooks.clock, version 0}
+    {id dtui:req:ink.hooks.cursor, version 0}
+    {id dtui:req:ink.hooks.geometry, version 0}
+    {id dtui:req:ink.hooks.metrics, version 0}
+    {id dtui:req:ink.hooks.raw, version 0}
+    {id dtui:req:ink.hooks.scheduler, version 0}
+    {id dtui:req:ink.hooks.window, version 0}
+    {id dtui:req:ink.hooks.writers, version 0}
+    {id dtui:req:ink.host.alternate, version 0}
+    {id dtui:req:ink.host.cleanup, version 0}
+    {id dtui:req:ink.host.console, version 0}
+    {id dtui:req:ink.host.debug, version 0}
+    {id dtui:req:ink.host.incremental, version 0}
+    {id dtui:req:ink.host.mode, version 0}
+    {id dtui:req:ink.host.pipe, version 0}
+    {id dtui:req:ink.host.sync, version 0}
+    {id dtui:req:ink.host.viewport, version 0}
+    {id dtui:req:ink.input.chunks, version 0}
+    {id dtui:req:ink.input.focus, version 0}
+    {id dtui:req:ink.input.keys, version 0}
+    {id dtui:req:ink.input.kitty-events, version 0}
+    {id dtui:req:ink.input.kitty-flags, version 0}
+    {id dtui:req:ink.input.kitty-mode, version 0}
+    {id dtui:req:ink.input.listeners, version 0}
+    {id dtui:req:ink.input.navigation, version 0}
+    {id dtui:req:ink.input.paste, version 0}
+    {id dtui:req:ink.input.priority, version 0}
+    {id dtui:req:ink.layout.border-colors, version 0}
+    {id dtui:req:ink.layout.custom, version 0}
+    {id dtui:req:ink.layout.position, version 0}
+    {id dtui:req:ink.layout.refs, version 0}
+    {id dtui:req:ink.layout.scroll, version 0}
+    {id dtui:req:ink.runtime.clear, version 0}
+    {id dtui:req:ink.runtime.concurrent, version 0}
+    {id dtui:req:ink.runtime.errors, version 0}
+    {id dtui:req:ink.runtime.exit, version 0}
+    {id dtui:req:ink.runtime.flush, version 0}
+    {id dtui:req:ink.runtime.frames, version 0}
+    {id dtui:req:ink.runtime.pending, version 0}
+    {id dtui:req:ink.runtime.recovery, version 0}
+    {id dtui:req:ink.runtime.resume, version 0}
+    {id dtui:req:ink.runtime.sessions, version 0}
+    {id dtui:req:ink.runtime.streams, version 0}
+    {id dtui:req:ink.runtime.string, version 0}
+    {id dtui:req:ink.runtime.suspend, version 0}
+    {id dtui:req:ink.text.children, version 0}
+    {id dtui:req:ink.text.depth, version 0}
+    {id dtui:req:ink.text.escapes, version 0}
+    {id dtui:req:ink.text.links, version 0}
+    {id dtui:req:ink.text.palette, version 0}
+    {id dtui:req:ink.text.static-items, version 0}
+    {id dtui:req:ink.text.static-style, version 0}
+    {id dtui:req:ink.text.transforms, version 0}
+    {id dtui:req:ink.text.width, version 0}
+    {id dtui:req:ink.verify, version 0}
     {id dtui:req:input.focus, version 0}
     {id dtui:req:layout.cells, version 0}
     {id dtui:req:output.inline, version 0}
@@ -14,6 +75,68 @@ rule_versions (
 derived_priorities (
     {id elements, priority 0, derived_at 2026-12-13T12:51:52.847681Z}
     {id ink-inventory, priority 0, derived_at 2026-12-13T13:58:01.509032Z}
+    {id ink.access.labels, priority 7, derived_at 2026-12-13T14:25:29.733278Z}
+    {id ink.access.live, priority 7, derived_at 2026-12-13T14:25:29.733278Z}
+    {id ink.access.mode, priority 6, derived_at 2026-12-13T14:25:29.733278Z}
+    {id ink.access.order, priority 8, derived_at 2026-12-13T14:25:29.733278Z}
+    {id ink.access.roles, priority 7, derived_at 2026-12-13T14:25:29.733278Z}
+    {id ink.access.states, priority 7, derived_at 2026-12-13T14:25:29.733278Z}
+    {id ink.hooks.clock, priority 6, derived_at 2026-12-13T14:25:29.733278Z}
+    {id ink.hooks.cursor, priority 8, derived_at 2026-12-13T14:25:29.733278Z}
+    {id ink.hooks.geometry, priority 7, derived_at 2026-12-13T14:25:29.733278Z}
+    {id ink.hooks.metrics, priority 8, derived_at 2026-12-13T14:25:29.733278Z}
+    {id ink.hooks.raw, priority 7, derived_at 2026-12-13T14:25:29.733278Z}
+    {id ink.hooks.scheduler, priority 7, derived_at 2026-12-13T14:25:29.733278Z}
+    {id ink.hooks.window, priority 6, derived_at 2026-12-13T14:25:29.733278Z}
+    {id ink.hooks.writers, priority 7, derived_at 2026-12-13T14:25:29.733278Z}
+    {id ink.host.alternate, priority 7, derived_at 2026-12-13T14:25:29.733278Z}
+    {id ink.host.cleanup, priority 11, derived_at 2026-12-13T14:25:29.733278Z}
+    {id ink.host.console, priority 8, derived_at 2026-12-13T14:25:29.733278Z}
+    {id ink.host.debug, priority 7, derived_at 2026-12-13T14:25:29.733278Z}
+    {id ink.host.incremental, priority 6, derived_at 2026-12-13T14:25:29.733278Z}
+    {id ink.host.mode, priority 6, derived_at 2026-12-13T14:25:29.733278Z}
+    {id ink.host.pipe, priority 10, derived_at 2026-12-13T14:25:29.733278Z}
+    {id ink.host.sync, priority 7, derived_at 2026-12-13T14:25:29.733278Z}
+    {id ink.host.viewport, priority 8, derived_at 2026-12-13T14:25:29.733278Z}
+    {id ink.input.chunks, priority 7, derived_at 2026-12-13T14:25:29.733278Z}
+    {id ink.input.focus, priority 8, derived_at 2026-12-13T14:25:29.733278Z}
+    {id ink.input.keys, priority 8, derived_at 2026-12-13T14:25:29.733278Z}
+    {id ink.input.kitty-events, priority 9, derived_at 2026-12-13T14:25:29.733278Z}
+    {id ink.input.kitty-flags, priority 6, derived_at 2026-12-13T14:25:29.733278Z}
+    {id ink.input.kitty-mode, priority 8, derived_at 2026-12-13T14:25:29.733278Z}
+    {id ink.input.listeners, priority 9, derived_at 2026-12-13T14:25:29.733278Z}
+    {id ink.input.navigation, priority 9, derived_at 2026-12-13T14:25:29.733278Z}
+    {id ink.input.paste, priority 10, derived_at 2026-12-13T14:25:29.733278Z}
+    {id ink.input.priority, priority 10, derived_at 2026-12-13T14:25:29.733278Z}
+    {id ink.layout.border-colors, priority 6, derived_at 2026-12-13T14:25:29.733278Z}
+    {id ink.layout.custom, priority 6, derived_at 2026-12-13T14:25:29.733278Z}
+    {id ink.layout.position, priority 6, derived_at 2026-12-13T14:25:29.733278Z}
+    {id ink.layout.refs, priority 6, derived_at 2026-12-13T14:25:29.733278Z}
+    {id ink.layout.scroll, priority 8, derived_at 2026-12-13T14:25:29.733278Z}
+    {id ink.runtime.clear, priority 7, derived_at 2026-12-13T14:25:29.733278Z}
+    {id ink.runtime.concurrent, priority 7, derived_at 2026-12-13T14:25:29.733278Z}
+    {id ink.runtime.errors, priority 10, derived_at 2026-12-13T14:25:29.733278Z}
+    {id ink.runtime.exit, priority 9, derived_at 2026-12-13T14:25:29.733278Z}
+    {id ink.runtime.flush, priority 8, derived_at 2026-12-13T14:25:29.733278Z}
+    {id ink.runtime.frames, priority 6, derived_at 2026-12-13T14:25:29.733278Z}
+    {id ink.runtime.pending, priority 10, derived_at 2026-12-13T14:25:29.733278Z}
+    {id ink.runtime.recovery, priority 13, derived_at 2026-12-13T14:25:29.733278Z}
+    {id ink.runtime.resume, priority 12, derived_at 2026-12-13T14:25:29.733278Z}
+    {id ink.runtime.sessions, priority 7, derived_at 2026-12-13T14:25:29.733278Z}
+    {id ink.runtime.streams, priority 6, derived_at 2026-12-13T14:25:29.733278Z}
+    {id ink.runtime.string, priority 7, derived_at 2026-12-13T14:25:29.733278Z}
+    {id ink.runtime.suspend, priority 11, derived_at 2026-12-13T14:25:29.733278Z}
+    {id ink.scope, priority 5, derived_at 2026-12-13T14:25:29.733278Z}
+    {id ink.text.children, priority 6, derived_at 2026-12-13T14:25:29.733278Z}
+    {id ink.text.depth, priority 6, derived_at 2026-12-13T14:25:29.733278Z}
+    {id ink.text.escapes, priority 6, derived_at 2026-12-13T14:25:29.733278Z}
+    {id ink.text.links, priority 7, derived_at 2026-12-13T14:25:29.733278Z}
+    {id ink.text.palette, priority 6, derived_at 2026-12-13T14:25:29.733278Z}
+    {id ink.text.static-items, priority 6, derived_at 2026-12-13T14:25:29.733278Z}
+    {id ink.text.static-style, priority 7, derived_at 2026-12-13T14:25:29.733278Z}
+    {id ink.text.transforms, priority 8, derived_at 2026-12-13T14:25:29.733278Z}
+    {id ink.text.width, priority 6, derived_at 2026-12-13T14:25:29.733278Z}
+    {id ink.verify, priority 14, derived_at 2026-12-13T14:25:29.733278Z}
     {id input, priority 2, derived_at 2026-12-13T12:51:52.847681Z}
     {id layout, priority 2, derived_at 2026-12-13T12:51:52.847681Z}
     {id output, priority 3, derived_at 2026-12-13T12:51:52.847681Z}
@@ -23,6 +146,7 @@ derived_priorities (
 
 assertions (
     {id ink-inventory, kind @complete, author "brendan@necessary.nu", at 2026-12-13T13:58:01.339837Z}
+    {id ink.scope, kind @complete, author "brendan@necessary.nu", at 2026-12-13T14:25:23.723757Z}
 )
 
 impl_evidence (

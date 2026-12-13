@@ -197,4 +197,1358 @@ children (
             }
         )
     }
+
+    {
+        id ink
+        title "Close the remaining Ink 8.0.0 parity gaps"
+        kind @feat
+        children (
+            {
+                id ink.scope
+                title "Assign open inventory rows to testable parity requirements"
+                kind @docs
+                deps (ink-inventory parity)
+                sealed true
+                log (
+                    {
+                        at 2026-12-13T14:21:07.78544Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Todo → Doing (nplan start)"
+                    }
+
+                    {
+                        at 2026-12-13T14:25:13.816001Z
+                        author "brendan@necessary.nu"
+                        kind @note
+                        text "sealed — decomposition asserted complete (nplan seal)"
+                    }
+
+                    {
+                        at 2026-12-13T14:25:23.723757Z
+                        author "brendan@necessary.nu"
+                        kind @status
+                        text "Doing → Done (nplan complete)"
+                    }
+                )
+            }
+
+            {
+                id ink.runtime
+                title "Match rendering, scheduling and session lifetime"
+                children (
+                    {
+                        id ink.runtime.streams
+                        title "Configure input and error streams before mount"
+                        kind @feat
+                        implements {
+                            rust ([spec:dtui:req:ink.runtime.streams])
+                        }
+                        deps (ink.scope)
+                        sealed true
+                        log (
+                            {
+                                at 2026-12-13T14:25:11.614066Z
+                                author "brendan@necessary.nu"
+                                kind @note
+                                text "sealed — decomposition asserted complete (nplan seal)"
+                            }
+                        )
+                    }
+
+                    {
+                        id ink.runtime.sessions
+                        title "Reuse live sessions and replace the root tree"
+                        kind @feat
+                        implements {
+                            rust ([spec:dtui:req:ink.runtime.sessions])
+                        }
+                        deps (ink.runtime.streams)
+                        sealed true
+                        log (
+                            {
+                                at 2026-12-13T14:25:11.650073Z
+                                author "brendan@necessary.nu"
+                                kind @note
+                                text "sealed — decomposition asserted complete (nplan seal)"
+                            }
+                        )
+                    }
+
+                    {
+                        id ink.runtime.frames
+                        title "Pace visual updates and report completed writes"
+                        kind @fix
+                        implements {
+                            rust ([spec:dtui:req:ink.runtime.frames])
+                        }
+                        deps (ink.scope)
+                        sealed true
+                        log (
+                            {
+                                at 2026-12-13T14:25:11.685219Z
+                                author "brendan@necessary.nu"
+                                kind @note
+                                text "sealed — decomposition asserted complete (nplan seal)"
+                            }
+                        )
+                    }
+
+                    {
+                        id ink.runtime.concurrent
+                        title "Support interruptible updates and deferred values"
+                        kind @feat
+                        implements {
+                            rust ([spec:dtui:req:ink.runtime.concurrent])
+                        }
+                        deps (ink.runtime.frames)
+                        sealed true
+                        log (
+                            {
+                                at 2026-12-13T14:25:11.723806Z
+                                author "brendan@necessary.nu"
+                                kind @note
+                                text "sealed — decomposition asserted complete (nplan seal)"
+                            }
+                        )
+                    }
+
+                    {
+                        id ink.runtime.flush
+                        title "Expose a render flush barrier to components and hosts"
+                        kind @feat
+                        implements {
+                            rust ([spec:dtui:req:ink.runtime.flush])
+                        }
+                        deps (ink.runtime.frames ink.hooks.writers)
+                        sealed true
+                        log (
+                            {
+                                at 2026-12-13T14:25:11.757782Z
+                                author "brendan@necessary.nu"
+                                kind @note
+                                text "sealed — decomposition asserted complete (nplan seal)"
+                            }
+                        )
+                    }
+
+                    {
+                        id ink.runtime.exit
+                        title "Return exit values and settle idle sessions"
+                        kind @feat
+                        implements {
+                            rust ([spec:dtui:req:ink.runtime.exit])
+                        }
+                        deps (ink.runtime.flush)
+                        sealed true
+                        log (
+                            {
+                                at 2026-12-13T14:25:11.793304Z
+                                author "brendan@necessary.nu"
+                                kind @note
+                                text "sealed — decomposition asserted complete (nplan seal)"
+                            }
+                        )
+                    }
+
+                    {
+                        id ink.runtime.pending
+                        title "Resolve flush requests during concurrent exit"
+                        kind @fix
+                        implements {
+                            rust ([spec:dtui:req:ink.runtime.pending])
+                        }
+                        deps (ink.runtime.concurrent ink.runtime.exit)
+                        sealed true
+                        log (
+                            {
+                                at 2026-12-13T14:25:11.82793Z
+                                author "brendan@necessary.nu"
+                                kind @note
+                                text "sealed — decomposition asserted complete (nplan seal)"
+                            }
+                        )
+                    }
+
+                    {
+                        id ink.runtime.errors
+                        title "Report uncaught component errors through session exit"
+                        kind @feat
+                        implements {
+                            rust ([spec:dtui:req:ink.runtime.errors])
+                        }
+                        deps (ink.runtime.exit)
+                        sealed true
+                        log (
+                            {
+                                at 2026-12-13T14:25:11.861692Z
+                                author "brendan@necessary.nu"
+                                kind @note
+                                text "sealed — decomposition asserted complete (nplan seal)"
+                            }
+                        )
+                    }
+
+                    {
+                        id ink.runtime.string
+                        title "Match headless effects, hook defaults and errors"
+                        kind @fix
+                        implements {
+                            rust ([spec:dtui:req:ink.runtime.string])
+                        }
+                        deps (ink.text.static-items)
+                        sealed true
+                        log (
+                            {
+                                at 2026-12-13T14:25:11.895807Z
+                                author "brendan@necessary.nu"
+                                kind @note
+                                text "sealed — decomposition asserted complete (nplan seal)"
+                            }
+                        )
+                    }
+
+                    {
+                        id ink.runtime.clear
+                        title "Respect clear across output modes and unmount"
+                        kind @fix
+                        implements {
+                            rust ([spec:dtui:req:ink.runtime.clear])
+                        }
+                        deps (ink.host.mode)
+                        sealed true
+                        log (
+                            {
+                                at 2026-12-13T14:25:11.930468Z
+                                author "brendan@necessary.nu"
+                                kind @note
+                                text "sealed — decomposition asserted complete (nplan seal)"
+                            }
+                        )
+                    }
+
+                    {
+                        id ink.runtime.suspend
+                        title "Yield terminal ownership for component callbacks"
+                        kind @feat
+                        implements {
+                            rust ([spec:dtui:req:ink.runtime.suspend])
+                        }
+                        deps (
+                            ink.hooks.raw
+                            ink.hooks.writers
+                            ink.host.alternate
+                            ink.input.kitty-mode
+                            ink.input.paste
+                            ink.runtime.flush
+                        )
+                        sealed true
+                        log (
+                            {
+                                at 2026-12-13T14:25:11.963634Z
+                                author "brendan@necessary.nu"
+                                kind @note
+                                text "sealed — decomposition asserted complete (nplan seal)"
+                            }
+                        )
+                    }
+
+                    {
+                        id ink.runtime.resume
+                        title "Resume manual terminal suspensions exactly once"
+                        kind @feat
+                        implements {
+                            rust ([spec:dtui:req:ink.runtime.resume])
+                        }
+                        deps (ink.runtime.suspend)
+                        sealed true
+                        log (
+                            {
+                                at 2026-12-13T14:25:11.997696Z
+                                author "brendan@necessary.nu"
+                                kind @note
+                                text "sealed — decomposition asserted complete (nplan seal)"
+                            }
+                        )
+                    }
+
+                    {
+                        id ink.runtime.recovery
+                        title "Recover terminal modes after failed suspension"
+                        kind @fix
+                        implements {
+                            rust ([spec:dtui:req:ink.runtime.recovery])
+                        }
+                        deps (ink.runtime.resume ink.host.cleanup)
+                        sealed true
+                        log (
+                            {
+                                at 2026-12-13T14:25:12.03244Z
+                                author "brendan@necessary.nu"
+                                kind @note
+                                text "sealed — decomposition asserted complete (nplan seal)"
+                            }
+                        )
+                    }
+                )
+                sealed true
+                log (
+                    {
+                        at 2026-12-13T14:25:13.888644Z
+                        author "brendan@necessary.nu"
+                        kind @note
+                        text "sealed — decomposition asserted complete (nplan seal)"
+                    }
+                )
+            }
+
+            {
+                id ink.layout
+                title "Match box geometry, clipping and borders"
+                children (
+                    {
+                        id ink.layout.refs
+                        title "Expose stable box references for measurement"
+                        kind @feat
+                        implements {
+                            rust ([spec:dtui:req:ink.layout.refs])
+                        }
+                        deps (ink.scope)
+                        sealed true
+                        log (
+                            {
+                                at 2026-12-13T14:24:18.209534Z
+                                author "brendan@necessary.nu"
+                                kind @note
+                                text "sealed — decomposition asserted complete (nplan seal)"
+                            }
+                        )
+                    }
+
+                    {
+                        id ink.layout.position
+                        title "Match static positioning and dynamic style removal"
+                        kind @fix
+                        implements {
+                            rust ([spec:dtui:req:ink.layout.position])
+                        }
+                        deps (ink.scope)
+                        sealed true
+                        log (
+                            {
+                                at 2026-12-13T14:25:12.066164Z
+                                author "brendan@necessary.nu"
+                                kind @note
+                                text "sealed — decomposition asserted complete (nplan seal)"
+                            }
+                        )
+                    }
+
+                    {
+                        id ink.layout.custom
+                        title "Render custom border corners and edges as strings"
+                        kind @feat
+                        implements {
+                            rust ([spec:dtui:req:ink.layout.custom])
+                        }
+                        deps (ink.scope)
+                        sealed true
+                        log (
+                            {
+                                at 2026-12-13T14:25:12.141139Z
+                                author "brendan@necessary.nu"
+                                kind @note
+                                text "sealed — decomposition asserted complete (nplan seal)"
+                            }
+                        )
+                    }
+
+                    {
+                        id ink.layout.border-colors
+                        title "Compare foreground, fill and dimming on every border side"
+                        kind @test
+                        implements {
+                            rust ([spec:dtui:req:ink.layout.border-colors])
+                        }
+                        deps (ink.scope)
+                        sealed true
+                        log (
+                            {
+                                at 2026-12-13T14:25:12.188352Z
+                                author "brendan@necessary.nu"
+                                kind @note
+                                text "sealed — decomposition asserted complete (nplan seal)"
+                            }
+                        )
+                    }
+
+                    {
+                        id ink.layout.scroll
+                        title "Compare scroll bounds through content and viewport changes"
+                        kind @test
+                        implements {
+                            rust ([spec:dtui:req:ink.layout.scroll])
+                        }
+                        deps (ink.hooks.geometry)
+                        sealed true
+                        log (
+                            {
+                                at 2026-12-13T14:25:12.104907Z
+                                author "brendan@necessary.nu"
+                                kind @note
+                                text "sealed — decomposition asserted complete (nplan seal)"
+                            }
+                        )
+                    }
+                )
+                sealed true
+                log (
+                    {
+                        at 2026-12-13T14:25:13.926126Z
+                        author "brendan@necessary.nu"
+                        kind @note
+                        text "sealed — decomposition asserted complete (nplan seal)"
+                    }
+                )
+            }
+
+            {
+                id ink.text
+                title "Preserve inline and permanent content"
+                children (
+                    {
+                        id ink.text.children
+                        title "Validate inline nesting and empty text children"
+                        kind @fix
+                        implements {
+                            rust ([spec:dtui:req:ink.text.children])
+                        }
+                        deps (ink.scope)
+                        sealed true
+                        log (
+                            {
+                                at 2026-12-13T14:25:12.228345Z
+                                author "brendan@necessary.nu"
+                                kind @note
+                                text "sealed — decomposition asserted complete (nplan seal)"
+                            }
+                        )
+                    }
+
+                    {
+                        id ink.text.width
+                        title "Match wrapping at zero and fractional widths"
+                        kind @fix
+                        implements {
+                            rust ([spec:dtui:req:ink.text.width])
+                        }
+                        deps (ink.scope)
+                        sealed true
+                        log (
+                            {
+                                at 2026-12-13T14:25:12.270762Z
+                                author "brendan@necessary.nu"
+                                kind @note
+                                text "sealed — decomposition asserted complete (nplan seal)"
+                            }
+                        )
+                    }
+
+                    {
+                        id ink.text.palette
+                        title "Compare named colors, bright variants and gray aliases"
+                        kind @test
+                        implements {
+                            rust ([spec:dtui:req:ink.text.palette])
+                        }
+                        deps (ink.scope)
+                        sealed true
+                        log (
+                            {
+                                at 2026-12-13T14:25:12.309424Z
+                                author "brendan@necessary.nu"
+                                kind @note
+                                text "sealed — decomposition asserted complete (nplan seal)"
+                            }
+                        )
+                    }
+
+                    {
+                        id ink.text.depth
+                        title "Convert RGB and indexed colors at each color depth"
+                        kind @fix
+                        implements {
+                            rust ([spec:dtui:req:ink.text.depth])
+                        }
+                        deps (ink.scope)
+                        sealed true
+                        log (
+                            {
+                                at 2026-12-13T14:25:12.345722Z
+                                author "brendan@necessary.nu"
+                                kind @note
+                                text "sealed — decomposition asserted complete (nplan seal)"
+                            }
+                        )
+                    }
+
+                    {
+                        id ink.text.escapes
+                        title "Normalize colon SGR and discard cursor controls"
+                        kind @fix
+                        implements {
+                            rust ([spec:dtui:req:ink.text.escapes])
+                        }
+                        deps (ink.scope)
+                        sealed true
+                        log (
+                            {
+                                at 2026-12-13T14:25:12.382053Z
+                                author "brendan@necessary.nu"
+                                kind @note
+                                text "sealed — decomposition asserted complete (nplan seal)"
+                            }
+                        )
+                    }
+
+                    {
+                        id ink.text.links
+                        title "Preserve OSC hyperlinks across wraps and line breaks"
+                        kind @feat
+                        implements {
+                            rust ([spec:dtui:req:ink.text.links])
+                        }
+                        deps (ink.text.escapes)
+                        sealed true
+                        log (
+                            {
+                                at 2026-12-13T14:25:12.419737Z
+                                author "brendan@necessary.nu"
+                                kind @note
+                                text "sealed — decomposition asserted complete (nplan seal)"
+                            }
+                        )
+                    }
+
+                    {
+                        id ink.text.transforms
+                        title "Support captured transforms over styled and linked spans"
+                        kind @feat
+                        implements {
+                            rust ([spec:dtui:req:ink.text.transforms])
+                        }
+                        deps (ink.text.links)
+                        sealed true
+                        log (
+                            {
+                                at 2026-12-13T14:25:12.456065Z
+                                author "brendan@necessary.nu"
+                                kind @note
+                                text "sealed — decomposition asserted complete (nplan seal)"
+                            }
+                        )
+                    }
+
+                    {
+                        id ink.text.static-items
+                        title "Commit permanent items by slice and absolute index"
+                        kind @fix
+                        implements {
+                            rust ([spec:dtui:req:ink.text.static-items])
+                        }
+                        deps (ink.scope)
+                        sealed true
+                        log (
+                            {
+                                at 2026-12-13T14:25:12.502435Z
+                                author "brendan@necessary.nu"
+                                kind @note
+                                text "sealed — decomposition asserted complete (nplan seal)"
+                            }
+                        )
+                    }
+
+                    {
+                        id ink.text.static-style
+                        title "Match layout and visibility of permanent groups"
+                        kind @fix
+                        implements {
+                            rust ([spec:dtui:req:ink.text.static-style])
+                        }
+                        deps (ink.text.static-items)
+                        sealed true
+                        log (
+                            {
+                                at 2026-12-13T14:25:12.540178Z
+                                author "brendan@necessary.nu"
+                                kind @note
+                                text "sealed — decomposition asserted complete (nplan seal)"
+                            }
+                        )
+                    }
+                )
+                sealed true
+                log (
+                    {
+                        at 2026-12-13T14:25:13.963597Z
+                        author "brendan@necessary.nu"
+                        kind @note
+                        text "sealed — decomposition asserted complete (nplan seal)"
+                    }
+                )
+            }
+
+            {
+                id ink.input
+                title "Match key, paste and focus handling"
+                children (
+                    {
+                        id ink.input.chunks
+                        title "Decode input runs and fragmented terminal sequences"
+                        kind @feat
+                        implements {
+                            rust ([spec:dtui:req:ink.input.chunks])
+                        }
+                        deps (ink.runtime.streams)
+                        sealed true
+                        log (
+                            {
+                                at 2026-12-13T14:25:12.577801Z
+                                author "brendan@necessary.nu"
+                                kind @note
+                                text "sealed — decomposition asserted complete (nplan seal)"
+                            }
+                        )
+                    }
+
+                    {
+                        id ink.input.keys
+                        title "Deliver input text alongside decoded key fields"
+                        kind @feat
+                        implements {
+                            rust ([spec:dtui:req:ink.input.keys])
+                        }
+                        deps (ink.input.chunks)
+                        sealed true
+                        log (
+                            {
+                                at 2026-12-13T14:25:12.613531Z
+                                author "brendan@necessary.nu"
+                                kind @note
+                                text "sealed — decomposition asserted complete (nplan seal)"
+                            }
+                        )
+                    }
+
+                    {
+                        id ink.input.kitty-flags
+                        title "Expose named Kitty flags and modifier masks"
+                        kind @feat
+                        implements {
+                            rust ([spec:dtui:req:ink.input.kitty-flags])
+                        }
+                        deps (ink.scope)
+                        sealed true
+                        log (
+                            {
+                                at 2026-12-13T14:25:12.845938Z
+                                author "brendan@necessary.nu"
+                                kind @note
+                                text "sealed — decomposition asserted complete (nplan seal)"
+                            }
+                        )
+                    }
+
+                    {
+                        id ink.input.kitty-events
+                        title "Decode Kitty key phases, alternate keys and associated text"
+                        kind @feat
+                        implements {
+                            rust ([spec:dtui:req:ink.input.kitty-events])
+                        }
+                        deps (ink.input.kitty-flags ink.input.keys)
+                        sealed true
+                        log (
+                            {
+                                at 2026-12-13T14:25:12.884964Z
+                                author "brendan@necessary.nu"
+                                kind @note
+                                text "sealed — decomposition asserted complete (nplan seal)"
+                            }
+                        )
+                    }
+
+                    {
+                        id ink.input.listeners
+                        title "Balance raw mode and dispatch active listeners in order"
+                        kind @fix
+                        implements {
+                            rust ([spec:dtui:req:ink.input.listeners])
+                        }
+                        deps (ink.hooks.raw ink.input.keys)
+                        sealed true
+                        log (
+                            {
+                                at 2026-12-13T14:25:12.648149Z
+                                author "brendan@necessary.nu"
+                                kind @note
+                                text "sealed — decomposition asserted complete (nplan seal)"
+                            }
+                        )
+                    }
+
+                    {
+                        id ink.input.priority
+                        title "Apply discrete priority to keyboard updates"
+                        kind @fix
+                        implements {
+                            rust ([spec:dtui:req:ink.input.priority])
+                        }
+                        deps (ink.input.listeners ink.runtime.concurrent)
+                        sealed true
+                        log (
+                            {
+                                at 2026-12-13T14:25:12.684315Z
+                                author "brendan@necessary.nu"
+                                kind @note
+                                text "sealed — decomposition asserted complete (nplan seal)"
+                            }
+                        )
+                    }
+
+                    {
+                        id ink.input.paste
+                        title "Buffer fragmented paste and route unhandled text"
+                        kind @fix
+                        implements {
+                            rust ([spec:dtui:req:ink.input.paste])
+                        }
+                        deps (ink.input.listeners)
+                        sealed true
+                        log (
+                            {
+                                at 2026-12-13T14:25:12.72886Z
+                                author "brendan@necessary.nu"
+                                kind @note
+                                text "sealed — decomposition asserted complete (nplan seal)"
+                            }
+                        )
+                    }
+
+                    {
+                        id ink.input.focus
+                        title "Preserve focus identity and traversal on remount and reorder"
+                        kind @fix
+                        implements {
+                            rust ([spec:dtui:req:ink.input.focus])
+                        }
+                        deps (ink.hooks.raw)
+                        sealed true
+                        log (
+                            {
+                                at 2026-12-13T14:25:12.765523Z
+                                author "brendan@necessary.nu"
+                                kind @note
+                                text "sealed — decomposition asserted complete (nplan seal)"
+                            }
+                        )
+                    }
+
+                    {
+                        id ink.input.navigation
+                        title "Match focus manager behavior while traversal is disabled"
+                        kind @fix
+                        implements {
+                            rust ([spec:dtui:req:ink.input.navigation])
+                        }
+                        deps (ink.input.focus ink.input.keys)
+                        sealed true
+                        log (
+                            {
+                                at 2026-12-13T14:25:12.804475Z
+                                author "brendan@necessary.nu"
+                                kind @note
+                                text "sealed — decomposition asserted complete (nplan seal)"
+                            }
+                        )
+                    }
+
+                    {
+                        id ink.input.kitty-mode
+                        title "Negotiate Kitty keyboard modes and restore flags"
+                        kind @feat
+                        implements {
+                            rust ([spec:dtui:req:ink.input.kitty-mode])
+                        }
+                        deps (ink.input.chunks ink.input.kitty-flags ink.host.mode)
+                        sealed true
+                        log (
+                            {
+                                at 2026-12-13T14:25:12.921216Z
+                                author "brendan@necessary.nu"
+                                kind @note
+                                text "sealed — decomposition asserted complete (nplan seal)"
+                            }
+                        )
+                    }
+                )
+                sealed true
+                log (
+                    {
+                        at 2026-12-13T14:25:14.003371Z
+                        author "brendan@necessary.nu"
+                        kind @note
+                        text "sealed — decomposition asserted complete (nplan seal)"
+                    }
+                )
+            }
+
+            {
+                id ink.hooks
+                title "Expose streams, geometry and animation to components"
+                children (
+                    {
+                        id ink.hooks.raw
+                        title "Expose stdin capabilities and balance raw mode owners"
+                        kind @feat
+                        implements {
+                            rust ([spec:dtui:req:ink.hooks.raw])
+                        }
+                        deps (ink.runtime.streams)
+                        sealed true
+                        log (
+                            {
+                                at 2026-12-13T14:25:12.957488Z
+                                author "brendan@necessary.nu"
+                                kind @note
+                                text "sealed — decomposition asserted complete (nplan seal)"
+                            }
+                        )
+                    }
+
+                    {
+                        id ink.hooks.writers
+                        title "Expose live-aware stdout and stderr writers"
+                        kind @feat
+                        implements {
+                            rust ([spec:dtui:req:ink.hooks.writers])
+                        }
+                        deps (ink.runtime.streams)
+                        sealed true
+                        log (
+                            {
+                                at 2026-12-13T14:25:12.99675Z
+                                author "brendan@necessary.nu"
+                                kind @note
+                                text "sealed — decomposition asserted complete (nplan seal)"
+                            }
+                        )
+                    }
+
+                    {
+                        id ink.hooks.window
+                        title "Resolve terminal dimensions and resize notifications"
+                        kind @fix
+                        implements {
+                            rust ([spec:dtui:req:ink.hooks.window])
+                        }
+                        deps (ink.scope)
+                        sealed true
+                        log (
+                            {
+                                at 2026-12-13T14:25:13.034801Z
+                                author "brendan@necessary.nu"
+                                kind @note
+                                text "sealed — decomposition asserted complete (nplan seal)"
+                            }
+                        )
+                    }
+
+                    {
+                        id ink.hooks.cursor
+                        title "Publish cursor requests only on committed renders"
+                        kind @fix
+                        implements {
+                            rust ([spec:dtui:req:ink.hooks.cursor])
+                        }
+                        deps (ink.runtime.concurrent)
+                        sealed true
+                        log (
+                            {
+                                at 2026-12-13T14:25:13.070397Z
+                                author "brendan@necessary.nu"
+                                kind @note
+                                text "sealed — decomposition asserted complete (nplan seal)"
+                            }
+                        )
+                    }
+
+                    {
+                        id ink.hooks.geometry
+                        title "Report local box coordinates and measurement availability"
+                        kind @feat
+                        implements {
+                            rust ([spec:dtui:req:ink.hooks.geometry])
+                        }
+                        deps (ink.layout.refs)
+                        sealed true
+                        log (
+                            {
+                                at 2026-12-13T14:25:13.106566Z
+                                author "brendan@necessary.nu"
+                                kind @note
+                                text "sealed — decomposition asserted complete (nplan seal)"
+                            }
+                        )
+                    }
+
+                    {
+                        id ink.hooks.metrics
+                        title "Notify box observers when sibling layout changes"
+                        kind @fix
+                        implements {
+                            rust ([spec:dtui:req:ink.hooks.metrics])
+                        }
+                        deps (ink.hooks.geometry)
+                        sealed true
+                        log (
+                            {
+                                at 2026-12-13T14:25:13.144161Z
+                                author "brendan@necessary.nu"
+                                kind @note
+                                text "sealed — decomposition asserted complete (nplan seal)"
+                            }
+                        )
+                    }
+
+                    {
+                        id ink.hooks.clock
+                        title "Expose animation reset and interval changes"
+                        kind @feat
+                        implements {
+                            rust ([spec:dtui:req:ink.hooks.clock])
+                        }
+                        deps (ink.scope)
+                        sealed true
+                        log (
+                            {
+                                at 2026-12-13T14:25:13.180262Z
+                                author "brendan@necessary.nu"
+                                kind @note
+                                text "sealed — decomposition asserted complete (nplan seal)"
+                            }
+                        )
+                    }
+
+                    {
+                        id ink.hooks.scheduler
+                        title "Share animation ticks and coalesce missed frames"
+                        kind @fix
+                        implements {
+                            rust ([spec:dtui:req:ink.hooks.scheduler])
+                        }
+                        deps (ink.hooks.clock ink.runtime.frames)
+                        sealed true
+                        log (
+                            {
+                                at 2026-12-13T14:25:13.215613Z
+                                author "brendan@necessary.nu"
+                                kind @note
+                                text "sealed — decomposition asserted complete (nplan seal)"
+                            }
+                        )
+                    }
+                )
+                sealed true
+                log (
+                    {
+                        at 2026-12-13T14:25:14.042175Z
+                        author "brendan@necessary.nu"
+                        kind @note
+                        text "sealed — decomposition asserted complete (nplan seal)"
+                    }
+                )
+            }
+
+            {
+                id ink.access
+                title "Match screen reader announcements"
+                children (
+                    {
+                        id ink.access.mode
+                        title "Resolve reader mode from environment and explicit options"
+                        kind @feat
+                        implements {
+                            rust ([spec:dtui:req:ink.access.mode])
+                        }
+                        deps (ink.scope)
+                        sealed true
+                        log (
+                            {
+                                at 2026-12-13T14:25:13.252333Z
+                                author "brendan@necessary.nu"
+                                kind @note
+                                text "sealed — decomposition asserted complete (nplan seal)"
+                            }
+                        )
+                    }
+
+                    {
+                        id ink.access.labels
+                        title "Apply reader labels and suppress hidden subtrees"
+                        kind @fix
+                        implements {
+                            rust ([spec:dtui:req:ink.access.labels])
+                        }
+                        deps (ink.access.mode)
+                        sealed true
+                        log (
+                            {
+                                at 2026-12-13T14:25:13.288619Z
+                                author "brendan@necessary.nu"
+                                kind @note
+                                text "sealed — decomposition asserted complete (nplan seal)"
+                            }
+                        )
+                    }
+
+                    {
+                        id ink.access.roles
+                        title "Compare spoken roles and nested role suppression"
+                        kind @test
+                        implements {
+                            rust ([spec:dtui:req:ink.access.roles])
+                        }
+                        deps (ink.access.mode)
+                        sealed true
+                        log (
+                            {
+                                at 2026-12-13T14:25:13.326611Z
+                                author "brendan@necessary.nu"
+                                kind @note
+                                text "sealed — decomposition asserted complete (nplan seal)"
+                            }
+                        )
+                    }
+
+                    {
+                        id ink.access.states
+                        title "Format ordered accessibility states and omit false values"
+                        kind @feat
+                        implements {
+                            rust ([spec:dtui:req:ink.access.states])
+                        }
+                        deps (ink.access.mode)
+                        sealed true
+                        log (
+                            {
+                                at 2026-12-13T14:25:13.366556Z
+                                author "brendan@necessary.nu"
+                                kind @note
+                                text "sealed — decomposition asserted complete (nplan seal)"
+                            }
+                        )
+                    }
+
+                    {
+                        id ink.access.order
+                        title "Compare reading order and permanent announcements"
+                        kind @test
+                        implements {
+                            rust ([spec:dtui:req:ink.access.order])
+                        }
+                        deps (ink.access.labels ink.text.static-style)
+                        sealed true
+                        log (
+                            {
+                                at 2026-12-13T14:25:13.403001Z
+                                author "brendan@necessary.nu"
+                                kind @note
+                                text "sealed — decomposition asserted complete (nplan seal)"
+                            }
+                        )
+                    }
+
+                    {
+                        id ink.access.live
+                        title "Wrap reader output and suppress duplicate announcements"
+                        kind @fix
+                        implements {
+                            rust ([spec:dtui:req:ink.access.live])
+                        }
+                        deps (ink.access.mode ink.hooks.window ink.runtime.frames)
+                        sealed true
+                        log (
+                            {
+                                at 2026-12-13T14:25:13.439475Z
+                                author "brendan@necessary.nu"
+                                kind @note
+                                text "sealed — decomposition asserted complete (nplan seal)"
+                            }
+                        )
+                    }
+                )
+                sealed true
+                log (
+                    {
+                        at 2026-12-13T14:25:14.079979Z
+                        author "brendan@necessary.nu"
+                        kind @note
+                        text "sealed — decomposition asserted complete (nplan seal)"
+                    }
+                )
+            }
+
+            {
+                id ink.host
+                title "Preserve terminal state across redraws and shutdown"
+                children (
+                    {
+                        id ink.host.mode
+                        title "Select interactive output from TTY and CI settings"
+                        kind @fix
+                        implements {
+                            rust ([spec:dtui:req:ink.host.mode])
+                        }
+                        deps (ink.scope)
+                        sealed true
+                        log (
+                            {
+                                at 2026-12-13T14:25:13.476433Z
+                                author "brendan@necessary.nu"
+                                kind @note
+                                text "sealed — decomposition asserted complete (nplan seal)"
+                            }
+                        )
+                    }
+
+                    {
+                        id ink.host.alternate
+                        title "Guard alternate screen entry and contain teardown output"
+                        kind @fix
+                        implements {
+                            rust ([spec:dtui:req:ink.host.alternate])
+                        }
+                        deps (ink.host.mode)
+                        sealed true
+                        log (
+                            {
+                                at 2026-12-13T14:25:13.54973Z
+                                author "brendan@necessary.nu"
+                                kind @note
+                                text "sealed — decomposition asserted complete (nplan seal)"
+                            }
+                        )
+                    }
+
+                    {
+                        id ink.host.sync
+                        title "Bracket terminal writes with synchronized output updates"
+                        kind @feat
+                        implements {
+                            rust ([spec:dtui:req:ink.host.sync])
+                        }
+                        deps (ink.host.mode)
+                        sealed true
+                        log (
+                            {
+                                at 2026-12-13T14:25:13.585579Z
+                                author "brendan@necessary.nu"
+                                kind @note
+                                text "sealed — decomposition asserted complete (nplan seal)"
+                            }
+                        )
+                    }
+
+                    {
+                        id ink.host.incremental
+                        title "Repaint changed rows without splitting styled or wide cells"
+                        kind @fix
+                        implements {
+                            rust ([spec:dtui:req:ink.host.incremental])
+                        }
+                        deps (ink.scope)
+                        sealed true
+                        log (
+                            {
+                                at 2026-12-13T14:25:13.621617Z
+                                author "brendan@necessary.nu"
+                                kind @note
+                                text "sealed — decomposition asserted complete (nplan seal)"
+                            }
+                        )
+                    }
+
+                    {
+                        id ink.host.viewport
+                        title "Preserve scrollback through overflow and viewport shrink"
+                        kind @fix
+                        implements {
+                            rust ([spec:dtui:req:ink.host.viewport])
+                        }
+                        deps (ink.host.alternate ink.hooks.window ink.host.incremental)
+                        sealed true
+                        log (
+                            {
+                                at 2026-12-13T14:25:13.657681Z
+                                author "brendan@necessary.nu"
+                                kind @note
+                                text "sealed — decomposition asserted complete (nplan seal)"
+                            }
+                        )
+                    }
+
+                    {
+                        id ink.host.console
+                        title "Route application logging around live output"
+                        kind @feat
+                        implements {
+                            rust ([spec:dtui:req:ink.host.console])
+                        }
+                        deps (ink.hooks.writers)
+                        sealed true
+                        log (
+                            {
+                                at 2026-12-13T14:25:13.69617Z
+                                author "brendan@necessary.nu"
+                                kind @note
+                                text "sealed — decomposition asserted complete (nplan seal)"
+                            }
+                        )
+                    }
+
+                    {
+                        id ink.host.debug
+                        title "Append debug snapshots without ordinary frame suppression"
+                        kind @fix
+                        implements {
+                            rust ([spec:dtui:req:ink.host.debug])
+                        }
+                        deps (ink.runtime.frames ink.text.static-items)
+                        sealed true
+                        log (
+                            {
+                                at 2026-12-13T14:25:13.778633Z
+                                author "brendan@necessary.nu"
+                                kind @note
+                                text "sealed — decomposition asserted complete (nplan seal)"
+                            }
+                        )
+                    }
+
+                    {
+                        id ink.host.pipe
+                        title "Keep piped sessions alive until work settles"
+                        kind @fix
+                        implements {
+                            rust ([spec:dtui:req:ink.host.pipe])
+                        }
+                        deps (ink.host.mode ink.runtime.exit ink.text.static-items)
+                        sealed true
+                        log (
+                            {
+                                at 2026-12-13T14:25:13.512748Z
+                                author "brendan@necessary.nu"
+                                kind @note
+                                text "sealed — decomposition asserted complete (nplan seal)"
+                            }
+                        )
+                    }
+
+                    {
+                        id ink.host.cleanup
+                        title "Restore terminal modes after signal and writer failures"
+                        kind @fix
+                        implements {
+                            rust ([spec:dtui:req:ink.host.cleanup])
+                        }
+                        deps (
+                            ink.hooks.raw
+                            ink.host.alternate
+                            ink.input.kitty-mode
+                            ink.input.paste
+                            ink.runtime.exit
+                        )
+                        sealed true
+                        log (
+                            {
+                                at 2026-12-13T14:25:13.73819Z
+                                author "brendan@necessary.nu"
+                                kind @note
+                                text "sealed — decomposition asserted complete (nplan seal)"
+                            }
+                        )
+                    }
+                )
+                sealed true
+                log (
+                    {
+                        at 2026-12-13T14:25:14.117359Z
+                        author "brendan@necessary.nu"
+                        kind @note
+                        text "sealed — decomposition asserted complete (nplan seal)"
+                    }
+                )
+            }
+
+            {
+                id ink.verify
+                title "Verify full Ink 8.0.0 compatibility"
+                kind @test
+                implements {
+                    rust ([spec:dtui:req:ink.verify])
+                }
+                deps (
+                    ink.runtime.sessions
+                    ink.runtime.pending
+                    ink.runtime.errors
+                    ink.runtime.string
+                    ink.runtime.clear
+                    ink.runtime.recovery
+                    ink.layout.position
+                    ink.layout.scroll
+                    ink.layout.custom
+                    ink.layout.border-colors
+                    ink.text.children
+                    ink.text.width
+                    ink.text.palette
+                    ink.text.depth
+                    ink.text.transforms
+                    ink.input.priority
+                    ink.input.navigation
+                    ink.input.kitty-events
+                    ink.hooks.cursor
+                    ink.hooks.metrics
+                    ink.hooks.scheduler
+                    ink.access.roles
+                    ink.access.states
+                    ink.access.order
+                    ink.access.live
+                    ink.host.pipe
+                    ink.host.sync
+                    ink.host.viewport
+                    ink.host.console
+                    ink.host.debug
+                )
+                sealed true
+                log (
+                    {
+                        at 2026-12-13T14:25:13.85141Z
+                        author "brendan@necessary.nu"
+                        kind @note
+                        text "sealed — decomposition asserted complete (nplan seal)"
+                    }
+                )
+            }
+        )
+        sealed true
+        log (
+            {
+                at 2026-12-13T14:25:14.152681Z
+                author "brendan@necessary.nu"
+                kind @note
+                text "sealed — decomposition asserted complete (nplan seal)"
+            }
+        )
+    }
 )
