@@ -122,15 +122,17 @@ fn run_session(
         columns: 20,
         rows: 24,
         interactive: true,
+        stdout_is_tty: true,
         exit_on_ctrl_c,
         kitty_keyboard: kitty_flags.is_some(),
+        kitty_mode: KittyKeyboardMode::Enabled,
         kitty_flags: kitty_flags.unwrap_or_default(),
         ..Default::default()
     };
     let mut renderer = Renderer::mount_with_streams(
         dom,
         writer.clone(),
-        InputStream::from(queue.clone()),
+        InputStream::tty(queue.clone()),
         io::sink(),
         options,
     )?;
@@ -161,15 +163,17 @@ fn run_focus_session(sequences: &[&str]) -> io::Result<String> {
         columns: 20,
         rows: 24,
         interactive: true,
+        stdout_is_tty: true,
         exit_on_ctrl_c: false,
         kitty_keyboard: true,
+        kitty_mode: KittyKeyboardMode::Enabled,
         kitty_flags: KittyFlags::DISAMBIGUATE_ESCAPE_CODES | KittyFlags::REPORT_EVENT_TYPES,
         ..Default::default()
     };
     let mut renderer = Renderer::mount_with_streams(
         dom,
         writer.clone(),
-        InputStream::from(queue.clone()),
+        InputStream::tty(queue.clone()),
         io::sink(),
         options,
     )?;
