@@ -181,16 +181,9 @@ impl InputStream {
         Ok(())
     }
 
-    pub(super) fn close(&self) -> io::Result<()> {
-        self.0.paused.set(false);
-        if self.0.raw.get() {
-            self.0.set_raw(false)?;
-        }
-        Ok(())
-    }
-
     // [spec:dtui:req:ink.host.cleanup]
     pub(super) fn shutdown(&self) -> io::Result<()> {
+        self.0.paused.set(false);
         self.0.closed.set(true);
         self.0.listeners.borrow_mut().clear();
         self.0.requests.set(0);

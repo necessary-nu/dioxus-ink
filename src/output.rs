@@ -260,16 +260,15 @@ impl<W: Write> Output<W> {
                     if columns < self.options.columns {
                         self.clear()?;
                     }
+                    self.viewport.last_columns = columns;
+                    self.viewport.last_rows = rows;
+                } else if self.options.interactive && !self.options.debug {
+                    if self.viewport.should_clear_on_resize(columns, rows) {
+                        self.clear()?;
+                        self.viewport.last_columns = columns;
+                        self.viewport.last_rows = rows;
+                    }
                 } else {
-                    self.cursor_row = self.cursor_row.min(rows.saturating_sub(1));
-                    self.live.truncate(rows);
-                    self.clear()?;
-                }
-                self.viewport.last_columns = columns;
-                self.viewport.last_rows = rows;
-            } else if self.options.interactive && !self.options.debug {
-                if self.viewport.should_clear_on_resize(columns, rows) {
-                    self.clear()?;
                     self.viewport.last_columns = columns;
                     self.viewport.last_rows = rows;
                 }
