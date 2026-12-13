@@ -1,6 +1,6 @@
 schema_version 8
 
-last_sync_at 2026-12-13T14:09:46.740149Z
+last_sync_at 2026-12-13T14:13:10.766192Z
 
 rule_versions (
     {id dtui:req:elements.rsx, version 0}

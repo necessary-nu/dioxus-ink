@@ -1,5 +1,6 @@
 use crate::{
     TextStyle,
+    ansi::{parse_runs, styled_string},
     tree::{Kind, NodeId, TerminalTree},
 };
 use dioxus_core::dioxus_vdom::AttributeValue;
@@ -23,34 +24,74 @@ pub(crate) struct Text {
     transform: Option<LineTransform>,
 }
 
-fn flatten(
-    tree: &TerminalTree,
-    id: NodeId,
-    parent: &TextStyle,
-    value: &mut String,
-    spans: &mut Vec<(usize, TextStyle)>,
-) {
-    let node = &tree[id];
-    let style = parent.inherit(node);
-    if node.string("display") == Some("none") {
-        return;
-    }
-    match &node.kind {
-        Kind::Text(s) => value.extend(
-            s.chars()
-                .filter(|c| !c.is_control() || matches!(c, '\t' | '\n')),
-        ),
-        _ if node.tag() == Some("newline") => {
-            value.push_str(&"\n".repeat(node.number("count").unwrap_or(1.) as usize))
+fn transform_for(tree: &TerminalTree, id: NodeId) -> Option<LineTransform> {
+    match tree[id].attr("transform_line") {
+        Some(AttributeValue::Any(v)) => {
+            v.as_ref().as_any().downcast_ref::<LineTransform>().copied()
         }
-        _ => {
-            for &child in &node.children {
-                flatten(tree, child, &style, value, spans);
-            }
+        _ => None,
+    }
+}
+
+#[derive(Default)]
+struct Inline {
+    value: String,
+    spans: Vec<(usize, TextStyle)>,
+}
+
+impl Inline {
+    fn append(&mut self, input: &str, base: &TextStyle) {
+        parse_runs(input, base, |value, style| {
+            self.value.push_str(value);
+            self.spans.push((self.value.len(), style.clone()));
+        });
+    }
+
+    fn flatten(&mut self, tree: &TerminalTree, id: NodeId, parent: &TextStyle, styled: bool) {
+        let node = &tree[id];
+        if node.string("display") == Some("none") {
             return;
         }
+        let style = if styled {
+            parent.inherit(node)
+        } else {
+            TextStyle::default()
+        };
+        match &node.kind {
+            Kind::Text(s) => self.append(s, &style),
+            _ if node.tag() == Some("newline") => {
+                self.append(
+                    &"\n".repeat(node.number("count").unwrap_or(1.) as usize),
+                    &style,
+                );
+            }
+            _ => {
+                for &child in &node.children {
+                    if let Some(transform) = transform_for(tree, child) {
+                        // A nested transform sees explicit lines before the enclosing text wraps.
+                        let mut nested = Inline::default();
+                        nested.flatten(tree, child, &TextStyle::default(), styled);
+                        if !nested.value.is_empty() {
+                            let mut start = 0;
+                            let input = styled_string(nested.spans.iter().map(|(end, style)| {
+                                let segment = &nested.value[start..*end];
+                                start = *end;
+                                (segment, style)
+                            }));
+                            for (i, line) in input.split('\n').enumerate() {
+                                if i > 0 {
+                                    self.append("\n", &style);
+                                }
+                                self.append(&transform(line, i), &style);
+                            }
+                        }
+                    } else {
+                        self.flatten(tree, child, &style, styled);
+                    }
+                }
+            }
+        }
     }
-    spans.push((value.len(), style));
 }
 
 fn split(value: &str, spans: &[(usize, TextStyle)]) -> Vec<Line> {
@@ -88,21 +129,14 @@ fn split(value: &str, spans: &[(usize, TextStyle)]) -> Vec<Line> {
 }
 
 impl Text {
-    pub fn new(tree: &TerminalTree, id: NodeId, parent: &TextStyle) -> Self {
-        let mut content = String::new();
-        let mut spans = Vec::new();
+    pub fn new(tree: &TerminalTree, id: NodeId, parent: &TextStyle, styled: bool) -> Self {
+        let mut content = Inline::default();
         // Segment after joining spans so a style boundary cannot split a grapheme.
-        flatten(tree, id, parent, &mut content, &mut spans);
-        let transform = match tree[id].attr("transform_line") {
-            Some(AttributeValue::Any(v)) => {
-                v.as_ref().as_any().downcast_ref::<LineTransform>().copied()
-            }
-            _ => None,
-        };
+        content.flatten(tree, id, parent, styled);
         Self {
-            lines: split(&content, &spans),
+            lines: split(&content.value, &content.spans),
             wrap: tree[id].string("wrap").unwrap_or("wrap").into(),
-            transform,
+            transform: transform_for(tree, id),
         }
     }
 
@@ -125,16 +159,13 @@ impl Text {
             .into_iter()
             .enumerate()
             .flat_map(|(i, line)| {
-                let input: String = line.iter().map(|g| g.value.as_str()).collect();
-                let style = line.first().map(|g| g.style.clone()).unwrap_or_default();
-                let result: String = transform(&input, i)
-                    .chars()
-                    .filter(|c| !c.is_control())
-                    .collect();
-                if result.is_empty() {
+                let input = styled_string(line.iter().map(|g| (g.value.as_str(), &g.style)));
+                let mut result = Inline::default();
+                result.append(&transform(&input, i), &TextStyle::default());
+                if result.value.is_empty() {
                     return vec![vec![]];
                 }
-                split(&result, &[(result.len(), style)])
+                split(&result.value, &result.spans)
             })
             .collect()
     }

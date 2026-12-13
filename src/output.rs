@@ -57,7 +57,7 @@ impl TerminalTree {
         }
     }
 
-    fn pending(&self, seen: &HashSet<NodeId>) -> Vec<(NodeId, Vec<NodeId>)> {
+    pub(crate) fn pending(&self, seen: &HashSet<NodeId>) -> Vec<(NodeId, Vec<NodeId>)> {
         let mut groups = vec![];
         self.groups(self.roots(), &mut groups);
         groups
@@ -70,15 +70,6 @@ impl TerminalTree {
                     .filter(|id| !seen.contains(id))
                     .collect();
                 (!fresh.is_empty()).then_some((group, fresh))
-            })
-            .collect()
-    }
-
-    pub(crate) fn static_frames(&self, columns: usize, seen: &HashSet<NodeId>) -> Vec<Frame> {
-        self.pending(seen)
-            .into_iter()
-            .map(|(group, ids)| {
-                self.layout_roots(&[group], columns, Target::String, Some((group, &ids)))
             })
             .collect()
     }

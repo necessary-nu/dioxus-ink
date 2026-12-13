@@ -8,6 +8,11 @@ use dioxus_core::prelude::{Element, VirtualDom};
 use taffy::{NodeId as FlexId, prelude::*};
 
 pub fn render_to_string(app: fn() -> Element, columns: usize) -> String {
+    let styled = std::env::var("FORCE_COLOR").is_ok_and(|v| !matches!(v.as_str(), "0" | "false"));
+    render_string(app, columns, styled)
+}
+
+fn render_string(app: fn() -> Element, columns: usize, styled: bool) -> String {
     let mut dom = VirtualDom::new(app);
     let context = dom.in_scope(dioxus_core::prelude::ScopeId::ROOT, || {
         crate::runtime::App::new(crate::output::Options {
@@ -19,21 +24,20 @@ pub fn render_to_string(app: fn() -> Element, columns: usize) -> String {
     let mut tree = TerminalTree::default();
     dom.rebuild(&mut tree);
     let mut lines = Vec::new();
-    for frame in tree.static_frames(columns, &Default::default()) {
-        if !frame.rows.is_empty() {
-            lines.push(frame.plain());
-        }
+    let target = Target::String { styled };
+    for (group, ids) in tree.pending(&Default::default()) {
+        let frame = tree.layout_roots(&[group], columns, target, Some((group, &ids)));
+        lines.extend(frame.string_rows());
     }
-    let live = tree.layout_roots(tree.roots(), columns, Target::String, None);
-    if !live.rows.is_empty() {
-        lines.push(live.plain());
-    }
+    let live = tree.layout_roots(tree.roots(), columns, target, None);
+    lines.extend(live.string_rows());
     lines.join("\n")
 }
 
+#[derive(Clone, Copy)]
 pub(crate) enum Target {
     Viewport(usize),
-    String,
+    String { styled: bool },
 }
 
 struct BoxNode {
@@ -46,6 +50,7 @@ struct BoxNode {
 struct Scene<'a> {
     tree: &'a TerminalTree,
     flex: TaffyTree<Text>,
+    styled: bool,
     selection: Option<(NodeId, &'a [NodeId])>,
 }
 
@@ -75,6 +80,7 @@ impl TerminalTree {
         let mut scene = Scene {
             tree: self,
             flex: TaffyTree::new(),
+            styled: !matches!(target, Target::String { styled: false }),
             selection,
         };
         let mut inherited = TextStyle::default();
@@ -107,7 +113,7 @@ impl TerminalTree {
         let natural = scene.flex.layout(root).unwrap().size.height as usize;
         let (height, right) = match target {
             Target::Viewport(rows) => (rows.min(natural), columns as i32),
-            Target::String => (natural, i32::MAX),
+            Target::String { .. } => (natural, i32::MAX),
         };
         let mut frame = Frame {
             rows: vec![vec![Cell::default(); columns]; height],
@@ -164,7 +170,7 @@ impl Scene<'_> {
             let flex = if matches!(node.tag(), Some("text" | "transform" | "newline"))
                 || matches!(node.kind, Kind::Text(_))
             {
-                let text = Text::new(self.tree, id, parent);
+                let text = Text::new(self.tree, id, parent, self.styled);
                 self.flex.new_leaf_with_context(node.style(), text)
             } else {
                 children = self.children(ids, &style);
@@ -241,7 +247,14 @@ impl Scene<'_> {
             right: x + width as i32,
             bottom: y + height as i32,
         };
-        paint_box(node, frame, rect, origin.clip, &item.style, border);
+        paint_box(
+            node,
+            frame,
+            rect,
+            origin.clip,
+            self.styled.then_some(&item.style),
+            border,
+        );
         if let Some(text) = self.flex.get_node_context(item.flex) {
             let lines = text.paint_lines(layout.content_box_width() as usize);
             let top = y + (border.top + layout.padding.top) as i32;
@@ -324,10 +337,10 @@ fn paint_box(
     frame: &mut Frame,
     rect: Clip,
     clip: Clip,
-    style: &TextStyle,
+    style: Option<&TextStyle>,
     border: Rect<f32>,
 ) {
-    if style.background.is_some() {
+    if let Some(style) = style.filter(|s| s.background.is_some()) {
         for y in rect.top.max(clip.top)..rect.bottom.min(clip.bottom) {
             for x in rect.left.max(clip.left)..rect.right.min(clip.right) {
                 frame.put(clip, x, y, " ", style);
@@ -349,6 +362,11 @@ fn paint_box(
         _ => "┌─┐│┘─└│",
     };
     let symbols: Vec<_> = chars.chars().map(|c| c.to_string()).collect();
+    let border_style = |side| {
+        style
+            .map(|_| TextStyle::border(node, side))
+            .unwrap_or_default()
+    };
     let x1 = rect.left;
     let x2 = rect.right - 1;
     let y1 = rect.top;
@@ -357,7 +375,7 @@ fn paint_box(
         if edge == 0. {
             continue;
         }
-        let style = TextStyle::border(node, side);
+        let style = border_style(side);
         for y in y1.max(clip.top)..=y2.min(clip.bottom - 1) {
             frame.put(clip, x, y, &symbols[i], &style);
         }
@@ -369,7 +387,7 @@ fn paint_box(
         if edge == 0. {
             continue;
         }
-        let style = TextStyle::border(node, side);
+        let style = border_style(side);
         for x in x1.max(clip.left)..=x2.min(clip.right - 1) {
             let i = if x == x1 && border.left > 0. {
                 l
@@ -606,6 +624,67 @@ mod tests {
             }
         }
         assert_eq!(render_to_string(app, 12), "  a        b");
+    }
+
+    #[test]
+    fn string_styles_cover_static_and_live_rows() {
+        fn app() -> Element {
+            rsx! {
+                permanent { text { color: "red", "red" } }
+                row { background_color: "blue", text { "a" } }
+            }
+        }
+        assert_eq!(render_string(app, 8, false), "red\na");
+        assert_eq!(
+            render_string(app, 8, true),
+            "\x1b[31mred\x1b[39m\n\x1b[44ma       \x1b[49m"
+        );
+    }
+
+    #[test]
+    fn nested_colors_restore_the_parent_style() {
+        fn app() -> Element {
+            rsx! {
+                text { color: "red", "a" text { color: "blue", bold: true, "b" } "c" }
+            }
+        }
+        assert_eq!(
+            render_string(app, 4, true),
+            "\x1b[31ma\x1b[1m\x1b[34mb\x1b[22m\x1b[31mc\x1b[39m"
+        );
+    }
+
+    #[test]
+    fn embedded_sgr_wraps_without_visible_parameters() {
+        fn app() -> Element {
+            rsx! { text { "\x1b[31mred\x1b[0m\x1b[2J!" } }
+        }
+        let frame = mount(app).layout(2, 4);
+        assert_eq!(frame.plain(), "re\nd!");
+        assert_eq!(frame.rows[1][0].style.color.as_deref(), Some("red"));
+        assert_eq!(frame.rows[1][1].style, TextStyle::default());
+        assert_eq!(
+            render_string(app, 2, false),
+            "\x1b[31mre\x1b[39m\n\x1b[31md\x1b[39m!"
+        );
+    }
+
+    #[test]
+    fn nested_transform_runs_before_wrapping() {
+        fn label(s: &str, i: usize) -> String {
+            format!("{i}{}", s.to_uppercase())
+        }
+        fn app() -> Element {
+            rsx! {
+                text { wrap: "hard", "a"
+                    transform { transform_line: AttributeValue::any_value(label as crate::LineTransform),
+                        "cat" newline {} "dog"
+                    }
+                    "z"
+                }
+            }
+        }
+        assert_eq!(render_to_string(app, 3), "a0C\nAT\n1DO\nGz");
     }
 
     #[test]
