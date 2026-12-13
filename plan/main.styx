@@ -2037,4 +2037,33 @@ children (
             }
         )
     }
+
+    {
+        id git-dioxus-dep
+        title "Pin dioxus-core and oracle to necessary-nu/dioxus git rev"
+        kind @chore
+        sealed true
+        log (
+            {
+                at 2026-12-13T19:23:17.552318Z
+                author "brendan@necessary.nu"
+                kind @status
+                text "Todo → Doing (nplan start)"
+            }
+
+            {
+                at 2026-12-13T19:23:17.750197Z
+                author "brendan@necessary.nu"
+                kind @note
+                text "sealed — decomposition asserted complete (nplan seal)"
+            }
+
+            {
+                at 2026-12-13T19:24:05.439954Z
+                author "brendan@necessary.nu"
+                kind @status
+                text "Doing → Done (nplan complete)"
+            }
+        )
+    }
 )

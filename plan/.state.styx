@@ -75,6 +75,7 @@ rule_versions (
 derived_priorities (
     {id comparison-doc, priority 1, derived_at 2026-12-13T19:01:38.817177Z}
     {id elements, priority 0, derived_at 2026-12-13T12:51:52.847681Z}
+    {id git-dioxus-dep, priority 0, derived_at 2026-12-13T19:24:22.102062Z}
     {id ink-inventory, priority 0, derived_at 2026-12-13T13:58:01.509032Z}
     {id ink.access.labels, priority 7, derived_at 2026-12-13T14:25:29.733278Z}
     {id ink.access.live, priority 7, derived_at 2026-12-13T14:25:29.733278Z}
@@ -151,6 +152,7 @@ assertions (
     {id ink.scope, kind @complete, author "brendan@necessary.nu", at 2026-12-13T14:25:23.723757Z}
     {id rename-crate, kind @complete, author "brendan@necessary.nu", at 2026-12-13T19:01:49.681386Z}
     {id comparison-doc, kind @complete, author "brendan@necessary.nu", at 2026-12-13T19:02:25.16476Z}
+    {id git-dioxus-dep, kind @complete, author "brendan@necessary.nu", at 2026-12-13T19:24:05.439954Z}
 )
 
 impl_evidence (

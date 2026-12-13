@@ -29,6 +29,7 @@ checksum = "4e7648175b45a9a48536d676f68d918270699102aa8dab5496df06904c914600"
 [[package]]
 name = "const-array-vec"
 version = "0.8.0-alpha.4"
+source = "git+https://github.com/necessary-nu/dioxus?rev=a7e08e3bb3baef67f42d3e75d06dfd3a486f3353#a7e08e3bb3baef67f42d3e75d06dfd3a486f3353"
 
 [[package]]
 name = "const_format"
@@ -127,10 +128,12 @@ checksum = "56254986775e3233ffa9c4d7d3faaf6d36a2c09d30b20687e9f88bc8bafc16c8"
 [[package]]
 name = "dioxus-config-macros"
 version = "0.8.0-alpha.4"
+source = "git+https://github.com/necessary-nu/dioxus?rev=a7e08e3bb3baef67f42d3e75d06dfd3a486f3353#a7e08e3bb3baef67f42d3e75d06dfd3a486f3353"
 
 [[package]]
 name = "dioxus-core"
 version = "0.8.0-alpha.4"
+source = "git+https://github.com/necessary-nu/dioxus?rev=a7e08e3bb3baef67f42d3e75d06dfd3a486f3353#a7e08e3bb3baef67f42d3e75d06dfd3a486f3353"
 dependencies = [
  "dioxus-config-macros",
  "dioxus-hooks",
@@ -142,6 +145,7 @@ dependencies = [
 [[package]]
 name = "dioxus-hooks"
 version = "0.8.0-alpha.4"
+source = "git+https://github.com/necessary-nu/dioxus?rev=a7e08e3bb3baef67f42d3e75d06dfd3a486f3353#a7e08e3bb3baef67f42d3e75d06dfd3a486f3353"
 dependencies = [
  "dioxus-signals",
  "dioxus-vdom",
@@ -170,6 +174,7 @@ dependencies = [
 [[package]]
 name = "dioxus-renderer-oracle"
 version = "0.8.0-alpha.4"
+source = "git+https://github.com/necessary-nu/dioxus?rev=a7e08e3bb3baef67f42d3e75d06dfd3a486f3353#a7e08e3bb3baef67f42d3e75d06dfd3a486f3353"
 dependencies = [
  "dioxus-vdom",
  "pretty_assertions",
@@ -178,6 +183,7 @@ dependencies = [
 [[package]]
 name = "dioxus-rsx"
 version = "0.8.0-alpha.4"
+source = "git+https://github.com/necessary-nu/dioxus?rev=a7e08e3bb3baef67f42d3e75d06dfd3a486f3353#a7e08e3bb3baef67f42d3e75d06dfd3a486f3353"
 dependencies = [
  "dioxus-vdom-template",
  "proc-macro2",
@@ -190,6 +196,7 @@ dependencies = [
 [[package]]
 name = "dioxus-signals"
 version = "0.8.0-alpha.4"
+source = "git+https://github.com/necessary-nu/dioxus?rev=a7e08e3bb3baef67f42d3e75d06dfd3a486f3353#a7e08e3bb3baef67f42d3e75d06dfd3a486f3353"
 dependencies = [
  "dioxus-vdom",
  "futures-channel",
@@ -203,6 +210,7 @@ dependencies = [
 [[package]]
 name = "dioxus-vdom"
 version = "0.8.0-alpha.4"
+source = "git+https://github.com/necessary-nu/dioxus?rev=a7e08e3bb3baef67f42d3e75d06dfd3a486f3353#a7e08e3bb3baef67f42d3e75d06dfd3a486f3353"
 dependencies = [
  "anyhow",
  "const_format",
@@ -224,6 +232,7 @@ dependencies = [
 [[package]]
 name = "dioxus-vdom-macro"
 version = "0.8.0-alpha.4"
+source = "git+https://github.com/necessary-nu/dioxus?rev=a7e08e3bb3baef67f42d3e75d06dfd3a486f3353#a7e08e3bb3baef67f42d3e75d06dfd3a486f3353"
 dependencies = [
  "convert_case 0.12.0",
  "dioxus-rsx",
@@ -236,6 +245,7 @@ dependencies = [
 [[package]]
 name = "dioxus-vdom-template"
 version = "0.8.0-alpha.4"
+source = "git+https://github.com/necessary-nu/dioxus?rev=a7e08e3bb3baef67f42d3e75d06dfd3a486f3353#a7e08e3bb3baef67f42d3e75d06dfd3a486f3353"
 dependencies = [
  "const-array-vec",
  "xxhash-rust",
@@ -302,6 +312,7 @@ dependencies = [
 [[package]]
 name = "generational-box"
 version = "0.8.0-alpha.4"
+source = "git+https://github.com/necessary-nu/dioxus?rev=a7e08e3bb3baef67f42d3e75d06dfd3a486f3353#a7e08e3bb3baef67f42d3e75d06dfd3a486f3353"
 dependencies = [
  "lock_api",
  "parking_lot",
@@ -674,6 +685,7 @@ checksum = "3244542535d5de959d90ec55d1b5ff0fd2bb7b1310223907d5f11932847f7b59"
 [[package]]
 name = "subsecond"
 version = "0.8.0-alpha.4"
+source = "git+https://github.com/necessary-nu/dioxus?rev=a7e08e3bb3baef67f42d3e75d06dfd3a486f3353#a7e08e3bb3baef67f42d3e75d06dfd3a486f3353"
 dependencies = [
  "js-sys",
  "libc",
@@ -691,6 +703,7 @@ dependencies = [
 [[package]]
 name = "subsecond-types"
 version = "0.8.0-alpha.4"
+source = "git+https://github.com/necessary-nu/dioxus?rev=a7e08e3bb3baef67f42d3e75d06dfd3a486f3353#a7e08e3bb3baef67f42d3e75d06dfd3a486f3353"
 dependencies = [
  "serde",
 ]
