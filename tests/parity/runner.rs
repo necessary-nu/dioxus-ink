@@ -1,6 +1,7 @@
 mod children;
 mod colors;
 mod coverage;
+mod initial_streams;
 mod refs;
 mod scenes;
 
@@ -97,6 +98,10 @@ const CASES: &[(&str, &str)] = &[
     ),
     ("debug", "debug output and custom writers"),
     ("host-mode", "stdout TTY, CI and interactive overrides"),
+    (
+        "initial-streams",
+        "separate input readers and startup diagnostics for simultaneous sessions",
+    ),
     (
         "streams",
         "useStdout, useStderr, custom streams and logging during redraw",

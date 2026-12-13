@@ -1,4 +1,6 @@
 mod refs;
+
+mod streams;
 pub use refs::{BoxMetrics, BoxRef, use_box_ref};
 mod window;
 
@@ -15,7 +17,7 @@ use crossterm::{
 use dioxus_core::prelude::*;
 use std::{
     collections::BTreeMap,
-    io::{self, IsTerminal, Write},
+    io::{self, IsTerminal, Read, Write},
     time::{Duration, Instant},
 };
 
@@ -95,13 +97,27 @@ pub struct Renderer<W: Write> {
     pub frame: Frame,
     app: App,
     output: Output<W>,
+    stdin: streams::Reader,
     stderr: Box<dyn Write>,
     box_refs: refs::Attached,
 }
 
 impl<W: Write> Renderer<W> {
     /// Set either dimension to zero to detect it at mount. Explicit values take precedence.
-    pub fn mount(mut dom: VirtualDom, writer: W, mut options: Options) -> io::Result<Self> {
+    pub fn mount(dom: VirtualDom, writer: W, options: Options) -> io::Result<Self> {
+        Self::mount_with_streams(dom, writer, io::stdin(), io::stderr(), options)
+    }
+
+    /// Install the session's streams before the first render. Mount never blocks on
+    /// input. The host can call [Self::read_input] or deliver decoded [Input] events.
+    // [spec:dtui:req:ink.runtime.streams]
+    pub fn mount_with_streams(
+        mut dom: VirtualDom,
+        writer: W,
+        stdin: impl Read + 'static,
+        stderr: impl Write + 'static,
+        mut options: Options,
+    ) -> io::Result<Self> {
         (options.columns, options.rows) =
             window::resolve(options.columns, options.rows, window::detect);
         let app = dom.in_scope(ScopeId::ROOT, || App::new(options));
@@ -114,7 +130,8 @@ impl<W: Write> Renderer<W> {
             app,
             frame: Frame::default(),
             output: Output::new(writer, options)?,
-            stderr: Box::new(io::stderr()),
+            stdin: streams::Reader::new(stdin),
+            stderr: Box::new(stderr),
             box_refs: refs::Attached::default(),
         };
         renderer.render()?;

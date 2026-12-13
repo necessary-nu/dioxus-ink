@@ -692,6 +692,7 @@ pub fn run(name: &str) -> io::Result<()> {
         "clock" => return ticks(),
         "render" => return render_metrics(),
         "host-mode" => return host_mode(),
+        "initial-streams" => return super::initial_streams::run(),
         "streams" => return streams(),
         "incremental" => return incremental(),
         "exit" => return exits(),

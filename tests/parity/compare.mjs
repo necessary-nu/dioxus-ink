@@ -660,6 +660,30 @@ async function hostModes(command) {
     return cases;
 }
 
+async function initialStreams() {
+    function Session({ name }) {
+        const { write } = useStderr();
+        const [keys, setKeys] = useState('');
+        useLayoutEffect(() => {
+            write(name + ' started\n');
+        }, []);
+        useInput((key) => setKeys((previous) => previous + key));
+        return text(name + ' ' + keys);
+    }
+    let startup, right;
+    const left = await observe(h(Session, { name: 'left' }), {}, async (a) => {
+        right = await observe(h(Session, { name: 'right' }), {}, async (b) => {
+            startup = [a.err, b.err];
+            for (const [first, second] of [['a', 'x'], ['é', '界']]) {
+                a.stdin.write(first);
+                b.stdin.write(second);
+                await delay(10);
+            }
+        });
+    });
+    return [...startup, left.out, right.out].join('\0');
+}
+
 async function streams() {
     let log, error;
     function Logging() {
@@ -879,6 +903,7 @@ async function compare() {
         await hostModes([process.execPath, 'compare.mjs', 'host-mode']),
         await hostModes([binary, 'host-mode'])
     );
+    emit('initial-streams', await initialStreams(), rust('initial-streams'));
     emit('streams', await streams(), rust('streams'));
     emit('render', await renderMetrics(), rust('render'));
     emit('exit', await exits(), rust('exit'));
