@@ -166,15 +166,25 @@ impl Text {
             .collect()
     }
 
+    // [spec:dtui:req:ink.text.width]
     fn wrap_lines(&self, width: usize) -> Vec<Line> {
+        if width == 0 {
+            if !self.wrap.starts_with("truncate") {
+                return self.lines.clone();
+            }
+            // Truncation leaves only explicit newlines. An empty string has no height.
+            return if self.lines.len() > 1 {
+                vec![vec![]; self.lines.len()]
+            } else {
+                vec![]
+            };
+        }
         let mut out = vec![];
         for line in &self.lines {
             if columns(line) <= width {
                 out.push(line.clone());
             } else if self.wrap.starts_with("truncate") {
                 out.push(truncate(line, width, &self.wrap));
-            } else if width == 0 {
-                out.push(line.clone());
             } else {
                 wrap(line, width, self.wrap == "hard", &mut out);
             }
@@ -213,9 +223,6 @@ fn wrap(line: &[Glyph], width: usize, hard: bool, out: &mut Vec<Line>) {
 }
 
 fn truncate(line: &[Glyph], width: usize, mode: &str) -> Line {
-    if width == 0 {
-        return vec![];
-    }
     let mut left = match mode {
         "truncate-start" => 0,
         "truncate-middle" => width / 2,
@@ -242,4 +249,81 @@ fn truncate(line: &[Glyph], width: usize, mode: &str) -> Line {
     }
     result.extend_from_slice(&line[tail..]);
     result
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::prelude::*;
+
+    // [spec:dtui:req:ink.text.width/test]
+    #[test]
+    fn subcell_widths_preserve_text_and_line_heights() -> Result<(), String> {
+        struct Sample {
+            width: f64,
+            mode: &'static str,
+            cells: String,
+            widths: [usize; 2],
+            heights: [usize; 2],
+        }
+
+        fn inspect(width: f64, mode: &'static str) -> Sample {
+            fn app((width, mode): (f64, &'static str)) -> Element {
+                rsx! {
+                    column { width,
+                        text { wrap: mode, "界a\nb" }
+                        text { wrap: mode, "xy" }
+                    }
+                }
+            }
+            let mut tree = TerminalTree::default();
+            VirtualDom::new_with_props(app, (width, mode)).rebuild(&mut tree);
+            let frame = tree.layout(20, 10);
+            let children = &tree[tree.roots()[0]].children;
+            let bounds = [0, 1].map(|i| frame.measure(children[i]).unwrap());
+            Sample {
+                width,
+                mode,
+                cells: frame.plain(),
+                widths: bounds.map(|m| m.width),
+                heights: bounds.map(|m| m.height),
+            }
+        }
+
+        fn check(
+            Sample {
+                width,
+                mode,
+                cells,
+                widths,
+                heights,
+            }: Sample,
+        ) -> Result<(), String> {
+            let expected = match (width == 0., mode.starts_with("truncate")) {
+                (true, false) => ("界a\nb\nxy", [2, 1]),
+                (true, true) => ("\n", [2, 0]),
+                (false, false) => ("界\na\nb\nx\ny", [3, 2]),
+                (false, true) => ("…\nb\n…", [2, 1]),
+            };
+            if (cells.as_str(), heights) != expected || widths != [usize::from(width > 0.); 2] {
+                return Err(format!(
+                    "{mode} at {width} yielded {cells:?}, {widths:?} by {heights:?}"
+                ));
+            }
+            Ok(())
+        }
+
+        for mode in [
+            "wrap",
+            "hard",
+            "truncate",
+            "truncate-start",
+            "truncate-middle",
+            "truncate-end",
+        ] {
+            for width in [0., 0.001, 0.25, 0.5, 0.75, 1.] {
+                check(inspect(width, mode))?;
+            }
+        }
+        Ok(())
+    }
 }

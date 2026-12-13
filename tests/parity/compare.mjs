@@ -9,6 +9,7 @@ import { roles } from './roles.mjs';
 import { staticItems } from './static_items.mjs';
 import { escapes } from './escapes.mjs';
 import { depth, palette } from './colors.mjs';
+import { width } from './width.mjs';
 
 const {
     Box,
@@ -917,6 +918,7 @@ async function compare() {
             execFileSync(binary, ['window'], options),
         ];
     });
+    emit('width', await width(observe), rust('width'));
     emit('refs', await refs(), rust('refs'));
     emit('window', windows.map(([js]) => js), windows.map(([, rs]) => rs));
     const levels = ['0', '1', '2', '3'].map((level) => {

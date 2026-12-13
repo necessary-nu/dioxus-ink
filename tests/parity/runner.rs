@@ -8,6 +8,7 @@ mod refs;
 mod roles;
 mod scenes;
 mod static_items;
+mod width;
 
 use std::{
     collections::BTreeMap,
@@ -62,6 +63,10 @@ const CASES: &[(&str, &str)] = &[
         "multiline words, hard wrap, combining marks and wide glyphs",
     ),
     ("truncate", "start, middle and end truncation"),
+    (
+        "width",
+        "zero, fractional and one-cell wrapping and truncation",
+    ),
     (
         "palette",
         "named foregrounds and backgrounds, gray aliases and parent restoration",

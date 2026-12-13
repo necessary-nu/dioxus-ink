@@ -199,16 +199,27 @@ impl Scene<'_> {
             .unwrap();
     }
 
+    // [spec:dtui:req:ink.text.width]
+    fn paint_layout(&self, item: &BoxNode) -> Layout {
+        let mut layout = *self.flex.layout(item.flex).unwrap();
+        if self.flex.get_node_context(item.flex).is_some() {
+            let raw = self.flex.unrounded_layout(item.flex);
+            // Yoga rounds text origins down to keep fractional alignment from cutting a glyph.
+            layout.location = raw.location;
+            if raw.content_box_width() > 0. && layout.content_box_width() == 0. {
+                layout.size.width += 1.;
+            }
+        }
+        layout
+    }
+
     fn paint(&self, item: &BoxNode, mut origin: Origin, frame: &mut Frame) {
         let node = &self.tree[item.id];
-        let layout = self.flex.layout(item.flex).unwrap();
-        // Yoga rounds text origins down to keep fractional alignment from cutting a glyph.
-        let location = if self.flex.get_node_context(item.flex).is_some() {
-            self.flex.unrounded_layout(item.flex).location
-        } else {
-            layout.location
-        };
-        origin.place(self.flex.style(item.flex).unwrap().position, location);
+        let layout = &self.paint_layout(item);
+        origin.place(
+            self.flex.style(item.flex).unwrap().position,
+            layout.location,
+        );
         let width = layout.size.width as usize;
         let height = layout.size.height as usize;
         let border = layout.border;
