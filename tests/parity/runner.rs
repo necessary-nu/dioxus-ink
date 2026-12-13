@@ -22,6 +22,10 @@ const CASES: &[(&str, &str)] = &[
     ),
     ("scroll", "overflow, content offsets and clipped wide cells"),
     (
+        "custom",
+        "custom border parts, disabled edges and client bounds",
+    ),
+    (
         "metrics",
         "measureElement, useBoxMetrics and client dimensions",
     ),

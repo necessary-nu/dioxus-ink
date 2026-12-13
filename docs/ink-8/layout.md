@@ -140,7 +140,7 @@ Ink 8.0.0 · [styles.js](https://unpkg.com/ink@8.0.0/build/styles.js) · [render
 
 | Feature | Ink behavior | Dioxus counterpart or gap | Status | Comparisons |
 | --- | --- | --- | --- | --- |
-| `Box.borderStyle` | Optional named style or custom eight-part border. | `border_style` uses a preset or eight scalar values in clockwise order. | Partial | [borders](cases.md#borders) |
+| `Box.borderStyle` | Optional named style or custom eight-part border. | `border_style` accepts a preset, an eight-character string or a `BorderStyle` with eight independent strings. | Mapped | [borders](cases.md#borders), [custom](cases.md#custom) |
 | `Box.borderStyle.single` | Draw the single preset. | `border_style` = single | Mapped | [borders](cases.md#borders), [S088](observations.md#s088) |
 | `Box.borderStyle.double` | Draw the double preset. | `border_style` = double | Mapped | [borders](cases.md#borders), [S090](observations.md#s090) |
 | `Box.borderStyle.round` | Draw the round preset. | `border_style` = round | Mapped | [borders](cases.md#borders), [S089](observations.md#s089) |
@@ -149,14 +149,14 @@ Ink 8.0.0 · [styles.js](https://unpkg.com/ink@8.0.0/build/styles.js) · [render
 | `Box.borderStyle.singleDouble` | Draw the singleDouble preset. | `border_style` = singleDouble | Mapped | [borders](cases.md#borders), [S092](observations.md#s092) |
 | `Box.borderStyle.doubleSingle` | Draw the doubleSingle preset. | `border_style` = doubleSingle | Mapped | [borders](cases.md#borders), [S093](observations.md#s093) |
 | `Box.borderStyle.arrow` | Draw the arrow preset. | `border_style` = arrow | Mapped | [borders](cases.md#borders), [S095](observations.md#s095) |
-| `Box.borderStyle.custom.topLeft` | Supply the topLeft border string. | Character 1 of `border_style`. Multi-character parts cannot be expressed. | Partial | — |
-| `Box.borderStyle.custom.top` | Supply the top border string. | Character 2 of `border_style`. Multi-character parts cannot be expressed. | Partial | — |
-| `Box.borderStyle.custom.topRight` | Supply the topRight border string. | Character 3 of `border_style`. Multi-character parts cannot be expressed. | Partial | — |
-| `Box.borderStyle.custom.right` | Supply the right border string. | Character 4 of `border_style`. Multi-character parts cannot be expressed. | Partial | — |
-| `Box.borderStyle.custom.bottomRight` | Supply the bottomRight border string. | Character 5 of `border_style`. Multi-character parts cannot be expressed. | Partial | — |
-| `Box.borderStyle.custom.bottom` | Supply the bottom border string. | Character 6 of `border_style`. Multi-character parts cannot be expressed. | Partial | — |
-| `Box.borderStyle.custom.bottomLeft` | Supply the bottomLeft border string. | Character 7 of `border_style`. Multi-character parts cannot be expressed. | Partial | — |
-| `Box.borderStyle.custom.left` | Supply the left border string. | Character 8 of `border_style`. Multi-character parts cannot be expressed. | Partial | — |
+| `Box.borderStyle.custom.topLeft` | Supply the topLeft border string. | `BorderStyle.top_left` | Mapped | [custom](cases.md#custom) |
+| `Box.borderStyle.custom.top` | Supply the top border string. | `BorderStyle.top` | Mapped | [custom](cases.md#custom) |
+| `Box.borderStyle.custom.topRight` | Supply the topRight border string. | `BorderStyle.top_right` | Mapped | [custom](cases.md#custom) |
+| `Box.borderStyle.custom.right` | Supply the right border string. | `BorderStyle.right` | Mapped | [custom](cases.md#custom) |
+| `Box.borderStyle.custom.bottomRight` | Supply the bottomRight border string. | `BorderStyle.bottom_right` | Mapped | [custom](cases.md#custom) |
+| `Box.borderStyle.custom.bottom` | Supply the bottom border string. | `BorderStyle.bottom` | Mapped | [custom](cases.md#custom) |
+| `Box.borderStyle.custom.bottomLeft` | Supply the bottomLeft border string. | `BorderStyle.bottom_left` | Mapped | [custom](cases.md#custom) |
+| `Box.borderStyle.custom.left` | Supply the left border string. | `BorderStyle.left` | Mapped | [custom](cases.md#custom) |
 | `Box.borderTop` | Top visibility. On when bordered. | `border_top` | Mapped | [S084](observations.md#s084) |
 | `Box.borderRight` | Right visibility. On when bordered. | `border_right` | Mapped | [S087](observations.md#s087) |
 | `Box.borderBottom` | Bottom visibility. On when bordered. | `border_bottom` | Mapped | [S085](observations.md#s085) |

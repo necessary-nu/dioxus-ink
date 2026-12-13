@@ -186,6 +186,29 @@ async function metrics() {
     );
 }
 
+async function custom() {
+    const borderStyle = {
+        topLeft: 'AA', top: 'ab', topRight: 'TT', right: 'rt',
+        bottomRight: 'RB', bottom: '=-', bottomLeft: 'BL', left: 'lt',
+    };
+    const sizes = [];
+    function Panel({ index, width, ...options }) {
+        const ref = useRef(null);
+        useLayoutEffect(() => {
+            const m = measureElement(ref.current);
+            sizes[index] = [m.width, m.height, m.clientWidth, m.clientHeight].join(' ');
+        });
+        return box({ ref, borderStyle, width, height: 4, ...options }, text('x'));
+    }
+    const result = await observe(column(
+        h(Panel, { index: 0, width: 5 }),
+        h(Panel, { index: 1, width: 5, borderLeft: false, borderBottom: false }),
+        h(Panel, { index: 2, width: 2 }),
+        h(Panel, { index: 3, width: 4, borderRight: false, borderTop: false })
+    ));
+    return sizes.join('\n') + '\n' + result.out;
+}
+
 async function keys() {
     let log = '';
     function Keys() {
@@ -596,7 +619,7 @@ async function compare() {
         const render = async (s) => (styled ? terminal([s]) : s.normalize('NFC'));
         emit(name, await render(fixture()), await render(rust(name)));
     }
-    for (const fn of [metrics, keys, focus, clock]) emit(fn.name, await fn(), rust(fn.name));
+    for (const fn of [metrics, keys, focus, clock, custom]) emit(fn.name, await fn(), rust(fn.name));
     emit(
         'accessibility',
         (await observe(h(Accessible), { isScreenReaderEnabled: true })).out,

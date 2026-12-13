@@ -1,5 +1,5 @@
 use crate::tree::Node;
-use dioxus_core::dioxus_vdom::{AttributeValue, view::*};
+use dioxus_core::dioxus_vdom::{AttributeValue, IntoAttributeValue, view::*};
 use taffy::prelude::*;
 
 macro_rules! attributes {
@@ -40,7 +40,62 @@ attributes! {
     wrap, count, transform_line, aria_role, aria_label, aria_hidden, aria_state,
 }
 
+/// Ink reserves one cell per visible side, regardless of the length of its pattern.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BorderStyle<S = String> {
+    pub top_left: S,
+    pub top: S,
+    pub top_right: S,
+    pub right: S,
+    pub bottom_right: S,
+    pub bottom: S,
+    pub bottom_left: S,
+    pub left: S,
+}
+
+impl<S: Into<String>> IntoAttributeValue for BorderStyle<S> {
+    fn into_value(self) -> AttributeValue {
+        AttributeValue::any_value(
+            [
+                self.top_left,
+                self.top,
+                self.top_right,
+                self.right,
+                self.bottom_right,
+                self.bottom,
+                self.bottom_left,
+                self.left,
+            ]
+            .map(Into::into),
+        )
+    }
+}
+
 impl Node {
+    pub(crate) fn border_parts(&self) -> Option<[&str; 8]> {
+        if let AttributeValue::Any(parts) = self.attr("border_style")? {
+            let parts = parts.as_ref().as_any().downcast_ref::<[String; 8]>()?;
+            return Some(parts.each_ref().map(String::as_str));
+        }
+        let mut chars = match self.string("border_style")? {
+            "" => return None,
+            "round" => "╭─╮│╯─╰│",
+            "double" => "╔═╗║╝═╚║",
+            "bold" => "┏━┓┃┛━┗┃",
+            "singleDouble" => "╓─╖║╜─╙║",
+            "doubleSingle" => "╒═╕│╛═╘│",
+            "classic" => "+-+|+-+|",
+            "arrow" => "↘↓↙←↖↑↗→",
+            custom if custom.chars().count() == 8 && !custom.contains(char::is_control) => custom,
+            _ => "┌─┐│┘─└│",
+        };
+        Some(std::array::from_fn(|_| {
+            let (part, rest) = chars.split_at(chars.chars().next().unwrap().len_utf8());
+            chars = rest;
+            part
+        }))
+    }
+
     pub(crate) fn string(&self, name: &str) -> Option<&str> {
         match self.attr(name)? {
             AttributeValue::Text(s) => Some(s),
@@ -96,14 +151,13 @@ impl Node {
     }
 
     fn border_edges(&self) -> Rect<LengthPercentage> {
+        let bordered = self.border_parts().is_some();
         let edge = |side| {
-            length(
-                if self.string("border_style").is_some() && self.flag(side, true) {
-                    1.
-                } else {
-                    0.
-                },
-            )
+            length(if bordered && self.flag(side, true) {
+                1.
+            } else {
+                0.
+            })
         };
         Rect {
             left: edge("border_left"),

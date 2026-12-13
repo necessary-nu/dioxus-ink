@@ -57,6 +57,47 @@ fn wrap() -> Element {
     }
 }
 
+fn custom() -> io::Result<()> {
+    fn panels() -> Element {
+        let parts = BorderStyle {
+            top_left: "AA",
+            top: "ab",
+            top_right: "TT",
+            right: "rt",
+            bottom_right: "RB",
+            bottom: "=-",
+            bottom_left: "BL",
+            left: "lt",
+        };
+        rsx! {
+            column {
+                row { border_style: parts.clone(), width: 5, height: 4, text { "x" } }
+                row { border_style: parts.clone(), width: 5, height: 4, border_left: false, border_bottom: false, text { "x" } }
+                row { border_style: parts.clone(), width: 2, height: 4, text { "x" } }
+                row { border_style: parts, width: 4, height: 4, border_right: false, border_top: false, text { "x" } }
+            }
+        }
+    }
+    let mut bytes = vec![];
+    let r = Renderer::mount(
+        VirtualDom::new(panels),
+        &mut bytes,
+        Options {
+            columns: 20,
+            ..Default::default()
+        },
+    )?;
+    for &id in &r.tree[r.tree.roots()[0]].children {
+        let m = r.frame.measure(id).unwrap();
+        println!(
+            "{} {} {} {}",
+            m.width, m.height, m.client_width, m.client_height
+        );
+    }
+    r.unmount()?;
+    io::stdout().write_all(&bytes)
+}
+
 fn truncate() -> Element {
     rsx! {
         column {
@@ -398,6 +439,7 @@ pub fn run(name: &str) -> io::Result<()> {
         "flex" => (flex, 16),
         "position" => (position, 16),
         "scroll" => (scroll, 8),
+        "custom" => return custom(),
         "wrap" => (wrap, 6),
         "truncate" => (truncate, 6),
         "borders" => (borders, 6),

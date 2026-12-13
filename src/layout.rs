@@ -349,21 +349,9 @@ fn paint_box(
             }
         }
     }
-    let Some(name) = node.string("border_style") else {
+    let Some([tl, top, tr, right, br, bottom, bl, left]) = node.border_parts() else {
         return;
     };
-    let chars = match name {
-        "round" => "╭─╮│╯─╰│",
-        "double" => "╔═╗║╝═╚║",
-        "bold" => "┏━┓┃┛━┗┃",
-        "singleDouble" => "╓─╖║╜─╙║",
-        "doubleSingle" => "╒═╕│╛═╘│",
-        "classic" => "+-+|+-+|",
-        "arrow" => "↘↓↙←↖↑↗→",
-        custom if custom.chars().count() == 8 && !custom.contains(char::is_control) => custom,
-        _ => "┌─┐│┘─└│",
-    };
-    let symbols: Vec<_> = chars.chars().map(|c| c.to_string()).collect();
     let border_style = |side| {
         style
             .map(|_| TextStyle::border(node, side))
@@ -373,33 +361,70 @@ fn paint_box(
     let x2 = rect.right - 1;
     let y1 = rect.top;
     let y2 = rect.bottom - 1;
-    for (side, x, edge, i) in [("left", x1, border.left, 7), ("right", x2, border.right, 3)] {
-        if edge == 0. {
-            continue;
-        }
-        let style = border_style(side);
-        for y in y1.max(clip.top)..=y2.min(clip.bottom - 1) {
-            frame.put(clip, x, y, &symbols[i], &style);
+    let first = y1 + border.top as i32;
+    let last = rect.bottom - border.bottom as i32;
+    for (side, x, edge, piece) in [
+        ("left", x1, border.left, left),
+        ("right", x2, border.right, right),
+    ] {
+        if edge > 0. {
+            let style = border_style(side);
+            for y in first.max(clip.top)..last.min(clip.bottom) {
+                frame.border_piece(clip, x, y, piece, &style);
+            }
         }
     }
-    for (side, y, edge, l, m, r) in [
-        ("top", y1, border.top, 0, 1, 2),
-        ("bottom", y2, border.bottom, 6, 5, 4),
+
+    let repeats = (rect.right - rect.left - border.left as i32 - border.right as i32).max(0);
+    for (side, y, edge, start, pattern, end) in [
+        ("top", y1, border.top, tl, top, tr),
+        ("bottom", y2, border.bottom, bl, bottom, br),
     ] {
-        if edge == 0. {
+        if edge == 0. || y < clip.top || y >= clip.bottom {
             continue;
         }
         let style = border_style(side);
-        for x in x1.max(clip.left)..=x2.min(clip.right - 1) {
-            let i = if x == x1 && border.left > 0. {
-                l
-            } else if x == x2 && border.right > 0. {
-                r
-            } else {
-                m
-            };
-            frame.put(clip, x, y, &symbols[i], &style);
+        let mut x = x1;
+        if border.left > 0. {
+            x = frame.border_piece(clip, x, y, start, &style);
         }
+        for _ in 0..repeats {
+            if x >= clip.right {
+                break;
+            }
+            let next = frame.border_piece(clip, x, y, pattern, &style);
+            if next == x {
+                break;
+            }
+            x = next;
+        }
+        if border.right > 0. {
+            frame.border_piece(clip, x, y, end, &style);
+        }
+    }
+}
+
+impl Frame {
+    // [spec:dtui:req:ink.layout.custom]
+    fn border_piece(
+        &mut self,
+        clip: Clip,
+        mut x: i32,
+        y: i32,
+        piece: &str,
+        style: &TextStyle,
+    ) -> i32 {
+        use unicode_segmentation::UnicodeSegmentation;
+        use unicode_width::UnicodeWidthStr;
+
+        for glyph in piece.graphemes(true) {
+            if glyph.contains(char::is_control) {
+                continue;
+            }
+            self.put(clip, x, y, glyph, style);
+            x = x.saturating_add(glyph.width() as i32);
+        }
+        x
     }
 }
 
@@ -599,6 +624,58 @@ mod tests {
         assert!(viewport.rows.iter().all(|row| row.len() == 1));
         assert_eq!(render_to_string(oversized, 6), "A     B");
         assert_eq!(mount(oversized).layout(6, 1).plain(), "A");
+    }
+
+    // [spec:dtui:req:ink.layout.custom/test]
+    #[test]
+    fn border_patterns_keep_single_cell_insets() -> Result<(), String> {
+        struct Panel {
+            width: usize,
+            rendered: String,
+            client: (usize, usize),
+        }
+        fn render(width: usize) -> Panel {
+            fn app() -> Element {
+                let parts = BorderStyle {
+                    top_left: "AA",
+                    top: "ab",
+                    top_right: "TT",
+                    right: "rt",
+                    bottom_right: "RB",
+                    bottom: "=-",
+                    bottom_left: "BL",
+                    left: "lt",
+                };
+                rsx! { row { border_style: parts, height: 4, text { "x" } } }
+            }
+            let tree = mount(app);
+            let frame = tree.layout(width, 4);
+            let size = frame.measure(tree.roots()[0]).unwrap();
+            Panel {
+                width,
+                rendered: render_to_string(app, width),
+                client: (size.client_width, size.client_height),
+            }
+        }
+        fn check(
+            Panel {
+                width,
+                rendered,
+                client,
+            }: Panel,
+        ) -> Result<(), String> {
+            let expected = match width {
+                5 => "AAabababTT\nlx  rt\nlt  rt\nBL=-=-=-RB",
+                2 => "AATT\nlxt\nlrt\nBLRB",
+                _ => return Err(format!("unexpected width {width}")),
+            };
+            if rendered != expected || client != (width - 2, 2) {
+                return Err(format!("invalid border {rendered:?}, client {client:?}"));
+            }
+            Ok(())
+        }
+        check(render(5))?;
+        check(render(2))
     }
 
     #[test]

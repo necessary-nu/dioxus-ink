@@ -8,6 +8,7 @@ pub mod runtime;
 mod style;
 mod text;
 pub use frame::{Cell, Frame, Metrics, TextStyle};
+pub use style::BorderStyle;
 pub use text::LineTransform;
 pub mod tree;
 
@@ -22,7 +23,9 @@ pub mod prelude {
         Renderer, run, use_animation, use_app, use_box_metrics, use_cursor,
         use_is_screen_reader_enabled, use_window_size,
     };
-    pub use crate::{layout::render_to_string, style::TerminalAttributes, tree::TerminalTree};
+    pub use crate::{
+        BorderStyle, layout::render_to_string, style::TerminalAttributes, tree::TerminalTree,
+    };
     // Dioxus 0.8 expands every lowercase RSX tag through the name `html`.
     #[doc(hidden)]
     pub use crate::elements as html;

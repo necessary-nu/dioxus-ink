@@ -11,6 +11,7 @@ Each row links to the two programs. [Shared live controls](../../tests/parity/sc
 | <a name="components"></a>`components` | [JS](../../tests/parity/compare.mjs#L42) | [Rust](../../tests/parity/scenes.rs#L8) | Nested text, a horizontal spacer and an indexed transform over two explicit line breaks at width 16. |
 | <a name="flex"></a>`flex` | [JS](../../tests/parity/compare.mjs#L56) | [Rust](../../tests/parity/scenes.rs#L22) | Percentage width, grow, gap, horizontal padding, left margin and alignment in 16 columns. |
 | <a name="position"></a>`position` | [JS](../../tests/parity/compare.mjs#L65) | [Rust](../../tests/parity/scenes.rs#L31) | Row reversal with wrapping, hidden content and an absolute plus sign. No inset inside a border. |
+| <a name="custom"></a>`custom` | [JS](../../tests/parity/compare.mjs#L189) | [Rust](../../tests/parity/scenes.rs#L60) | Eight custom strings, repeated edge patterns, hidden sides, narrow boxes and measured client sizes. |
 | <a name="scroll"></a>`scroll` | [JS](../../tests/parity/compare.mjs#L75) | [Rust](../../tests/parity/scenes.rs#L43) | Clip a one-row viewport at offsets (2,1) through a wide glyph. |
 | <a name="metrics"></a>`metrics` | [JS](../../tests/parity/compare.mjs#L166) | [Rust](../../tests/parity/scenes.rs#L119) | All six element measurements. Only the four size fields of the reactive hook are printed. |
 | <a name="wrap"></a>`wrap` | [JS](../../tests/parity/compare.mjs#L83) | [Rust](../../tests/parity/scenes.rs#L51) | Combined accents across spans, wide text, word breaking and hard wrapping at six columns. |
