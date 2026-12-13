@@ -1,7 +1,67 @@
 name dioxus-tui
+
 source {
-    url "file:///Users/brendan/git/necessary/dioxus-tui"
+    url file:///Users/brendan/git/necessary/dioxus-tui
     ref main
 }
 
-children ()
+children (
+    {
+        id elements
+        title "Expose terminal RSX elements with reactive text"
+        kind @feat
+        implements {
+            rust ([spec:dtui:req:elements.rsx])
+        }
+    }
+
+    {
+        id tree
+        title "Apply Dioxus mutations to a retained terminal tree"
+        kind @feat
+        implements {
+            rust ([spec:dtui:req:tree.mutations])
+        }
+        deps (elements)
+    }
+
+    {
+        id layout
+        title "Lay out boxes and styled text in terminal cells"
+        kind @feat
+        implements {
+            rust ([spec:dtui:req:layout.cells])
+        }
+        deps (tree)
+    }
+
+    {
+        id input
+        title "Handle keyboard input, paste, and focus navigation"
+        kind @feat
+        implements {
+            rust ([spec:dtui:req:input.focus])
+        }
+        deps (tree)
+    }
+
+    {
+        id output
+        title "Render frames and manage the terminal lifecycle"
+        kind @feat
+        implements {
+            rust ([spec:dtui:req:output.inline])
+        }
+        deps (layout)
+    }
+
+    {
+        id parity
+        title "Verify behavioral parity with Ink 8.0.0"
+        kind @test
+        implements {
+            rust ([spec:dtui:req:parity.ink])
+        }
+        deps (input output)
+    }
+)

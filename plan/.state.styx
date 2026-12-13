@@ -1,3 +1,21 @@
 schema_version 8
 
-onboarding {kind @init, phase 0}
+rule_versions (
+    {id dtui:req:elements.rsx, version 0}
+    {id dtui:req:input.focus, version 0}
+    {id dtui:req:layout.cells, version 0}
+    {id dtui:req:output.inline, version 0}
+    {id dtui:req:parity.ink, version 0}
+    {id dtui:req:tree.mutations, version 0}
+)
+
+derived_priorities (
+    {id elements, priority 0, derived_at 2026-12-13T12:51:52.847681Z}
+    {id input, priority 2, derived_at 2026-12-13T12:51:52.847681Z}
+    {id layout, priority 2, derived_at 2026-12-13T12:51:52.847681Z}
+    {id output, priority 3, derived_at 2026-12-13T12:51:52.847681Z}
+    {id parity, priority 4, derived_at 2026-12-13T12:51:52.847681Z}
+    {id tree, priority 1, derived_at 2026-12-13T12:51:52.847681Z}
+)
+
+onboarding {kind @init, phase 2}
