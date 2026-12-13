@@ -1,0 +1,7 @@
+name dioxus-tui
+source {
+    url "file:///Users/brendan/git/necessary/dioxus-tui"
+    ref main
+}
+
+children ()

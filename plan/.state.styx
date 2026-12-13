@@ -1,0 +1,3 @@
+schema_version 8
+
+onboarding {kind @init, phase 0}
