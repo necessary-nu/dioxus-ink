@@ -1,0 +1,84 @@
+# Accessibility
+
+[Inventory and key](README.md) · [Bundled cases](cases.md) · [Headless comparisons](observations.md)
+
+Reader output follows a separate traversal. It can replace visible content with a label, suppress hidden subtrees and announce roles and state. Only the checkbox example has a direct paired comparison. Rust accepts strings for roles and state.
+
+Rust sources include [output.rs](../../src/output.rs), [runtime.rs](../../src/runtime.rs), [style.rs](../../src/style.rs).
+
+- [Reader mode and content](#reader-mode-and-content)
+- [Roles](#roles)
+- [States](#states)
+- [Reading order and output](#reading-order-and-output)
+
+## Reader mode and content
+
+Ink 8.0.0 · [hooks/use-is-screen-reader-enabled.js](https://unpkg.com/ink@8.0.0/build/hooks/use-is-screen-reader-enabled.js) · [components/Box.js](https://unpkg.com/ink@8.0.0/build/components/Box.js) · [components/Text.js](https://unpkg.com/ink@8.0.0/build/components/Text.js) · [components/Transform.js](https://unpkg.com/ink@8.0.0/build/components/Transform.js) · [ink.js](https://unpkg.com/ink@8.0.0/build/ink.js)
+
+| Feature | Ink behavior | Dioxus counterpart or gap | Status | Comparisons |
+| --- | --- | --- | --- | --- |
+| `useIsScreenReaderEnabled` | Read the effective screen-reader setting from context. | `use_is_screen_reader_enabled` returns App’s flag. | Mapped | [accessibility](cases.md#accessibility) |
+| `INK_SCREEN_READER` | The literal value true enables the reader unless overridden at render. | Only Options.`screen_reader` is read. No environment fallback. | Missing | — |
+| `Box.aria-label` | A nonempty label replaces the spoken subtree while preserving role and state. | `aria_label` replaces children in describe, including an empty string. Children remain mounted. | Partial | — |
+| `Box.aria-hidden` | Omit the subtree in reader mode. Otherwise render it normally. | `aria_hidden` suppresses description. Descendant hooks and permanent groups can still be active. | Partial | — |
+| `Text.aria-label` | Speak a nonempty label instead of child text. | `aria_label` replaces output, even for an empty label. | Partial | [accessibility](cases.md#accessibility) |
+| `Text.aria-hidden` | Omit the text in reader mode. Default false. | `aria_hidden` skips the description. | Mapped | [accessibility](cases.md#accessibility) |
+| `Transform.accessibilityLabel` | Use a supplied label, otherwise read children without applying the visual transform. | Use `aria_label` on transform. describe bypasses `transform_line`. | Mapped | — |
+| `Box.aria-role` | Prefix the role unless it matches the direct parent’s role. | `aria_role` takes a string and describe suppresses adjacent repeated roles. | Mapped | [accessibility](cases.md#accessibility) |
+| `Box.aria-state` | Format truthy fields in object order, comma-separated in parentheses after any role. | `aria_state` takes a preformatted string. Callers must filter false values and join names. | Partial | [accessibility](cases.md#accessibility) |
+
+## Roles
+
+Ink 8.0.0 · [components/Box.js](https://unpkg.com/ink@8.0.0/build/components/Box.js) · [render-node-to-output.js](https://unpkg.com/ink@8.0.0/build/render-node-to-output.js)
+
+| Feature | Ink behavior | Dioxus counterpart or gap | Status | Comparisons |
+| --- | --- | --- | --- | --- |
+| `Box.aria-role.button` | Announce button before content. | `aria_role` = "button". | Mapped | — |
+| `Box.aria-role.checkbox` | Announce checkbox before content. | `aria_role` = "checkbox". | Mapped | [accessibility](cases.md#accessibility) |
+| `Box.aria-role.combobox` | Announce combobox before content. | `aria_role` = "combobox". | Mapped | — |
+| `Box.aria-role.list` | Announce list before content. | `aria_role` = "list". | Mapped | — |
+| `Box.aria-role.listbox` | Announce listbox before content. | `aria_role` = "listbox". | Mapped | — |
+| `Box.aria-role.listitem` | Announce listitem before content. | `aria_role` = "listitem". | Mapped | — |
+| `Box.aria-role.menu` | Announce menu before content. | `aria_role` = "menu". | Mapped | — |
+| `Box.aria-role.menuitem` | Announce menuitem before content. | `aria_role` = "menuitem". | Mapped | — |
+| `Box.aria-role.option` | Announce option before content. | `aria_role` = "option". | Mapped | — |
+| `Box.aria-role.progressbar` | Announce progressbar before content. | `aria_role` = "progressbar". | Mapped | — |
+| `Box.aria-role.radio` | Announce radio before content. | `aria_role` = "radio". | Mapped | — |
+| `Box.aria-role.radiogroup` | Announce radiogroup before content. | `aria_role` = "radiogroup". | Mapped | — |
+| `Box.aria-role.tab` | Announce tab before content. | `aria_role` = "tab". | Mapped | — |
+| `Box.aria-role.tablist` | Announce tablist before content. | `aria_role` = "tablist". | Mapped | — |
+| `Box.aria-role.table` | Announce table before content. | `aria_role` = "table". | Mapped | — |
+| `Box.aria-role.textbox` | Announce textbox before content. | `aria_role` = "textbox". | Mapped | — |
+| `Box.aria-role.timer` | Announce timer before content. | `aria_role` = "timer". | Mapped | — |
+| `Box.aria-role.toolbar` | Announce toolbar before content. | `aria_role` = "toolbar". | Mapped | — |
+
+## States
+
+Ink 8.0.0 · [components/Box.js](https://unpkg.com/ink@8.0.0/build/components/Box.js) · [render-node-to-output.js](https://unpkg.com/ink@8.0.0/build/render-node-to-output.js)
+
+| Feature | Ink behavior | Dioxus counterpart or gap | Status | Comparisons |
+| --- | --- | --- | --- | --- |
+| `Box.aria-state.busy` | Include busy when true. | Include "busy" in `aria_state` only while true. | Partial | — |
+| `Box.aria-state.checked` | Include checked when true. | Include "checked" in `aria_state` only while true. | Partial | [accessibility](cases.md#accessibility) |
+| `Box.aria-state.disabled` | Include disabled when true. | Include "disabled" in `aria_state` only while true. | Partial | — |
+| `Box.aria-state.expanded` | Include expanded when true. | Include "expanded" in `aria_state` only while true. | Partial | — |
+| `Box.aria-state.multiline` | Include multiline when true. | Include "multiline" in `aria_state` only while true. | Partial | — |
+| `Box.aria-state.multiselectable` | Include multiselectable when true. | Include "multiselectable" in `aria_state` only while true. | Partial | — |
+| `Box.aria-state.readonly` | Include readonly when true. | Include "readonly" in `aria_state` only while true. | Partial | — |
+| `Box.aria-state.required` | Include required when true. | Include "required" in `aria_state` only while true. | Partial | — |
+| `Box.aria-state.selected` | Include selected when true. | Include "selected" in `aria_state` only while true. | Partial | — |
+
+## Reading order and output
+
+Ink 8.0.0 · [render-node-to-output.js](https://unpkg.com/ink@8.0.0/build/render-node-to-output.js) · [renderer.js](https://unpkg.com/ink@8.0.0/build/renderer.js) · [ink.js](https://unpkg.com/ink@8.0.0/build/ink.js)
+
+| Feature | Ink behavior | Dioxus counterpart or gap | Status | Comparisons |
+| --- | --- | --- | --- | --- |
+| `Reader.row` | Separate visible row children with spaces. | describe joins nonempty child descriptions with spaces. | Mapped | — |
+| `Reader.column` | Separate column and root items with line breaks. | describe and spoken join vertical siblings with newlines. | Mapped | — |
+| `Reader.reverse` | Reverse children for row-reverse and column-reverse. | describe reverses the collected children. | Mapped | — |
+| `Reader.inline` | Concatenate inline spans. Omit layout decoration and text styling. | describe concatenates text and transform children without ANSI decoration. | Mapped | [accessibility](cases.md#accessibility) |
+| `Reader.hidden` | Skip display-none elements and hidden ancestors of static content. | describe and groups check display. | Mapped | — |
+| `Reader.static` | Announce new static content separately ahead of live content. | `Output::draw` describes pending item IDs separately. | Mapped | — |
+| `Reader.interactive` | Wrap by terminal width, avoid duplicate announcements and use reader-specific cursor behavior. | spoken splits on explicit line breaks. Output still accepts normal cursor requests. | Partial | — |
+| `Reader.throttle` | Disable normal frame throttling for reader output. | run still paces timer work by `max_fps`. | Partial | — |

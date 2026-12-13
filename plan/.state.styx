@@ -1,6 +1,6 @@
 schema_version 8
 
-last_sync_at 2026-12-13T13:33:29.665562Z
+last_sync_at 2026-12-13T13:58:01.509032Z
 
 rule_versions (
     {id dtui:req:elements.rsx, version 0}
@@ -13,11 +13,16 @@ rule_versions (
 
 derived_priorities (
     {id elements, priority 0, derived_at 2026-12-13T12:51:52.847681Z}
+    {id ink-inventory, priority 0, derived_at 2026-12-13T13:58:01.509032Z}
     {id input, priority 2, derived_at 2026-12-13T12:51:52.847681Z}
     {id layout, priority 2, derived_at 2026-12-13T12:51:52.847681Z}
     {id output, priority 3, derived_at 2026-12-13T12:51:52.847681Z}
     {id parity, priority 4, derived_at 2026-12-13T12:51:52.847681Z}
     {id tree, priority 1, derived_at 2026-12-13T12:51:52.847681Z}
+)
+
+assertions (
+    {id ink-inventory, kind @complete, author "brendan@necessary.nu", at 2026-12-13T13:58:01.339837Z}
 )
 
 impl_evidence (

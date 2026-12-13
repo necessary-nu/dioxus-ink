@@ -56,6 +56,12 @@ The custom host owns raw mode. Each render flushes the writer.
 
 ## What parity means
 
+**Full parity is still open.** The [Ink 8 feature inventory](docs/ink-8/README.md)
+maps every public export, option and component prop to the current Rust API
+or a gap. It links the [bundled cases](docs/ink-8/cases.md) and records
+[124 additional comparisons](docs/ink-8/observations.md) with a replay command.
+Twelve of those inputs produced different strings at `0a44e7d`.
+
 A Dioxus app should be able to reproduce every documented Ink interaction.
 Rust names and ownership can differ. The reference is the
 [versioned public API](https://github.com/vadimdemedes/ink/blob/v8.0.0/src/index.ts),

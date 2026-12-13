@@ -1,0 +1,138 @@
+# Input, focus and Kitty keyboard
+
+[Inventory and key](README.md) · [Bundled cases](cases.md) · [Headless comparisons](observations.md)
+
+The terminal reader decodes keystrokes, then `Renderer::input` applies the exit policy and routes events. A host that calls `dispatch_input` directly supplies its own exit policy. A passing decoded-event test leaves terminal byte parsing untested.
+
+Rust sources include [input.rs](../../src/input.rs), [runtime.rs](../../src/runtime.rs), [output.rs](../../src/output.rs).
+
+- [Input subscriptions and decoding](#input-subscriptions-and-decoding)
+- [Key fields](#key-fields)
+- [Paste](#paste)
+- [Focus and traversal](#focus-and-traversal)
+- [Kitty keyboard negotiation](#kitty-keyboard-negotiation)
+- [Kitty modifier masks](#kitty-modifier-masks)
+
+## Input subscriptions and decoding
+
+Ink 8.0.0 · [hooks/use-input.js](https://unpkg.com/ink@8.0.0/build/hooks/use-input.js) · [components/App.js](https://unpkg.com/ink@8.0.0/build/components/App.js) · [input-parser.js](https://unpkg.com/ink@8.0.0/build/input-parser.js) · [parse-keypress.js](https://unpkg.com/ink@8.0.0/build/parse-keypress.js)
+
+| Feature | Ink behavior | Dioxus counterpart or gap | Status | Comparisons |
+| --- | --- | --- | --- | --- |
+| `useInput` | Subscribe to keyboard input and release the listener on unmount. | `use_input`(active, handler) with `use_drop` cleanup. | Mapped | [keys](cases.md#keys), [tty](cases.md#tty) |
+| `useInput.inputHandler` | Deliver input text and a Key object together. Use the latest handler after rerenders. | A Dioxus callback receives one Key. Only Char carries text. | Partial | [keys](cases.md#keys) |
+| `useInput.input` | Printable text can contain several characters. Functional keys commonly supply an empty string. | `KeyCode::Char` carries one scalar. No separate input string or multi-character field. | Partial | [keys](cases.md#keys) |
+| `useInput.key` | Attach booleans and optional event type to each event. | Key has a KeyCode, KeyKind and modifier fields. | Mapped | [keys](cases.md#keys) |
+| `useInput.isActive` | Default true. Inactive subscriptions receive nothing and release raw mode. | The active flag filters delivery. The host still owns raw mode. | Partial | [keys](cases.md#keys) |
+| `useInput.order` | Dispatch to all active handlers in subscription order, including nested components. | Registration tokens survive updates. Child registrations precede ancestors. Reactivation can change ordering in Ink. | Partial | — |
+| `useInput.priority` | Apply discrete event priority to keyboard updates. | `Renderer::input` calls render after dispatch. No event priority API. | Partial | — |
+| `useInput.ctrlC` | Intercept Ctrl+C presses and repeats by default. Allow releases and opt-out. | `Renderer::input` skips listeners on intercepted events. Direct `dispatch_input` bypasses the policy. | Mapped | [keys](cases.md#keys), [tty](cases.md#tty) |
+| `useInput.control` | Convert Ctrl+letter and Ctrl+Space to their logical text with ctrl set. | Terminal decoder supplies character and modifiers. Check Ctrl+Space separately. | Partial | [keys](cases.md#keys) |
+| `useInput.chunks` | Split repeated backspaces and Ctrl+C out of plain text chunks. Preserve ordinary runs. | run handles individual terminal events. No raw-chunk hook. | Partial | — |
+| `useInput.escapeSequences` | Parse legacy CSI and SS3 key sequences including modified keys. | Terminal library decodes events. Hosts using Renderer supply decoded Input. | Partial | [tty](cases.md#tty) |
+| `useInput.incomplete` | Buffer split escapes and eventually flush an isolated or partial escape. | Timeout and partial-sequence behavior delegated to the terminal reader. | Partial | — |
+| `useInput.replies` | Consume keyboard queries and discard unsupported complete terminal replies. | run drops unsupported events. Custom hosts must filter responses themselves. | Partial | — |
+| `useInput.functional` | Nonprinting keys can signal an event with no printable input. | KeyCode includes Function and Insert. Some unsupported events are dropped. | Partial | — |
+
+## Key fields
+
+Ink 8.0.0 · [hooks/use-input.js](https://unpkg.com/ink@8.0.0/build/hooks/use-input.js) · [parse-keypress.js](https://unpkg.com/ink@8.0.0/build/parse-keypress.js)
+
+| Feature | Ink behavior | Dioxus counterpart or gap | Status | Comparisons |
+| --- | --- | --- | --- | --- |
+| `Key.upArrow` | True for Up. | `KeyCode::Up`. | Mapped | — |
+| `Key.downArrow` | True for Down. | `KeyCode::Down`. | Mapped | — |
+| `Key.leftArrow` | True for Left. | `KeyCode::Left`. | Mapped | — |
+| `Key.rightArrow` | True for Right. | `KeyCode::Right`. | Mapped | — |
+| `Key.pageDown` | True for PageDown. | `KeyCode::PageDown`. | Mapped | — |
+| `Key.pageUp` | True for PageUp. | `KeyCode::PageUp`. | Mapped | — |
+| `Key.home` | True for Home. | `KeyCode::Home`. | Mapped | — |
+| `Key.end` | True for End. | `KeyCode::End`. | Mapped | — |
+| `Key.return` | True for Enter. | `KeyCode::Enter`. | Mapped | [tty](cases.md#tty) |
+| `Key.escape` | True for Escape. | `KeyCode::Escape`. | Mapped | — |
+| `Key.tab` | True for Tab including Shift+Tab. | `KeyCode::Tab`. | Mapped | [focus](cases.md#focus) |
+| `Key.backspace` | True for Backspace. | `KeyCode::Backspace`. | Mapped | — |
+| `Key.delete` | True for Delete. | `KeyCode::Delete`. | Mapped | — |
+| `Key.ctrl` | Control modifier. | Key.ctrl. | Mapped | [keys](cases.md#keys), [tty](cases.md#tty) |
+| `Key.shift` | Shift modifier, also inferred for single uppercase ASCII input outside Kitty. | Key.shift uses terminal modifiers and BackTab. Custom hosts set it explicitly. | Partial | [keys](cases.md#keys) |
+| `Key.meta` | Alt or Meta, including escape-prefixed printable keys. | Key.meta combines ALT and META. | Mapped | — |
+| `Key.super` | Super modifier, false by default. | Key.`super_key`. | Mapped | — |
+| `Key.hyper` | Hyper modifier, false by default. | Key.hyper. | Mapped | — |
+| `Key.capsLock` | Caps Lock state, false when absent. | Key.`caps_lock` from terminal state. | Mapped | — |
+| `Key.numLock` | Num Lock state, false when absent. | Key.`num_lock` from terminal state. | Mapped | — |
+| `Key.eventType` | Optional phase. Legacy events can omit it. | Key.kind always present. Comparison treats omission as Press. | Partial | [keys](cases.md#keys) |
+| `Key.eventType.press` | Key down. | `KeyKind::Press`, also the default. | Mapped | [keys](cases.md#keys) |
+| `Key.eventType.repeat` | Held key repeat. | `KeyKind::Repeat`. | Mapped | [keys](cases.md#keys), [tty](cases.md#tty) |
+| `Key.eventType.release` | Key up. Do not trigger Ctrl+C exit or focus traversal. | `KeyKind::Release`. | Mapped | [keys](cases.md#keys), [tty](cases.md#tty) |
+
+## Paste
+
+Ink 8.0.0 · [hooks/use-paste.js](https://unpkg.com/ink@8.0.0/build/hooks/use-paste.js) · [components/App.js](https://unpkg.com/ink@8.0.0/build/components/App.js) · [input-parser.js](https://unpkg.com/ink@8.0.0/build/input-parser.js)
+
+| Feature | Ink behavior | Dioxus counterpart or gap | Status | Comparisons |
+| --- | --- | --- | --- | --- |
+| `usePaste` | Separate bracketed paste from ordinary keyboard input. | `use_paste`(active, handler). | Mapped | [keys](cases.md#keys), [tty](cases.md#tty) |
+| `usePaste.handler` | Receive the entire payload including embedded newlines as one string. | `Input::Paste`(String) delivered to active paste callbacks. | Mapped | [keys](cases.md#keys), [tty](cases.md#tty) |
+| `usePaste.isActive` | Default true. Only active listeners request raw and bracketed modes. | Required active flag. `paste_active` gates bracketed mode while interactive. | Partial | — |
+| `usePaste.lifecycle` | Enable on the first subscriber, disable on the last and restore after suspension. | Renderer checks active subscribers on each render and Output toggles the terminal mode. | Mapped | — |
+| `usePaste.fragments` | Collect a paste across reads. Treat control sequences inside it as literal text. | Terminal library handles framing. The host interface takes completed payloads. | Partial | — |
+| `usePaste.fallback` | If no paste handler listens, route bracketed text through the input channel. | dispatch drops Paste when no paste listener matches. | Missing | — |
+
+## Focus and traversal
+
+Ink 8.0.0 · [hooks/use-focus.js](https://unpkg.com/ink@8.0.0/build/hooks/use-focus.js) · [hooks/use-focus-manager.js](https://unpkg.com/ink@8.0.0/build/hooks/use-focus-manager.js) · [components/App.js](https://unpkg.com/ink@8.0.0/build/components/App.js)
+
+| Feature | Ink behavior | Dioxus counterpart or gap | Status | Comparisons |
+| --- | --- | --- | --- | --- |
+| `useFocus` | Register a focusable component. Only request raw mode when supported and active. | `use_focus`(id, active, `auto_focus`) registers the target. Raw mode is global. | Partial | [focus](cases.md#focus) |
+| `useFocus.id` | Optional unique ID. Generate a stable ID when omitted. | Caller must supply an ID. | Partial | [focus](cases.md#focus) |
+| `useFocus.autoFocus` | Default false. On registration, claim focus if enabled and no target holds it. | `auto_focus` also runs on reactivation. Changes to the flag alone do not re-register the ID. | Partial | [focus](cases.md#focus) |
+| `useFocus.isActive` | Default true. Disabled entries are skipped and lose focus. | active gates the registration. reconcile clears invalid IDs. | Mapped | [focus](cases.md#focus) |
+| `useFocus.isFocused` | Reactively report whether the current ID is focused. | Boolean returned by `use_focus`. | Mapped | — |
+| `useFocus.focus` | Focus another active target by ID. | Use the separate manager’s focus method. | Mapped | — |
+| `useFocus.order` | Registration order survives reordering keyed components. Avoid duplicate traversal of the same ID. | Stable tokens and `active_ids` deduplication. | Mapped | — |
+| `useFocus.removal` | Unmounting a focused component clears its ID. | `use_drop` unregisters and reconciles. | Mapped | [focus](cases.md#focus) |
+| `useFocusManager` | Access focus state and commands for the app. | `use_focus_manager` returns a root-scoped FocusManager. | Mapped | [focus](cases.md#focus) |
+| `useFocusManager.enableFocus` | Allow keyboard traversal again. | `set_enabled`(true). | Mapped | [focus](cases.md#focus) |
+| `useFocusManager.disableFocus` | Clear active focus and stop keyboard traversal. | `set_enabled`(false) also blocks programmatic operations. | Partial | [focus](cases.md#focus) |
+| `useFocusManager.focusNext` | Advance, wrapping to the first active target. | `focus_next` skips disabled entries. Explicit calls also check the global switch. | Partial | — |
+| `useFocusManager.focusPrevious` | Move back, wrapping to the last active target. | `focus_previous` uses reversed IDs and checks the global switch. | Partial | — |
+| `useFocusManager.focus` | Choose an existing active ID. Ignore missing and inactive targets. | focus returns success and additionally requires the global switch. | Partial | [focus](cases.md#focus) |
+| `useFocusManager.activeId` | Expose the active ID or undefined. | `focused_id` returns `Option<String>`. | Mapped | [focus](cases.md#focus) |
+| `useFocusManager.tab` | Tab advances, Shift+Tab reverses. Ignore other modifiers and releases. | FocusManager dispatches both directions before key callbacks. | Mapped | [focus](cases.md#focus) |
+| `useFocusManager.escape` | Unmodified Escape clears focus, except releases. | dispatch clears the signal. | Mapped | — |
+
+## Kitty keyboard negotiation
+
+Ink 8.0.0 · [kitty-keyboard.js](https://unpkg.com/ink@8.0.0/build/kitty-keyboard.js) · [ink.js](https://unpkg.com/ink@8.0.0/build/ink.js) · [parse-keypress.js](https://unpkg.com/ink@8.0.0/build/parse-keypress.js)
+
+| Feature | Ink behavior | Dioxus counterpart or gap | Status | Comparisons |
+| --- | --- | --- | --- | --- |
+| `KittyKeyboardOptions.mode` | Omitting kittyKeyboard opts out. Passing an object defaults its mode to auto. | Options.`kitty_keyboard` defaults to false. No mode enum. | Partial | — |
+| `KittyKeyboardOptions.mode.auto` | Require interactive input and output TTYs. Query support, allow 200 ms, cancel on suspend or teardown. | `run_with_options` probes the terminal synchronously when enabled. No equivalent lifecycle for a pending query. | Partial | — |
+| `KittyKeyboardOptions.mode.enabled` | Force the requested flags when both streams are TTYs, even in CI. | Interactive custom Output can push flags without a probe. run still probes. | Partial | [kitty](cases.md#kitty) |
+| `KittyKeyboardOptions.mode.disabled` | Skip protocol setup. | Leave `kitty_keyboard` false. | Mapped | [tty](cases.md#tty) |
+| `KittyKeyboardOptions.flags` | OR named flags together. Default to disambiguateEscapeCodes alone. | Fixed mask 11 when enabled. Cannot choose individual flags. | Partial | [kitty](cases.md#kitty) |
+| `KittyKeyboardOptions.restore` | Pop on suspension or shutdown. Restore negotiated flags on resume. | Output owns the fixed push and pop. The case checks normal teardown. | Mapped | [kitty](cases.md#kitty) |
+| `kittyFlags` | Export named protocol flag masks. KittyFlagName is their key union. | No public masks or named set. | Missing | — |
+| `kittyFlags.disambiguateEscapeCodes` | Bit 1 disambiguates escape sequences. | Included in 11. | Partial | [kitty](cases.md#kitty) |
+| `kittyFlags.reportEventTypes` | Bit 2 requests press, repeat and release. | Included in 11. KeyKind carries phases. | Partial | [kitty](cases.md#kitty), [keys](cases.md#keys) |
+| `kittyFlags.reportAlternateKeys` | Bit 4 requests alternate key codes. | No selectable bit or alternate-key field. | Missing | — |
+| `kittyFlags.reportAllKeysAsEscapeCodes` | Bit 8 requests escape encoding for all keys. | Included in 11. | Partial | [kitty](cases.md#kitty) |
+| `kittyFlags.reportAssociatedText` | Bit 16 requests associated text and implies bit 8. | No request bit or multi-code-point input channel. | Missing | — |
+| `kittyModifiers` | Export modifier bit masks. Subtract one from the wire value before testing bits. | Public Key carries decoded booleans. No constants for custom decoders. | Missing | — |
+
+## Kitty modifier masks
+
+Ink 8.0.0 · [kitty-keyboard.js](https://unpkg.com/ink@8.0.0/build/kitty-keyboard.js) · [parse-keypress.js](https://unpkg.com/ink@8.0.0/build/parse-keypress.js)
+
+| Feature | Ink behavior | Dioxus counterpart or gap | Status | Comparisons |
+| --- | --- | --- | --- | --- |
+| `kittyModifiers.shift` | Bit 1 represents shift. | Decoded as Key.shift. No public mask. | Partial | — |
+| `kittyModifiers.alt` | Bit 2 represents alt. | Decoded as Key.meta. No public mask. | Partial | — |
+| `kittyModifiers.ctrl` | Bit 4 represents ctrl. | Decoded as Key.ctrl. No public mask. | Partial | [keys](cases.md#keys) |
+| `kittyModifiers.super` | Bit 8 represents super. | Decoded as Key.`super_key`. No public mask. | Partial | — |
+| `kittyModifiers.hyper` | Bit 16 represents hyper. | Decoded as Key.hyper. No public mask. | Partial | — |
+| `kittyModifiers.meta` | Bit 32 represents meta. | Decoded as Key.meta. No public mask. | Partial | — |
+| `kittyModifiers.capsLock` | Bit 64 represents capsLock. | Decoded as Key.`caps_lock`. No public mask. | Partial | — |
+| `kittyModifiers.numLock` | Bit 128 represents numLock. | Decoded as Key.`num_lock`. No public mask. | Partial | — |

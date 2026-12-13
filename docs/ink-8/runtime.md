@@ -1,0 +1,103 @@
+# Rendering and lifecycle
+
+[Inventory and key](README.md) · [Bundled cases](cases.md) · [Headless comparisons](observations.md)
+
+Start at `render` for a mounted session or `renderToString` for a snapshot. A Dioxus app can give ownership of the event loop to `run` or drive `Renderer` directly. Check whether a feature is available inside a component, on the host, or both.
+
+Rust sources include [runtime.rs](../../src/runtime.rs), [output.rs](../../src/output.rs), [layout.rs](../../src/layout.rs).
+
+- [Mount and schedule](#mount-and-schedule)
+- [Instance and application hooks](#instance-and-application-hooks)
+- [Headless output](#headless-output)
+- [Flush and teardown behavior](#flush-and-teardown-behavior)
+
+## Mount and schedule
+
+Ink 8.0.0 · [render.js](https://unpkg.com/ink@8.0.0/build/render.js) · [ink.js](https://unpkg.com/ink@8.0.0/build/ink.js)
+
+| Feature | Ink behavior | Dioxus counterpart or gap | Status | Comparisons |
+| --- | --- | --- | --- | --- |
+| `render` | Mount a tree and return controls for that session. | `Renderer::mount` returns a host handle. run owns the event loop. | Mapped | [inline](cases.md#inline), [tty](cases.md#tty) |
+| `render.tree` | Accept a React node including fragments and component trees. | Pass a VirtualDom or a root component returning Element. | Mapped | [components](cases.md#components) |
+| `render.options` | Options object or a writable stream in second position. | Pass a writer and Options to mount. `run_with_options` uses stdout. | Mapped | [streams](cases.md#streams) |
+| `render.stdout` | Default to process stdout. Accept custom writable streams. | Generic Write at mount. | Mapped | [streams](cases.md#streams) |
+| `render.stdin` | Default to process stdin. Accept custom readable streams. | run reads terminal events. Hosts supply decoded Input. No stream reader option. | Partial | [tty](cases.md#tty) |
+| `render.stderr` | Default to process stderr. Redirect from the first render. | `set_stderr` runs after mount and its first draw. | Partial | [streams](cases.md#streams) |
+| `render.debug` | Off by default. Append snapshots without overwriting earlier ones. | Options.debug appends snapshots in `Output::present`. Identical frames can be suppressed. | Partial | [debug](cases.md#debug) |
+| `render.exitOnCtrlC` | On by default. Opt out to handle Ctrl+C as input. | Options.`exit_on_ctrl_c`. Release events do not exit. | Mapped | [keys](cases.md#keys), [tty](cases.md#tty) |
+| `render.patchConsole` | On by default outside debug mode. Route console methods around the UI and restore them before React cleanup. | `App::log` and `log_error` require explicit calls. No automatic console or logging bridge. | Missing | — |
+| `render.onRender` | Call after a frame write. Does not wait for stream callbacks. | Options.`on_render` accepts a function pointer after present. No captured closures. | Partial | [render](cases.md#render) |
+| `render.onRender.renderTime` | Report elapsed render time in milliseconds. | Callback receives Duration. The comparison checks ordering and finiteness only. | Mapped | [render](cases.md#render) |
+| `render.isScreenReaderEnabled` | Override the environment switch for accessible output. | Options.`screen_reader` selects spoken output. | Mapped | [accessibility](cases.md#accessibility) |
+| `render.maxFps` | Default 30. Limit visual commits when updates arrive faster. | `run_with_options` clamps to 1–1000 and paces ticks. Input and resize can still draw immediately. | Partial | — |
+| `render.incrementalRendering` | Off by default. Repaint changed lines and skip safe equal prefixes. | Options.incremental skips matching lines and ASCII graphic prefixes only. | Partial | [inline](cases.md#inline) |
+| `render.concurrent` | Off by default. Enable interruptible updates, transitions and deferred values. | Dioxus scheduling has no equivalent option. The suspense scene checks fallback and completion only. | Missing | — |
+| `render.interactive` | Choose using stdout TTY and CI unless explicitly overridden. | run requires both input and output TTYs. Options.interactive is a boolean defaulting to false. | Partial | [tty](cases.md#tty), [static](cases.md#static) |
+| `render.alternateScreen` | Off by default. Use a disposable buffer when interactive on a TTY. | Options.`alternate_screen` switches buffers at entry and exit. It trusts interactive without checking the writer. | Partial | [alternate](cases.md#alternate) |
+| `render.kittyKeyboard` | Protocol negotiation is opt-in. Accept mode and flags. | Options.`kitty_keyboard` is a single switch. See the input chapter. | Partial | [kitty](cases.md#kitty) |
+| `render.reuse` | Warn when a second mount targets the same live stdout and reuse its session. | Independent Renderer values have no shared stream registry. | Missing | — |
+| `render.idle` | A tree without active work can render once and allow the process to finish. | run loops on a TTY until explicit exit. In a pipe it unmounts immediately. | Partial | — |
+| `render.suspense` | Show a fallback while data is pending and reveal the resolved view. | SuspenseBoundary works in a manually driven DOM. The comparison does not exercise concurrent mode end to end. | Mapped | [suspense](cases.md#suspense) |
+| `render.transitions` | Allow urgent updates to interrupt a concurrent transition. | No transition priority API in the TUI host. | Missing | — |
+| `render.deferredValues` | Let urgent input render ahead of deferred values. | No deferred-value counterpart in the TUI host. | Missing | — |
+| `render.errorBoundary` | Surface an uncaught component error and settle the session with failure. | Dioxus owns boundaries. No demonstrated conversion of root render errors to exit errors. | Partial | — |
+| `render.debugErrors` | Show component context, source excerpt and stack on render errors. | No terminal-specific error view for this path. | Missing | — |
+
+## Instance and application hooks
+
+Ink 8.0.0 · [render.js](https://unpkg.com/ink@8.0.0/build/render.js) · [components/AppContext.js](https://unpkg.com/ink@8.0.0/build/components/AppContext.js) · [hooks/use-app.js](https://unpkg.com/ink@8.0.0/build/hooks/use-app.js) · [ink.js](https://unpkg.com/ink@8.0.0/build/ink.js)
+
+| Feature | Ink behavior | Dioxus counterpart or gap | Status | Comparisons |
+| --- | --- | --- | --- | --- |
+| `Instance.rerender` | Replace the root input while keeping the session and compatible component state. | `Renderer::render` processes pending DOM work. It does not accept a replacement tree. | Partial | [inline](cases.md#inline) |
+| `Instance.unmount` | Stop rendering, release resources and restore terminal state. | `Renderer::unmount` consumes the renderer. Output and raw mode guards also clean up on drop. | Mapped | [exit](cases.md#exit), [tty](cases.md#tty) |
+| `Instance.waitUntilExit` | Await the final value or rejection after unmount. | exited polls. unmount and run return `io::Result<i32>` synchronously. | Partial | [exit](cases.md#exit) |
+| `Instance.waitUntilRenderFlush` | Await pending render work and the stream flush barrier. | render flushes synchronously. No separate barrier for pending async work. | Partial | — |
+| `Instance.cleanup` | Alias for releasing a live renderer. Repeated cleanup is harmless. | Explicit unmount consumes the handle. Drop finishes the active output. | Mapped | — |
+| `Instance.clear` | Remove the live region and keep the session ready to redraw. | `Renderer::clear` erases the live frame. Next render can restore it unchanged. | Mapped | [inline](cases.md#inline) |
+| `useApp` | Read lifecycle controls inside a mounted component. | `use_app` returns App. | Mapped | [exit](cases.md#exit) |
+| `useApp.exit` | Request unmount from the component tree. | `App::exit` records the first request for the host. | Mapped | [exit](cases.md#exit) |
+| `useApp.exit.empty` | An omitted value resolves without a result. | Use Ok(0). No distinct empty result. | Partial | — |
+| `useApp.exit.result` | Resolve with an arbitrary non-error value. | Ok(i32) restricts the result type. | Partial | [exit](cases.md#exit) |
+| `useApp.exit.error` | Reject with the supplied Error. | An `io::Error` travels through unmount. | Mapped | [exit](cases.md#exit) |
+| `useApp.waitUntilRenderFlush` | Let a component wait for pending writes before external work. | App has no flush method. | Missing | — |
+| `useApp.suspendTerminal` | Let a component temporarily yield the terminal to a child program. | Only a host with Renderer can call suspend. | Partial | [alternate](cases.md#alternate) |
+| `useApp.suspendTerminal.callback` | Run a synchronous or async action and restore on completion or failure. | `Renderer::suspend` runs a synchronous closure. A panic skips explicit resume. | Partial | [alternate](cases.md#alternate) |
+| `useApp.suspendTerminal.manual` | With no callback, return a suspension handle. | No public App suspension handle. | Missing | — |
+| `TerminalSuspension.resume` | Resume the session and wait for repaint. Repeated calls are safe. | `Output::resume` only covers writer state. No equivalent handle or awaitable repaint. | Partial | — |
+| `TerminalSuspension.[Symbol.asyncDispose]` | Restore on leaving an async resource scope. | No suspension guard available to components. | Missing | — |
+| `useApp.suspendTerminal.nested` | Reject a second outstanding suspension. | No pending suspension token. Mutable host borrowing constrains nesting. | Partial | — |
+| `useApp.suspendTerminal.modes` | Pause input and output, release raw mode, cursor, paste, alternate buffer and keyboard mode. | `Output::suspend` restores writer modes. RawMode lives outside Renderer and stays owned by run. | Partial | [alternate](cases.md#alternate) |
+| `useApp.suspendTerminal.repaint` | Reacquire modes and force a full frame after resuming. | `Renderer::suspend` resumes and renders. Alternate output also restores static history. | Mapped | [alternate](cases.md#alternate) |
+
+## Headless output
+
+Ink 8.0.0 · [render-to-string.js](https://unpkg.com/ink@8.0.0/build/render-to-string.js) · [renderer.js](https://unpkg.com/ink@8.0.0/build/renderer.js)
+
+| Feature | Ink behavior | Dioxus counterpart or gap | Status | Comparisons |
+| --- | --- | --- | --- | --- |
+| `renderToString` | Return a synchronous string without taking terminal ownership. | `render_to_string` builds a fresh DOM and joins plain lines. | Mapped | [components](cases.md#components) |
+| `renderToString.tree` | Render one tree and clean up its state. | Accepts a root component. Each call creates a fresh DOM. | Mapped | [components](cases.md#components) |
+| `renderToString.columns` | Default 80. Set a virtual terminal width. | An explicit column count is required. | Mapped | [wrap](cases.md#wrap), [flex](cases.md#flex) |
+| `renderToString.static` | Prepend committed static rows before live text. | `TerminalTree::static_frames` is read before layout. | Mapped | — |
+| `renderToString.styles` | Preserve color when color is enabled for the string renderer. | `Frame::plain` strips styles. The bundled color cases use `Frame::lines`(true) directly. | **Differs** | [S120](observations.md#s120), [S121](observations.md#s121) |
+| `renderToString.hooks` | Return harmless defaults for hooks that need a live session. | An App context is installed. No I/O is driven. Some hooks still register state. | Partial | — |
+| `renderToString.effects` | Include synchronous layout updates in output and exclude later effect updates. | One rebuild with no follow-up effect drain or layout-effect equivalent. | Partial | — |
+| `renderToString.errors` | Propagate an uncaught render failure after cleanup. | String return has no error channel for component failures. | Partial | — |
+
+## Flush and teardown behavior
+
+Ink 8.0.0 · [ink.js](https://unpkg.com/ink@8.0.0/build/ink.js) · [stream.js](https://unpkg.com/ink@8.0.0/build/stream.js) · [components/App.js](https://unpkg.com/ink@8.0.0/build/components/App.js)
+
+| Feature | Ink behavior | Dioxus counterpart or gap | Status | Comparisons |
+| --- | --- | --- | --- | --- |
+| `Instance.clear.modes` | Ignore clear in debug and non-interactive sessions. | `Output::erase` suppresses escape sequences but still empties the saved live frame. | Partial | — |
+| `Instance.clear.unmount` | Keep the screen clear if unmount follows clear without a new render. | `Output::finish` sees an empty live buffer. | Mapped | — |
+| `Instance.waitUntilRenderFlush.effects` | Let pending effects run, settle throttled output, and wait for writable stdout to acknowledge the writes. | `Write::flush` is synchronous. The host has no barrier for queued component work. | Partial | — |
+| `Instance.waitUntilRenderFlush.concurrent` | Wait for the next pending concurrent commit or exit. If already unmounting, await exit. | No concurrent commit or exit future. | Missing | — |
+| `Instance.waitUntilExit.idle` | Register cleanup on process beforeExit while waiting. | run and the owning host decide when to unmount. | Partial | — |
+| `Instance.waitUntilExit.output` | Resolve or reject after the terminal shutdown write when the stream is writable. | `Renderer::unmount` calls finish and flushes before taking the exit result. | Mapped | — |
+| `Instance.unmount.alternate` | Leave teardown output in the disposable buffer. Avoid replaying it onto the primary screen. | `Output::finish` switches back. Check log requests during component drop. | Partial | — |
+| `Instance.unmount.streams` | Account for destroyed or nonwritable output streams during teardown. | Writer errors can short-circuit teardown and take precedence over a requested result. | Partial | — |
+| `useApp.suspendTerminal.writes` | Suppress app writes and draws while another program owns the terminal. | Exclusive mutable access blocks ordinary host draws. App log requests can queue until resumption. | Partial | — |
+| `useApp.suspendTerminal.failure` | Reclaim terminal ownership after a failed handoff or callback. | A synchronous action returning an error still resumes. Panics and failed suspend writes lack that guarantee. | Partial | — |

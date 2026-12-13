@@ -160,4 +160,33 @@ children (
             }
         )
     }
+
+    {
+        id ink-inventory
+        title "Map Ink 8.0.0 features and Dioxus comparison coverage"
+        kind @docs
+        sealed true
+        log (
+            {
+                at 2026-12-13T13:39:30.883476Z
+                author "brendan@necessary.nu"
+                kind @status
+                text "Todo → Doing (nplan start)"
+            }
+
+            {
+                at 2026-12-13T13:57:52.118708Z
+                author "brendan@necessary.nu"
+                kind @note
+                text "sealed — decomposition asserted complete (nplan seal)"
+            }
+
+            {
+                at 2026-12-13T13:58:01.339837Z
+                author "brendan@necessary.nu"
+                kind @status
+                text "Doing → Done (nplan complete)"
+            }
+        )
+    }
 )

@@ -1,0 +1,90 @@
+# Streams, measurements and animation
+
+[Inventory and key](README.md) · [Bundled cases](cases.md) · [Headless comparisons](observations.md)
+
+Stream handles, cursor position, window dimensions, measurements and clocks have different lifetimes. `measureElement` reports absolute layout coordinates. `useBoxMetrics` reports parent-relative positions. The bundled comparison reads positions through the first API only.
+
+Rust sources include [runtime.rs](../../src/runtime.rs), [input.rs](../../src/input.rs), [output.rs](../../src/output.rs), [layout.rs](../../src/layout.rs), [frame.rs](../../src/frame.rs).
+
+- [Stream access and writes](#stream-access-and-writes)
+- [Cursor and viewport](#cursor-and-viewport)
+- [Snapshots and reactive layout](#snapshots-and-reactive-layout)
+- [Animation clock](#animation-clock)
+
+## Stream access and writes
+
+Ink 8.0.0 · [hooks/use-stdin.js](https://unpkg.com/ink@8.0.0/build/hooks/use-stdin.js) · [hooks/use-stdout.js](https://unpkg.com/ink@8.0.0/build/hooks/use-stdout.js) · [hooks/use-stderr.js](https://unpkg.com/ink@8.0.0/build/hooks/use-stderr.js) · [components/App.js](https://unpkg.com/ink@8.0.0/build/components/App.js) · [ink.js](https://unpkg.com/ink@8.0.0/build/ink.js)
+
+| Feature | Ink behavior | Dioxus counterpart or gap | Status | Comparisons |
+| --- | --- | --- | --- | --- |
+| `useStdin` | Get the input stream and raw mode controls. | No corresponding component hook. `use_input` and `use_paste` receive decoded events. | Missing | — |
+| `useStdin.stdin` | Read the configured stream and subscribe to data. | The host owns stdin. No reader exposed to components. | Missing | — |
+| `useStdin.setRawMode` | Enable or disable raw input. Balance multiple owners and restore on final release. | `run_with_options` sets raw mode for the session. A custom host manages it independently. | Partial | [tty](cases.md#tty) |
+| `useStdin.isRawModeSupported` | Query whether the input stream can provide raw mode. | No capability field in App. The PTY case exercises a supported terminal only. | Missing | — |
+| `useStdin.unsupported` | Requesting raw mode on an unsupported stream reports an error. Focus can skip the request. | Interactive setup can return `io::Error`. Hooks do not request raw mode themselves. | Partial | — |
+| `useStdout` | Get the output stream and a live-region-aware writer. | App offers logging only. | Partial | [streams](cases.md#streams) |
+| `useStdout.stdout` | Expose the writable stream with terminal dimensions and resize events. | Generic writer is private to Output. Use `use_window_size` for dimensions. | Missing | — |
+| `useStdout.write` | Write supplied data above the live view and preserve the view. | `use_app`().log queues a message. `Output::log` cleans controls and terminates each line. | Partial | [streams](cases.md#streams) |
+| `useStderr` | Get the error stream and an error writer compatible with live output. | App offers error logging only. | Partial | [streams](cases.md#streams) |
+| `useStderr.stderr` | Expose the configured writable error stream. | `Renderer::set_stderr` injects a host writer after mount. No component stream handle. | Missing | — |
+| `useStderr.write` | Write supplied data to stderr while maintaining the live view. | `use_app`().`log_error` queues a message. Renderer clears the view, uses writeln! and flushes. | Partial | [streams](cases.md#streams) |
+| `Streams.redraw` | Preserve live output when either writer emits during an interactive redraw. | Renderer processes messages before drawing. The streams case uses a pipe. | Mapped | — |
+
+## Cursor and viewport
+
+Ink 8.0.0 · [hooks/use-cursor.js](https://unpkg.com/ink@8.0.0/build/hooks/use-cursor.js) · [log-update.js](https://unpkg.com/ink@8.0.0/build/log-update.js) · [hooks/use-window-size.js](https://unpkg.com/ink@8.0.0/build/hooks/use-window-size.js) · [utils.js](https://unpkg.com/ink@8.0.0/build/utils.js)
+
+| Feature | Ink behavior | Dioxus counterpart or gap | Status | Comparisons |
+| --- | --- | --- | --- | --- |
+| `useCursor` | Request a visible cursor relative to the live region, including for IME composition. | `use_cursor` accepts the requested position during render. | Mapped | [inline](cases.md#inline) |
+| `useCursor.setCursorPosition` | Set a point or pass undefined to hide. Clear on unmount. | `use_cursor`(Some((x,y))) or `use_cursor`(None). `use_drop` clears the request. | Mapped | [inline](cases.md#inline) |
+| `useCursor.commit` | Publish cursor requests at commit, excluding abandoned renders. | Writes to shared requests during render. No separate commit guard. | Partial | — |
+| `CursorPosition.x` | Zero-based column from the left. | First usize in the tuple. Output checks frame bounds. | Mapped | [inline](cases.md#inline) |
+| `CursorPosition.y` | Zero-based row from the top of live output. | Second usize in the tuple. The comparison uses row zero. | Mapped | [inline](cases.md#inline) |
+| `useWindowSize` | Subscribe to stdout size, refresh on resize, unsubscribe at teardown. | `use_window_size` reads the App size signal. `Renderer::resize` updates it. | Mapped | [tty](cases.md#tty) |
+| `WindowSize.columns` | Current width in cells. | First tuple field. PTY resizes from 40 to 32 columns. | Mapped | [tty](cases.md#tty) |
+| `WindowSize.rows` | Current terminal height in rows. | Second tuple field. | Mapped | — |
+| `useWindowSize.fallback` | Resolve missing dimensions via terminal-size, then 80 columns and 24 rows. | run queries interactive size or assumes 80 by 24. Custom hosts pass dimensions. | Partial | — |
+
+## Snapshots and reactive layout
+
+Ink 8.0.0 · [measure-element.js](https://unpkg.com/ink@8.0.0/build/measure-element.js) · [hooks/use-box-metrics.js](https://unpkg.com/ink@8.0.0/build/hooks/use-box-metrics.js) · [dom.js](https://unpkg.com/ink@8.0.0/build/dom.js)
+
+| Feature | Ink behavior | Dioxus counterpart or gap | Status | Comparisons |
+| --- | --- | --- | --- | --- |
+| `measureElement` | Read a Box after layout without subscribing. | `Frame::measure`(NodeId) returns `Option<Metrics>`. | Mapped | [metrics](cases.md#metrics) |
+| `measureElement.node` | Measure a referenced DOMElement. | Use an ID in the host’s current tree and frame. | Mapped | [metrics](cases.md#metrics) |
+| `measureElement.unavailable` | No layout yet gives zeros. Measure again after commit. | A missing frame entry gives None. An old frame can retain previous geometry. | Partial | — |
+| `ElementMetrics.x` | Horizontal origin accumulated through ancestors. | Metrics.x in frame coordinates before scrolling. | Mapped | [metrics](cases.md#metrics) |
+| `ElementMetrics.y` | Vertical origin accumulated through ancestors. | Metrics.y in frame coordinates before scrolling. | Mapped | [metrics](cases.md#metrics) |
+| `ElementMetrics.width` | Outer width including borders. | Metrics.width. | Mapped | [metrics](cases.md#metrics) |
+| `ElementMetrics.height` | Outer height including borders. | Metrics.height. | Mapped | [metrics](cases.md#metrics) |
+| `ElementMetrics.clientWidth` | Exclude left and right borders but include padding. | Metrics.`client_width`. | Mapped | [metrics](cases.md#metrics) |
+| `ElementMetrics.clientHeight` | Exclude top and bottom borders but include padding. | Metrics.`client_height`. | Mapped | [metrics](cases.md#metrics) |
+| `measureElement.offsets` | Exclude viewport origin, earlier static rows and ancestor content offsets. | Layout records metrics before subtracting scroll offsets. Live and permanent frames are separate. | Mapped | — |
+| `useBoxMetrics` | Subscribe to geometry changes for a tracked box. | `use_box_metrics` reads an App signal populated after drawing. | Mapped | [metrics](cases.md#metrics) |
+| `useBoxMetrics.ref` | Track a nullable ref across attach, replacement and detach. | Look up a string id. Distinct nodes with the same id share a map key. | Partial | — |
+| `useBoxMetrics.layout` | Observe layout even when siblings change and the owner skips rendering. Compare just the six local fields. | Renderer updates one shared map of absolute metrics. A subsequent render consumes it. | Partial | — |
+| `BoxMetrics.width` | Reactive outer width. | Metrics.width. | Mapped | [metrics](cases.md#metrics) |
+| `BoxMetrics.height` | Reactive outer height. | Metrics.height. | Mapped | [metrics](cases.md#metrics) |
+| `BoxMetrics.left` | Horizontal position relative to the parent. | Only absolute x is exposed. Parent position would be needed to derive left. | Missing | — |
+| `BoxMetrics.top` | Vertical position relative to the parent. | Only absolute y is exposed. Parent position would be needed to derive top. | Missing | — |
+| `BoxMetrics.clientWidth` | Reactive width excluding borders. | Metrics.`client_width`. | Mapped | [metrics](cases.md#metrics) |
+| `BoxMetrics.clientHeight` | Reactive height excluding borders. | Metrics.`client_height`. | Mapped | [metrics](cases.md#metrics) |
+| `UseBoxMetricsResult.hasMeasured` | False with zeros before attachment and after detach. Distinguish a measured zero-sized box. | `Option<Metrics>` distinguishes None from Some, including zero-sized values. | Mapped | — |
+
+## Animation clock
+
+Ink 8.0.0 · [hooks/use-animation.js](https://unpkg.com/ink@8.0.0/build/hooks/use-animation.js) · [components/App.js](https://unpkg.com/ink@8.0.0/build/components/App.js)
+
+| Feature | Ink behavior | Dioxus counterpart or gap | Status | Comparisons |
+| --- | --- | --- | --- | --- |
+| `useAnimation` | Subscribe to a shared clock and return frame, time, delta and reset. | `use_animation`(interval, active) reads App elapsed time advanced by `Renderer::tick`. | Partial | [clock](cases.md#clock) |
+| `useAnimation.interval` | Default 100 ms. Clamp finite input to 1–2147483647 ms and fall back for nonfinite values. | Explicit Duration with a one-nanosecond divisor floor. No millisecond bounds. | Partial | [clock](cases.md#clock) |
+| `useAnimation.isActive` | Default true. Inactive subscribers stop ticking and retain the last values. Restart at zero on activation. | False clears internal state and returns zeros immediately. | Partial | — |
+| `useAnimation.change` | Changing the normalized interval restarts the active clock at zero. | Reuses the original start time while active. | Missing | — |
+| `useAnimation.scheduler` | Share a timer between subscribers, coalesce throttled ticks and skip missed frames. | A shared elapsed signal advances on host ticks. No independent subscriber scheduling. | Partial | [clock](cases.md#clock) |
+| `AnimationResult.frame` | Start at zero, then floor elapsed time divided by the interval. | Animation.frame uses integer division. | Mapped | [clock](cases.md#clock) |
+| `AnimationResult.time` | Elapsed milliseconds since the current start. | Animation.time is a Duration updated when the frame changes. | Mapped | [clock](cases.md#clock) |
+| `AnimationResult.delta` | Milliseconds since the previous delivered tick, initially zero. | Animation.delta is a Duration since the previous frame update. | Mapped | [clock](cases.md#clock) |
+| `AnimationResult.reset` | Explicitly restart the clock and return zeros immediately. | No reset function. | Missing | — |
