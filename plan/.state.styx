@@ -1,6 +1,6 @@
 schema_version 8
 
-last_sync_at 2026-12-13T13:08:17.025607Z
+last_sync_at 2026-12-13T13:10:33.536823Z
 
 rule_versions (
     {id dtui:req:elements.rsx, version 0}
@@ -27,6 +27,13 @@ impl_evidence (
         {impl_name rust, rule dtui:req:elements.rsx}
     ), rule_versions_seen (
         {id dtui:req:elements.rsx, version 0}
+    )}
+    {id input, covered_rules (
+        dtui:req:input.focus
+    ), covered_claims (
+        {impl_name rust, rule dtui:req:input.focus}
+    ), rule_versions_seen (
+        {id dtui:req:input.focus, version 0}
     )}
     {id tree, covered_rules (
         dtui:req:tree.mutations

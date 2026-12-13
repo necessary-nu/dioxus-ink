@@ -1,8 +1,13 @@
 #![doc = include_str!("../README.md")]
+pub mod input;
 pub mod tree;
 
 /// Import this prelude to use terminal elements in Dioxus components.
 pub mod prelude {
+    pub use crate::input::{
+        FocusManager, Input, Key, KeyCode, KeyKind, use_focus, use_focus_manager, use_input,
+        use_paste,
+    };
     // Dioxus 0.8 expands every lowercase RSX tag through the name `html`.
     #[doc(hidden)]
     pub use crate::elements as html;

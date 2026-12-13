@@ -67,6 +67,14 @@ children (
             rust ([spec:dtui:req:input.focus])
         }
         deps (tree)
+        log (
+            {
+                at 2026-12-13T13:09:04.612561Z
+                author "brendan@necessary.nu"
+                kind @status
+                text "Todo → Doing (nplan start)"
+            }
+        )
     }
 
     {
