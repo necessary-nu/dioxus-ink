@@ -3,6 +3,7 @@ mod colors;
 mod coverage;
 mod escapes;
 mod frames;
+mod geometry;
 mod initial_streams;
 mod labels;
 mod reader_live;
@@ -49,6 +50,10 @@ const CASES: &[(&str, &str)] = &[
     (
         "metrics",
         "measureElement, useBoxMetrics and client dimensions",
+    ),
+    (
+        "geometry",
+        "measurement availability, scroll offsets and static rows",
     ),
     (
         "refs",

@@ -14,6 +14,7 @@ import { escapes } from './escapes.mjs';
 import { depth, palette } from './colors.mjs';
 import { writers } from './writers.mjs';
 import { width } from './width.mjs';
+import { geometry } from './geometry.mjs';
 
 const {
     Box,
@@ -924,6 +925,7 @@ async function compare() {
     });
     emit('width', await width(observe), rust('width'));
     emit('refs', await refs(), rust('refs'));
+    emit('geometry', await geometry(observe), rust('geometry'));
     emit('window', windows.map(([js]) => js), windows.map(([, rs]) => rs));
     const levels = ['0', '1', '2', '3'].map((level) => {
         const options = { env: { ...process.env, FORCE_COLOR: level }, encoding: 'utf8', timeout: 8000 };

@@ -9,7 +9,7 @@ pub use writers::{OutputStream, use_stderr, use_stdout};
 
 pub use frames::FrameOptions;
 use frames::Update;
-pub use refs::{BoxMetrics, BoxRef, use_box_ref};
+pub use refs::{BoxMetrics, BoxRef, measure_element, use_box_ref};
 
 use crate::{
     Frame, Metrics,

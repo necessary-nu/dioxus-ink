@@ -1,6 +1,6 @@
 schema_version 8
 
-last_sync_at 2026-12-13T15:11:35.716425Z
+last_sync_at 2026-12-13T15:14:16.108207Z
 
 rule_versions (
     {id dtui:req:elements.rsx, version 0}
@@ -198,6 +198,13 @@ impl_evidence (
         {impl_name rust, rule dtui:req:ink.hooks.clock}
     ), rule_versions_seen (
         {id dtui:req:ink.hooks.clock, version 0}
+    )}
+    {id ink.hooks.geometry, covered_rules (
+        dtui:req:ink.hooks.geometry
+    ), covered_claims (
+        {impl_name rust, rule dtui:req:ink.hooks.geometry}
+    ), rule_versions_seen (
+        {id dtui:req:ink.hooks.geometry, version 0}
     )}
     {id ink.hooks.window, covered_rules (
         dtui:req:ink.hooks.window

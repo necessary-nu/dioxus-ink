@@ -692,6 +692,7 @@ pub fn run(name: &str) -> io::Result<()> {
         "metrics" => return metrics(),
         "states" => return super::states::run(),
         "roles" => return super::roles::run(),
+        "geometry" => return super::geometry::run(),
         "refs" => return crate::refs::run(),
         "window" => return window(),
         "focus" => return focus(),

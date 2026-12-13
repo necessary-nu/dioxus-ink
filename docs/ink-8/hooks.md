@@ -54,24 +54,24 @@ Ink 8.0.0 · [measure-element.js](https://unpkg.com/ink@8.0.0/build/measure-elem
 | --- | --- | --- | --- | --- |
 | `measureElement` | Read a Box after layout without subscribing. | `Frame::measure`(NodeId) returns `Option<Metrics>`. | Mapped | [metrics](cases.md#metrics) |
 | `measureElement.node` | Measure a referenced DOMElement. | Use an ID in the host’s current tree and frame. | Mapped | [metrics](cases.md#metrics) |
-| `measureElement.unavailable` | No layout yet gives zeros. Measure again after commit. | A missing frame entry gives None. An old frame can retain previous geometry. | Partial | — |
+| `measureElement.unavailable` | No layout yet gives zeros. Measure again after commit. | `measure_element(target)` returns zeros before layout and after detach. `target.measure()` returns `None` in those states. | Mapped | [geometry](cases.md#geometry) |
 | `ElementMetrics.x` | Horizontal origin accumulated through ancestors. | Metrics.x in frame coordinates before scrolling. | Mapped | [metrics](cases.md#metrics) |
 | `ElementMetrics.y` | Vertical origin accumulated through ancestors. | Metrics.y in frame coordinates before scrolling. | Mapped | [metrics](cases.md#metrics) |
 | `ElementMetrics.width` | Outer width including borders. | Metrics.width. | Mapped | [metrics](cases.md#metrics) |
 | `ElementMetrics.height` | Outer height including borders. | Metrics.height. | Mapped | [metrics](cases.md#metrics) |
 | `ElementMetrics.clientWidth` | Exclude left and right borders but include padding. | Metrics.`client_width`. | Mapped | [metrics](cases.md#metrics) |
 | `ElementMetrics.clientHeight` | Exclude top and bottom borders but include padding. | Metrics.`client_height`. | Mapped | [metrics](cases.md#metrics) |
-| `measureElement.offsets` | Exclude viewport origin, earlier static rows and ancestor content offsets. | Layout records metrics before subtracting scroll offsets. Live and permanent frames are separate. | Mapped | — |
+| `measureElement.offsets` | Exclude viewport origin, earlier static rows and ancestor content offsets. | `measure_element` reads live layout coordinates before subtracting scroll offsets and excludes permanent rows. | Mapped | [geometry](cases.md#geometry) |
 | `useBoxMetrics` | Subscribe to geometry changes for a tracked box. | `use_box_metrics` reads an App signal populated after drawing. | Mapped | [metrics](cases.md#metrics) |
 | `useBoxMetrics.ref` | Track a nullable ref across attach, replacement and detach. | Look up a string id. Distinct nodes with the same id share a map key. | Partial | — |
 | `useBoxMetrics.layout` | Observe layout even when siblings change and the owner skips rendering. Compare just the six local fields. | Renderer updates one shared map of absolute metrics. A subsequent render consumes it. | Partial | — |
 | `BoxMetrics.width` | Reactive outer width. | Metrics.width. | Mapped | [metrics](cases.md#metrics) |
 | `BoxMetrics.height` | Reactive outer height. | Metrics.height. | Mapped | [metrics](cases.md#metrics) |
-| `BoxMetrics.left` | Horizontal position relative to the parent. | Only absolute x is exposed. Parent position would be needed to derive left. | Missing | — |
-| `BoxMetrics.top` | Vertical position relative to the parent. | Only absolute y is exposed. Parent position would be needed to derive top. | Missing | — |
+| `BoxMetrics.left` | Horizontal position relative to the parent. | `target.metrics()` reports `BoxMetrics.left` relative to the parent. | Mapped | [geometry](cases.md#geometry) |
+| `BoxMetrics.top` | Vertical position relative to the parent. | `target.metrics()` reports `BoxMetrics.top` relative to the parent. | Mapped | [geometry](cases.md#geometry) |
 | `BoxMetrics.clientWidth` | Reactive width excluding borders. | Metrics.`client_width`. | Mapped | [metrics](cases.md#metrics) |
 | `BoxMetrics.clientHeight` | Reactive height excluding borders. | Metrics.`client_height`. | Mapped | [metrics](cases.md#metrics) |
-| `UseBoxMetricsResult.hasMeasured` | False with zeros before attachment and after detach. Distinguish a measured zero-sized box. | `Option<Metrics>` distinguishes None from Some, including zero-sized values. | Mapped | — |
+| `UseBoxMetricsResult.hasMeasured` | False with zeros before attachment and after detach. Distinguish a measured zero-sized box. | `target.metrics().is_some()` distinguishes attached boxes of zero size from absent measurements. | Mapped | [geometry](cases.md#geometry) |
 
 ## Animation clock
 

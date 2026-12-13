@@ -33,6 +33,15 @@ pub fn use_box_ref() -> BoxRef {
     })
 }
 
+/// Read absolute layout coordinates before scrolling, excluding permanent rows.
+/// An absent handle, a pending first layout or a detach yields zeros. Use
+/// [`BoxRef::measure`] to distinguish those cases from a mounted zero-size box.
+// [spec:dtui:req:ink.hooks.geometry]
+pub fn measure_element(target: impl Into<Option<BoxRef>>) -> Metrics {
+    let measured = target.into().and_then(BoxRef::measure);
+    measured.unwrap_or_default()
+}
+
 impl IntoAttributeValue for BoxRef {
     fn into_value(self) -> AttributeValue {
         AttributeValue::any_value(self)
