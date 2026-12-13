@@ -37,7 +37,7 @@ pub struct App {
     size: Signal<(usize, usize)>,
     metrics: Signal<BTreeMap<String, Metrics>>,
     elapsed: Signal<Duration>,
-    screen_reader: bool,
+    pub(crate) screen_reader: bool,
 }
 
 impl App {

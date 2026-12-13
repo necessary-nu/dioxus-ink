@@ -4,6 +4,7 @@ mod coverage;
 mod escapes;
 mod frames;
 mod initial_streams;
+mod labels;
 mod reader_live;
 mod refs;
 mod roles;
@@ -139,6 +140,10 @@ const CASES: &[(&str, &str)] = &[
         "concurrent updates and suspense fallback/resolution",
     ),
     ("exit", "useApp, waitUntilExit, results, errors and cleanup"),
+    (
+        "labels",
+        "box, text and transform labels, hidden subtrees, callbacks and permanent items",
+    ),
     (
         "states",
         "ordered screen reader states and removal of the final field",

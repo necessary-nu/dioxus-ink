@@ -717,6 +717,7 @@ pub fn run(name: &str) -> io::Result<()> {
             )?;
             return Ok(());
         }
+        "labels" => return super::labels::run(),
         "reader-mode" => return reader_modes(),
         "reader-live" => return super::reader_live::run(),
         "static" | "inline" | "alternate" | "debug" | "accessibility" => {

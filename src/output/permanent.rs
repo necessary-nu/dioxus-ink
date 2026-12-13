@@ -40,24 +40,28 @@ fn batch(node: &Node) -> Option<Batch> {
 }
 
 impl TerminalTree {
-    fn groups(&self, ids: &[NodeId], groups: &mut Vec<NodeId>) {
+    fn groups(&self, ids: &[NodeId], reader: bool, groups: &mut Vec<NodeId>) {
         for &id in ids {
             let node = &self[id];
-            if node.string("display") == Some("none") {
+            if node.string("display") == Some("none") || (reader && node.skip_reader_children()) {
                 continue;
             }
             if node.tag() == Some("permanent") {
                 groups.push(id);
             } else {
-                self.groups(&node.children, groups);
+                self.groups(&node.children, reader, groups);
             }
         }
     }
 
     // [spec:dtui:req:ink.text.static-items]
-    pub(crate) fn pending(&self, lengths: &HashMap<NodeId, usize>) -> Vec<(NodeId, &[NodeId])> {
+    pub(crate) fn pending(
+        &self,
+        lengths: &HashMap<NodeId, usize>,
+        reader: bool,
+    ) -> Vec<(NodeId, &[NodeId])> {
         let mut groups = vec![];
-        self.groups(self.roots(), &mut groups);
+        self.groups(self.roots(), reader, &mut groups);
         groups
             .into_iter()
             .filter_map(|id| {

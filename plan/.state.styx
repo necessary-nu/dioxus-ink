@@ -157,6 +157,13 @@ impl_evidence (
     ), rule_versions_seen (
         {id dtui:req:elements.rsx, version 0}
     )}
+    {id ink.access.labels, covered_rules (
+        dtui:req:ink.access.labels
+    ), covered_claims (
+        {impl_name rust, rule dtui:req:ink.access.labels}
+    ), rule_versions_seen (
+        {id dtui:req:ink.access.labels, version 0}
+    )}
     {id ink.access.live, covered_rules (
         dtui:req:ink.access.live
     ), covered_claims (

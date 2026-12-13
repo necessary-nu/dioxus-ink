@@ -1,4 +1,5 @@
 #![doc = include_str!("../README.md")]
+mod access;
 mod ansi;
 mod aria_state;
 mod frame;

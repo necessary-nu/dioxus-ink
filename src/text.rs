@@ -144,6 +144,16 @@ fn split(value: &str, spans: &[(usize, TextStyle)]) -> Vec<Line> {
 }
 
 impl Text {
+    pub(crate) fn reader(value: String, wrap: Option<&str>) -> Self {
+        Self {
+            subcell: Subcell::default(),
+            row_truncation: false,
+            lines: split(&value, &[(value.len(), TextStyle::default())]),
+            wrap: wrap.unwrap_or("wrap").to_owned(),
+            transform: None,
+        }
+    }
+
     pub fn new(tree: &TerminalTree, id: NodeId, parent: &TextStyle, depth: Depth) -> Self {
         let mut content = Inline::default();
         // Segment after joining spans so a style boundary cannot split a grapheme.

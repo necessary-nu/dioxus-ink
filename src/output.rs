@@ -75,7 +75,7 @@ mod reader_live;
 pub use permanent::use_static_items;
 
 impl TerminalTree {
-    fn describe(&self, id: NodeId, parent_role: Option<&str>) -> String {
+    pub(crate) fn describe(&self, id: NodeId, parent_role: Option<&str>) -> String {
         let node = &self[id];
         if node.flag("aria_hidden", false)
             || node.string("display") == Some("none")
@@ -90,7 +90,7 @@ impl TerminalTree {
             return "\n".repeat(node.number("count").unwrap_or(1.) as usize);
         }
         let role = node.string("aria_role");
-        let mut label = if let Some(s) = node.string("aria_label") {
+        let mut label = if let Some(s) = node.reader_label() {
             clean(s)
         } else {
             let mut children: Vec<_> = node
@@ -305,7 +305,9 @@ impl<W: Write> Output<W> {
     }
 
     pub(crate) fn has_static_output(&self, tree: &TerminalTree) -> bool {
-        !tree.pending(&self.lengths).is_empty()
+        !tree
+            .pending(&self.lengths, self.options.screen_reader)
+            .is_empty()
     }
 
     // [spec:dtui:req:ink.runtime.frames]
@@ -329,13 +331,14 @@ impl<W: Write> Output<W> {
                 usize::MAX
             },
             depth,
+            opts.screen_reader,
         )?;
         let live = if opts.screen_reader {
             tree.spoken(tree.roots())
         } else {
             frame.lines(styled)
         };
-        let pending = tree.pending(&self.lengths);
+        let pending = tree.pending(&self.lengths, opts.screen_reader);
         let mut permanent = String::new();
         for &(group, ids) in &pending {
             if ids.is_empty() {

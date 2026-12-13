@@ -29,10 +29,10 @@ pub(super) fn render_string(
     dom.provide_root_context(context);
     let mut tree = TerminalTree::default();
     dom.rebuild(&mut tree);
-    tree.validate_text(tree.roots(), false)?;
+    tree.validate_text(tree.roots(), false, false)?;
     let mut lines = Vec::new();
     let target = Target::String(depth);
-    for (group, ids) in tree.pending(&Default::default()) {
+    for (group, ids) in tree.pending(&Default::default(), false) {
         if ids.is_empty() {
             continue;
         }
@@ -47,7 +47,7 @@ pub(super) fn render_string(
 impl TerminalTree {
     /// Validate the complete mounted tree, including permanent and hidden content.
     pub fn try_layout(&self, columns: usize, rows: usize) -> io::Result<Frame> {
-        self.layout_at_depth(columns, rows, Depth::TrueColor)
+        self.layout_at_depth(columns, rows, Depth::TrueColor, false)
     }
 
     pub(crate) fn layout_at_depth(
@@ -55,15 +55,24 @@ impl TerminalTree {
         columns: usize,
         rows: usize,
         depth: Depth,
+        reader: bool,
     ) -> io::Result<Frame> {
-        self.validate_text(self.roots(), false)?;
-        Ok(self.layout_roots(self.roots(), columns, Target::Viewport(rows, depth), None))
+        self.validate_text(self.roots(), false, reader)?;
+        let target = if reader {
+            Target::Reader(rows)
+        } else {
+            Target::Viewport(rows, depth)
+        };
+        Ok(self.layout_roots(self.roots(), columns, target, None))
     }
 
     // [spec:dtui:req:ink.text.children]
-    fn validate_text(&self, children: &[NodeId], inline: bool) -> io::Result<()> {
+    fn validate_text(&self, children: &[NodeId], inline: bool, reader: bool) -> io::Result<()> {
         for &id in children {
             let node = &self[id];
+            if reader && node.skip_reader_children() {
+                continue;
+            }
             if let Kind::Text(value) = &node.kind {
                 if !inline && !value.is_empty() {
                     return Err(io::Error::new(
@@ -80,7 +89,7 @@ impl TerminalTree {
                     "<Box> can’t be nested inside <Text> component",
                 ));
             }
-            self.validate_text(&node.children, text)?;
+            self.validate_text(&node.children, text, reader)?;
         }
         Ok(())
     }

@@ -1,9 +1,32 @@
-use crate::tree::Node;
+use crate::{access::Accessible, tree::Node};
 use dioxus_core::dioxus_vdom::{AttributeValue, IntoAttributeValue, view::*};
 use taffy::prelude::*;
 
+macro_rules! accessible_attribute {
+    ($name:ident) => {
+        pub fn $name<V, M>(self, value: V) -> Accessible<V::Output>
+        where
+            V: IntoAttributeBuilderValue<B, $name, M>,
+        {
+            Accessible(value.append_to(self.0), ())
+        }
+    };
+}
+
 macro_rules! attributes {
-    ($($name:ident),* $(,)?) => {
+    ([$($reader:ident),+] $($name:ident),* $(,)?) => {
+        $(
+            #[allow(non_camel_case_types)]
+            pub enum $reader {}
+            impl AttributeDescriptor for $reader {
+                const NAME: &'static str = stringify!($reader);
+            }
+        )+
+        impl<B: AttributeBuilderTarget> Accessible<B> {
+            $(accessible_attribute!($name);)*
+            $(accessible_attribute!($reader);)+
+        }
+
         $(
             #[allow(non_camel_case_types)]
             pub enum $name {}
@@ -12,6 +35,12 @@ macro_rules! attributes {
             }
         )*
         pub trait TerminalAttributes: AttributeBuilderTarget {
+            $(
+                fn $reader<V, M>(self, value: V) -> Accessible<V::Output>
+                where V: IntoAttributeBuilderValue<Self, $reader, M> {
+                    Accessible(value.append_to(self), ())
+                }
+            )+
             $(
                 fn $name<V, M>(self, value: V) -> V::Output
                 where V: IntoAttributeBuilderValue<Self, $name, M> {
@@ -24,6 +53,7 @@ macro_rules! attributes {
 }
 
 attributes! {
+    [aria_hidden, aria_label]
     id, box_ref, width, height, min_width, min_height, max_width, max_height, aspect_ratio,
     flex_direction, flex_wrap, flex_grow, flex_shrink, flex_basis,
     justify_content, align_content, align_items, align_self, gap, row_gap, column_gap,
@@ -37,7 +67,7 @@ attributes! {
     border_top_background_color, border_bottom_background_color,
     border_left_background_color, border_right_background_color,
     color, background_color, bold, dim_color, italic, underline, strikethrough, inverse,
-    wrap, count, transform_line, aria_role, aria_label, aria_hidden, aria_state,
+    wrap, count, transform_line, aria_role, aria_state,
 }
 
 /// Ink reserves one cell per visible side, regardless of the length of its pattern.

@@ -19,11 +19,11 @@ Ink 8.0.0 · [hooks/use-is-screen-reader-enabled.js](https://unpkg.com/ink@8.0.0
 | --- | --- | --- | --- | --- |
 | `useIsScreenReaderEnabled` | Read the effective screen-reader setting from context. | `use_is_screen_reader_enabled` returns App’s flag. | Mapped | [accessibility](cases.md#accessibility) |
 | `INK_SCREEN_READER` | The literal value true enables the reader unless overridden at render. | `Options::default()` reads the exact value `true`. An explicit `screen_reader` setting takes precedence. | Mapped | [reader-mode](cases.md#reader-mode) |
-| `Box.aria-label` | A nonempty label replaces the spoken subtree while preserving role and state. | `aria_label` replaces children in describe, including an empty string. Children remain mounted. | Partial | — |
-| `Box.aria-hidden` | Omit the subtree in reader mode. Otherwise render it normally. | `aria_hidden` suppresses description. Descendant hooks and permanent groups can still be active. | Partial | — |
-| `Text.aria-label` | Speak a nonempty label instead of child text. | `aria_label` replaces output, even for an empty label. | Partial | [accessibility](cases.md#accessibility) |
+| `Box.aria-label` | A nonempty label replaces the spoken subtree while preserving role and state. | Nonempty `aria_label` replaces child components while retaining the role and state. An empty label keeps the children. | Mapped | [labels](cases.md#labels) |
+| `Box.aria-hidden` | Omit the subtree in reader mode. Otherwise render it normally. | `aria_hidden` suppresses child components, input handlers and permanent groups in reader mode. | Mapped | [labels](cases.md#labels) |
+| `Text.aria-label` | Speak a nonempty label instead of child text. | An empty `aria_label` keeps the child text. A nonempty label replaces its descendants. | Mapped | [labels](cases.md#labels), [accessibility](cases.md#accessibility) |
 | `Text.aria-hidden` | Omit the text in reader mode. Default false. | `aria_hidden` skips the description. | Mapped | [accessibility](cases.md#accessibility) |
-| `Transform.accessibilityLabel` | Use a supplied label, otherwise read children without applying the visual transform. | Use `aria_label` on transform. describe bypasses `transform_line`. | Mapped | — |
+| `Transform.accessibilityLabel` | Use a supplied label, otherwise read children without applying the visual transform. | An explicit `aria_label` on transform replaces the child text even when empty. Reader layout skips `transform_line`. | Mapped | [labels](cases.md#labels) |
 | `Box.aria-role` | Prefix the role unless it matches the direct parent’s role. | `aria_role` takes a string and describe suppresses adjacent repeated roles. | Mapped | [accessibility](cases.md#accessibility), [roles](cases.md#roles) |
 | `Box.aria-state` | Format truthy fields in object order, comma-separated in parentheses after any role. | `AriaState` preserves insertion order and omits false fields. The preformatted string form is also accepted. | Mapped | [accessibility](cases.md#accessibility), [states](cases.md#states) |
 

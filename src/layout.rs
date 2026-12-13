@@ -13,6 +13,7 @@ pub use content::{render_to_string, try_render_to_string};
 #[derive(Clone, Copy)]
 pub(crate) enum Target {
     Viewport(usize, Depth),
+    Reader(usize),
     String(Depth),
 }
 
@@ -27,6 +28,7 @@ struct Scene<'a> {
     tree: &'a TerminalTree,
     flex: TaffyTree<Text>,
     depth: Depth,
+    reader: bool,
     selection: Option<(NodeId, &'a [NodeId])>,
 }
 
@@ -59,7 +61,9 @@ impl TerminalTree {
         let mut scene = Scene {
             tree: self,
             flex: TaffyTree::new(),
+            reader: matches!(target, Target::Reader(_)),
             depth: match target {
+                Target::Reader(_) => Depth::Plain,
                 Target::String(depth) | Target::Viewport(_, depth) => depth,
             },
             selection,
@@ -93,7 +97,7 @@ impl TerminalTree {
         scene.compute(root);
         let natural = scene.flex.layout(root).unwrap().size.height as usize;
         let (height, right) = match target {
-            Target::Viewport(rows, _) => (rows.min(natural), columns as i32),
+            Target::Reader(rows) | Target::Viewport(rows, _) => (rows.min(natural), columns as i32),
             Target::String(_) => (natural, i32::MAX),
         };
         let mut frame = Frame {
@@ -133,9 +137,13 @@ impl Scene<'_> {
         let mut nodes = Vec::new();
         for &id in ids {
             let node = &self.tree[id];
-            if node.string("display") == Some("none")
+            let label = self.reader.then(|| node.reader_label()).flatten();
+            if (self.reader && node.flag("aria_hidden", false))
+                || node.string("display") == Some("none")
                 || matches!(node.kind, Kind::Text(_))
-                || (matches!(node.tag(), Some("text" | "transform")) && node.children.is_empty())
+                || (matches!(node.tag(), Some("text" | "transform"))
+                    && node.children.is_empty()
+                    && label.is_none())
             {
                 continue;
             }
@@ -152,9 +160,20 @@ impl Scene<'_> {
             };
             let mut style = TextStyle::default();
             let mut children = vec![];
-            let flex = if matches!(node.tag(), Some("text" | "transform" | "newline")) {
+            let flex = if label.is_some()
+                || matches!(node.tag(), Some("text" | "transform" | "newline"))
+            {
                 // A stretched text leaf colors only its glyphs. The box beneath owns the remaining cells.
-                let text = Text::new(self.tree, id, parent, self.depth);
+                let text = if self.reader {
+                    Text::reader(
+                        label
+                            .map(str::to_owned)
+                            .unwrap_or_else(|| self.tree.describe(id, None)),
+                        node.string("wrap"),
+                    )
+                } else {
+                    Text::new(self.tree, id, parent, self.depth)
+                };
                 self.flex.new_leaf_with_context(node.style(), text)
             } else {
                 style = parent.inherit(node, self.depth);
