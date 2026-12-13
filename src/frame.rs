@@ -220,6 +220,7 @@ impl Frame {
         self
     }
 
+    // [spec:dtui:req:ink.layout.scroll]
     pub(crate) fn put(&mut self, clip: Clip, x: i32, y: i32, symbol: &str, style: &TextStyle) {
         let width = symbol.width();
         if width == 0 || y < clip.top || y >= clip.bottom {
@@ -239,12 +240,16 @@ impl Frame {
         }
         let y = y as usize;
         let x = x as usize;
-        // An overstrike on either half invalidates the entire old glyph.
+        // An overstrike on either half clears the old glyph while keeping its style.
         if x > 0 && self.cell_mut(x, y).symbol.is_empty() {
-            *self.cell_mut(x - 1, y) = Cell::default();
+            let cell = self.cell_mut(x - 1, y);
+            cell.symbol.clear();
+            cell.symbol.push(' ');
         }
         if self.cell_mut(x + width - 1, y).symbol.width() == 2 {
-            *self.cell_mut(x + width, y) = Cell::default();
+            let cell = self.cell_mut(x + width, y);
+            cell.symbol.clear();
+            cell.symbol.push(' ');
         }
         for col in x..x + width {
             let cell = self.cell_mut(col, y);

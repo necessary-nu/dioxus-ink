@@ -301,8 +301,8 @@ impl Scene<'_> {
                 client_height: height.saturating_sub((border.top + border.bottom) as usize),
             },
         );
-        let x = origin.x - origin.scroll_x;
-        let y = origin.y - origin.scroll_y;
+        let x = origin.x.saturating_sub(origin.scroll_x);
+        let y = origin.y.saturating_sub(origin.scroll_y);
         let rect = Clip {
             left: x,
             top: y,
@@ -394,6 +394,7 @@ impl Origin {
         }
     }
 
+    // [spec:dtui:req:ink.layout.scroll]
     fn scroll(&mut self, node: &Node, rect: Clip, border: Rect<f32>) {
         let hidden = |axis| node.string(axis).or(node.string("overflow")) == Some("hidden");
         if hidden("overflow_x") {
@@ -410,8 +411,12 @@ impl Origin {
             self.clip.bottom = self.clip.bottom.min(bottom);
             self.explicit_clip.intersect_y(top, bottom);
         }
-        self.scroll_x += node.number("content_offset_x").unwrap_or_default() as i32;
-        self.scroll_y += node.number("content_offset_y").unwrap_or_default() as i32;
+        self.scroll_x = self
+            .scroll_x
+            .saturating_add(node.number("content_offset_x").unwrap_or_default() as i32);
+        self.scroll_y = self
+            .scroll_y
+            .saturating_add(node.number("content_offset_y").unwrap_or_default() as i32);
     }
 }
 
@@ -646,6 +651,7 @@ mod tests {
 
     mod permanent;
     mod position;
+    mod scroll;
 
     #[test]
     fn baseline_row_aligns_siblings_within_line() {

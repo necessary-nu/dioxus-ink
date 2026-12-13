@@ -36,6 +36,7 @@ import { inputKeys } from './input_keys.mjs';
 import { kittyMode } from './kitty_mode.mjs';
 import { kittyEvents } from './kitty_events.mjs';
 import { inputListeners } from './input_listeners.mjs';
+import { scrollBounds } from './scroll_bounds.mjs';
 
 const {
     Spacer,
@@ -660,6 +661,7 @@ async function compare() {
     emit('refs', await refs(observe), rust('refs'));
     emit('geometry', await geometry(observe), rust('geometry'));
     emit('box-observers', await boxObservers(observe), rust('box-observers'));
+    emit('scroll-bounds', ...(await scrollBounds(observe, terminal, rust)));
     emit('window', windows.map(([js]) => js), windows.map(([, rs]) => rs));
     const levels = ['0', '1', '2', '3'].map((level) => {
         const options = { env: { ...process.env, FORCE_COLOR: level }, encoding: 'utf8', timeout: 8000 };

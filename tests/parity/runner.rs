@@ -27,6 +27,7 @@ mod refs;
 mod roles;
 mod scenes;
 mod scheduler;
+mod scroll_bounds;
 mod states;
 mod static_items;
 mod static_style;
@@ -64,6 +65,10 @@ const CASES: &[(&str, &str)] = &[
         "static containing blocks and style removal after mount",
     ),
     ("scroll", "overflow, content offsets and clipped wide cells"),
+    (
+        "scroll-bounds",
+        "clamped scroll offsets from content and client sizes across Unicode clipping, shrink and resize",
+    ),
     (
         "custom",
         "custom border parts, disabled edges and client bounds",
@@ -316,6 +321,7 @@ fn main() -> std::io::Result<ExitCode> {
                 "geometry" => geometry::run(),
                 "refs" => refs::run(),
                 "scheduler" => scheduler::run(),
+                "scroll-bounds" => scroll_bounds::run(),
                 "render" => frames::run(),
                 "flush" => flush::run(),
                 "exit-lifecycle" => exit_lifecycle::run(),

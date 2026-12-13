@@ -132,7 +132,7 @@ Ink 8.0.0 · [styles.js](https://unpkg.com/ink@8.0.0/build/styles.js) · [render
 | `Box.contentOffsetX` | Shift children left by a cell count. Default 0. | `content_offset_x`. Measurements stay in layout coordinates. | Mapped | [S082](observations.md#s082), [scroll](cases.md#scroll) |
 | `Box.contentOffsetY` | Shift children up by a cell count. Default 0. | `content_offset_y`. Measurements stay in layout coordinates. | Mapped | [S083](observations.md#s083), [scroll](cases.md#scroll) |
 | `Box.overflow.wide` | Clip a partial wide glyph without overwriting adjacent text. | `Frame::put` skips a cell pair that straddles the clip. | Mapped | [scroll](cases.md#scroll) |
-| `Box.scrollBounds` | The application chooses and clamps the offset using client and content sizes. | `use_box_metrics` and explicit offsets. No implicit scroll controller. | Mapped | — |
+| `Box.scrollBounds` | The application chooses and clamps the offset using client and content sizes. | `use_box_metrics` and explicit offsets. No implicit scroll controller. | Mapped | [scroll-bounds](cases.md#scroll-bounds) |
 
 ## Border presets, custom sides and colors
 
