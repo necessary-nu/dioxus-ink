@@ -21,3 +21,8 @@ test = true
 [lints.rust]
 dead_code = "deny"
 unused_variables = "deny"
+
+[[example]]
+name = "parity"
+path = "tests/parity/runner.rs"
+test = true

@@ -1,6 +1,6 @@
 schema_version 8
 
-last_sync_at 2026-12-13T13:20:20.767767Z
+last_sync_at 2026-12-13T13:33:29.665562Z
 
 rule_versions (
     {id dtui:req:elements.rsx, version 0}
@@ -48,6 +48,13 @@ impl_evidence (
         {impl_name rust, rule dtui:req:output.inline}
     ), rule_versions_seen (
         {id dtui:req:output.inline, version 0}
+    )}
+    {id parity, covered_rules (
+        dtui:req:parity.ink
+    ), covered_claims (
+        {impl_name rust, rule dtui:req:parity.ink}
+    ), rule_versions_seen (
+        {id dtui:req:parity.ink, version 0}
     )}
     {id tree, covered_rules (
         dtui:req:tree.mutations

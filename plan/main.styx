@@ -111,5 +111,13 @@ children (
             rust ([spec:dtui:req:parity.ink])
         }
         deps (input output)
+        log (
+            {
+                at 2026-12-13T13:20:49.782779Z
+                author "brendan@necessary.nu"
+                kind @status
+                text "Todo → Doing (nplan start)"
+            }
+        )
     }
 )

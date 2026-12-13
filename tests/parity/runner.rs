@@ -1,0 +1,184 @@
+mod scenes;
+
+use std::{
+    collections::BTreeMap,
+    env,
+    process::{Command, ExitCode},
+};
+
+const CASES: &[(&str, &str)] = &[
+    (
+        "components",
+        "renderToString, Box, Text, Newline, Spacer, Transform",
+    ),
+    (
+        "flex",
+        "flex grow/shrink, percentage sizes, padding, margins, gaps and alignment",
+    ),
+    (
+        "position",
+        "absolute positioning, hidden boxes, flex wrap and reverse order",
+    ),
+    ("scroll", "overflow, content offsets and clipped wide cells"),
+    (
+        "metrics",
+        "measureElement, useBoxMetrics and client dimensions",
+    ),
+    (
+        "wrap",
+        "multiline words, hard wrap, combining marks and wide glyphs",
+    ),
+    ("truncate", "start, middle and end truncation"),
+    ("borders", "border styles, sides and colors"),
+    (
+        "spans",
+        "nested text decorations, foreground and background colors",
+    ),
+    ("static", "Static, reactive children and final pipe output"),
+    (
+        "keys",
+        "useInput, usePaste, active handlers, modifiers, repeats, releases and Ctrl+C",
+    ),
+    (
+        "kitty",
+        "kittyFlags, kittyModifiers and keyboard protocol push/pop",
+    ),
+    (
+        "focus",
+        "useFocus, useFocusManager, autofocus, navigation and disabled or removed targets",
+    ),
+    (
+        "tty",
+        "render, useStdin, useWindowSize, raw mode, bracketed paste, resizes and cleanup",
+    ),
+    (
+        "inline",
+        "useCursor, scrollback, incremental rendering, rerender, clear and unmount",
+    ),
+    (
+        "alternate",
+        "alternate screen and terminal suspension/resumption",
+    ),
+    ("debug", "debug output and custom writers"),
+    (
+        "streams",
+        "useStdout, useStderr, custom streams and logging during redraw",
+    ),
+    (
+        "render",
+        "onRender, render metrics and waitUntilRenderFlush",
+    ),
+    ("clock", "useAnimation, frame limits and elapsed time"),
+    (
+        "suspense",
+        "concurrent updates and suspense fallback/resolution",
+    ),
+    ("exit", "useApp, waitUntilExit, results, errors and cleanup"),
+    (
+        "accessibility",
+        "useIsScreenReaderEnabled, visibility, labels, roles and state",
+    ),
+];
+
+// [spec:dtui:req:parity.ink]
+fn compare(transcript: &str) -> Vec<String> {
+    let mut failures = vec![];
+    let mut pending = BTreeMap::from_iter(CASES.iter().copied());
+    for line in transcript.lines() {
+        let mut fields = line.split('\t');
+        let name = fields.next().unwrap();
+        let Some(capability) = pending.remove(name) else {
+            failures.push(format!("Unexpected or repeated comparison {name}"));
+            continue;
+        };
+        match (fields.next(), fields.next(), fields.next()) {
+            (Some(reference), Some(actual), None)
+                if !["", "null", "undefined", "\"\"", "[]"].contains(&reference)
+                    && reference == actual => {}
+            (Some(reference), Some(actual), None) => failures.push(format!(
+                "{name} ({capability})\n  Ink {reference}\n  Dioxus {actual}"
+            )),
+            _ => failures.push(format!("{name} failed to produce two observations")),
+        }
+    }
+    for (name, capability) in pending {
+        failures.push(format!("Missing {name} ({capability})"));
+    }
+    failures
+}
+
+fn main() -> std::io::Result<ExitCode> {
+    if let Some(name) = env::args().nth(1) {
+        scenes::run(&name)?;
+        return Ok(ExitCode::SUCCESS);
+    }
+    let output = Command::new("node")
+        .current_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/parity"))
+        .env_remove("NO_COLOR")
+        .env("FORCE_COLOR", "1")
+        .arg("compare.mjs")
+        .arg(env::current_exe()?)
+        .arg(
+            CASES
+                .iter()
+                .map(|(_, description)| description.replace(',', ""))
+                .collect::<Vec<_>>()
+                .join(" "),
+        )
+        .output()?;
+    let errors = String::from_utf8_lossy(&output.stderr);
+    eprint!("{}", errors.replace("\x1b[?25h", ""));
+    let failures = compare(&String::from_utf8_lossy(&output.stdout));
+    for failure in &failures {
+        eprintln!("{failure}");
+    }
+    if !output.status.success() || !failures.is_empty() {
+        eprintln!(
+            "Ink parity failed with {} discrepancies in {} cases",
+            failures.len(),
+            CASES.len()
+        );
+        return Ok(ExitCode::FAILURE);
+    }
+    println!("All {} Ink 8.0.0 comparisons passed", CASES.len());
+    Ok(ExitCode::SUCCESS)
+}
+
+// [spec:dtui:req:parity.ink/test]
+#[test]
+fn parity_rejects_gaps_and_differences() -> Result<(), String> {
+    struct Report {
+        name: &'static str,
+        errors: usize,
+    }
+    fn check_variant(name: &'static str, transcript: &str) -> Report {
+        Report {
+            name,
+            errors: compare(transcript).len(),
+        }
+    }
+    fn assert_result(Report { name, errors }: Report) -> Result<(), String> {
+        if errors != usize::from(name != "complete") {
+            return Err(format!("{name} returned {errors} discrepancies"));
+        }
+        Ok(())
+    }
+
+    let samples: String = CASES
+        .iter()
+        .map(|(name, _)| format!("{name}\t1\t1\n"))
+        .collect();
+    let (_, incomplete) = samples.split_once('\n').unwrap();
+    for (name, sample) in [
+        ("complete", samples.clone()),
+        ("missing", incomplete.to_owned()),
+        ("different", samples.replacen("\t1\n", "\t2\n", 1)),
+        ("duplicate", format!("{samples}keys\t1\t1\n")),
+        ("null", samples.replacen("1\t1", "null\tnull", 1)),
+        ("unknown", format!("{samples}extra\t1\t1\n")),
+        ("malformed", samples.replacen("1\t1", "1", 1)),
+    ] {
+        assert_result(check_variant(name, &sample))?;
+    }
+    Ok(())
+}

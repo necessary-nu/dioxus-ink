@@ -1,0 +1,560 @@
+import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { PassThrough } from 'node:stream';
+import { setTimeout as delay } from 'node:timers/promises';
+import { createElement as h, useState, useRef, useLayoutEffect, Suspense } from 'react';
+import * as ink from 'ink';
+import xterm from '@xterm/headless';
+
+const {
+    Box,
+    Text,
+    Newline,
+    Spacer,
+    Static,
+    Transform,
+    renderToString,
+    render,
+    useInput,
+    usePaste,
+    useFocus,
+    useFocusManager,
+    useApp,
+    useStdin,
+    useWindowSize,
+    useCursor,
+    useIsScreenReaderEnabled,
+    measureElement,
+    useBoxMetrics,
+    useAnimation,
+    useStdout,
+    useStderr,
+    kittyFlags,
+    kittyModifiers,
+} = ink;
+const binary = process.argv[2];
+const text = (value, props) => h(Text, props, value);
+const box = (props, ...children) => h(Box, props, ...children);
+const column = (...children) => box({ flexDirection: 'column' }, ...children);
+const rust = (name) => execFileSync(binary, [name], { encoding: 'utf8', timeout: 8000 });
+const string = (element, columns) => renderToString(element, { columns });
+const renderCases = {
+    components: () =>
+        string(
+            column(
+                box({}, h(Text, null, 'a', text('b')), h(Spacer), text('end')),
+                h(
+                    Transform,
+                    { transform: (s, i) => i + '-' + s },
+                    'line',
+                    h(Newline, { count: 2 }),
+                    'end'
+                )
+            ),
+            16
+        ),
+    flex: () =>
+        string(
+            box(
+                { paddingX: 1, gap: 1, height: 3, alignItems: 'center' },
+                box({ width: '50%', justifyContent: 'center' }, text('a')),
+                box({ marginLeft: 1, flexGrow: 1, justifyContent: 'flex-end' }, text('b'))
+            ),
+            16
+        ),
+    position: () =>
+        string(
+            box(
+                { flexDirection: 'row-reverse', flexWrap: 'wrap', gap: 1 },
+                ...['one', 'two', 'three'].map((s) => box({ width: 7 }, text(s))),
+                box({ display: 'none' }, text('hidden')),
+                box({ position: 'absolute', left: 0, top: 1 }, text('+'))
+            ),
+            16
+        ),
+    scroll: () =>
+        string(
+            box(
+                { width: 6, height: 1, overflow: 'hidden', contentOffsetX: 2, contentOffsetY: 1 },
+                box({ flexShrink: 0, width: 8, flexDirection: 'column' }, text('top\nA界bcdef'))
+            ),
+            8
+        ),
+    wrap: () =>
+        string(
+            column(
+                h(Text, null, '界 e', text('\u0301'), ' test'),
+                text('a bcdefgh\nsecond', { wrap: 'hard' })
+            ),
+            6
+        ),
+    truncate: () =>
+        string(
+            column(
+                ...['truncate-start', 'truncate-middle', 'truncate-end', 'truncate'].map((wrap) =>
+                    text('abcdefgh\n1234567', { wrap })
+                )
+            ),
+            6
+        ),
+    borders: () =>
+        string(
+            column(
+                ...[
+                    'single',
+                    'round',
+                    'double',
+                    'bold',
+                    'singleDouble',
+                    'doubleSingle',
+                    'classic',
+                    'arrow',
+                ].map((borderStyle) =>
+                    box({ borderStyle, borderColor: 'red', borderBottom: false }, text('x'))
+                )
+            ),
+            6
+        ),
+    spans: () =>
+        string(
+            h(
+                Text,
+                { color: 'red', bold: true },
+                'R',
+                text('B', { color: 'blue', underline: true, backgroundColor: 'yellow' }),
+                text('I', { italic: true, strikethrough: true, dimColor: true, inverse: true })
+            ),
+            6
+        ),
+};
+
+async function observe(element, options = {}, drive = async () => {}) {
+    const stdin = Object.assign(new PassThrough(), {
+        isTTY: true,
+        setRawMode(on) {
+            this.isRaw = on;
+        },
+    });
+    const stdout = Object.assign(new PassThrough(), { columns: 20, rows: 24, isTTY: true });
+    const stderr = new PassThrough();
+    const result = { stdin, stdout, stderr, out: '', err: '' };
+    stdout.on('data', (data) => {
+        result.out += data;
+        stdout.bytesWritten = Buffer.byteLength(result.out);
+    });
+    stderr.on('data', (data) => (result.err += data));
+    const instance = render(element, {
+        stdin,
+        stdout,
+        stderr,
+        interactive: false,
+        patchConsole: false,
+        kittyKeyboard: { mode: 'disabled' },
+        ...options,
+    });
+    try {
+        await delay(10);
+        await drive(result, instance);
+        await instance.waitUntilRenderFlush();
+    } finally {
+        instance.unmount();
+    }
+    result.exit = await instance.waitUntilExit();
+    return result;
+}
+
+async function metrics() {
+    let element;
+    function Measured() {
+        const ref = useRef(null);
+        const b = useBoxMetrics(ref);
+        useLayoutEffect(() => {
+            element = measureElement(ref.current);
+        });
+        return column(
+            box(
+                { ref, marginLeft: 1, borderStyle: 'single', width: '50%', paddingX: 1 },
+                text('box')
+            ),
+            text([b.width, b.height, b.clientWidth, b.clientHeight].join(' '))
+        );
+    }
+    const result = await observe(h(Measured));
+    const { x, y, width, height, clientWidth, clientHeight } = element;
+    return (
+        [x, y, width, height, clientWidth, clientHeight].join(' ') + '\n' + result.out.slice(0, -1)
+    );
+}
+
+async function keys() {
+    let log = '';
+    function Keys() {
+        useInput(() => (log += 'inactive'), { isActive: false });
+        useInput((s, key) => {
+            const kind = key.eventType ?? 'press';
+            log +=
+                s +
+                ' ' +
+                kind[0].toUpperCase() +
+                kind.slice(1) +
+                ' ' +
+                key.ctrl +
+                ' ' +
+                key.shift +
+                '|';
+        });
+        usePaste((s) => (log += 'paste ' + s + '|'));
+        return null;
+    }
+    await observe(h(Keys), { exitOnCtrlC: false }, async ({ stdin }) => {
+        for (const seq of [
+            'A',
+            '\x03',
+            '\x1b[97;' + (1 + kittyModifiers.ctrl) + ':2u',
+            '\x1b[97;1:3u',
+            '\x1b[200~xy\nz\x1b[201~',
+        ]) {
+            stdin.write(seq);
+            await delay(10);
+        }
+    });
+    return log;
+}
+
+async function focus() {
+    let trace = '',
+        current;
+    function Last() {
+        useFocus({ id: 'c' });
+        return null;
+    }
+    function Fields() {
+        const [visible, show] = useState(true);
+        const manager = useFocusManager();
+        current = manager.activeId ?? '-';
+        useFocus({ id: 'a', autoFocus: true });
+        useFocus({ id: 'b', isActive: false });
+        useInput((s) => {
+            if (s === 'd') manager.disableFocus();
+            if (s === 'e') manager.enableFocus();
+            if (s === 'a') manager.focus('a');
+            if (s === 'x') show(false);
+        });
+        return visible ? h(Last) : null;
+    }
+    await observe(h(Fields), {}, async ({ stdin }) => {
+        trace += current;
+        for (const key of ['\t', '\x1b[Z', 'd', '\t', 'e', '\x1b[Z', '\t', 'x', 'a']) {
+            stdin.write(key);
+            await delay(10);
+            trace += current;
+        }
+    });
+    return trace;
+}
+
+function Accessible() {
+    const reader = useIsScreenReaderEnabled();
+    return box(
+        { 'aria-role': 'checkbox', 'aria-state': { checked: true } },
+        text('✓', { 'aria-label': 'accept' }),
+        text('extra', { 'aria-hidden': reader })
+    );
+}
+
+async function jobs(name) {
+    let app;
+    function Jobs({ count, revision = count }) {
+        app = useApp();
+        const { setCursorPosition } = useCursor();
+        setCursorPosition({ x: 2, y: 0 });
+        return column(
+            h(Static, { items: Array.from({ length: count }, (_, i) => i) }, (i) =>
+                text('job' + i, { key: i })
+            ),
+            text('count=' + revision)
+        );
+    }
+    const options = {
+        interactive: ['inline', 'alternate', 'kitty'].includes(name),
+        alternateScreen: name === 'alternate',
+        debug: name === 'debug',
+        incrementalRendering: true,
+        maxFps: 1000,
+    };
+    if (name === 'kitty')
+        options.kittyKeyboard = {
+            mode: 'enabled',
+            flags: ['disambiguateEscapeCodes', 'reportEventTypes', 'reportAllKeysAsEscapeCodes'],
+        };
+    const checkpoint = (state) => {
+        if (['inline', 'alternate'].includes(name)) state.out += '\0';
+    };
+    const result = await observe(h(Jobs, { count: 1 }), options, async (streams, instance) => {
+        await instance.waitUntilRenderFlush();
+        checkpoint(streams);
+        if (name === 'inline') {
+            instance.clear();
+            checkpoint(streams);
+            instance.rerender(h(Jobs, { count: 1 }));
+            await instance.waitUntilRenderFlush();
+        }
+        if (name === 'alternate') await app.suspendTerminal(async () => checkpoint(streams));
+        checkpoint(streams);
+        if (name === 'inline') {
+            instance.rerender(h(Jobs, { count: 1, revision: 0 }));
+            await instance.waitUntilRenderFlush();
+            checkpoint(streams);
+        }
+        instance.rerender(h(Jobs, { count: 2 }));
+        await instance.waitUntilRenderFlush();
+        checkpoint(streams);
+    });
+    return result.out;
+}
+
+async function clock() {
+    let now = 0,
+        state,
+        log = '';
+    const original = globalThis.setTimeout;
+    const time = performance.now;
+    const timers = new Map();
+    performance.now = () => now;
+    globalThis.setTimeout = (fn, ms, ...args) => {
+        if (ms !== 50) return original(fn, ms, ...args);
+        const timer = original(fn, 60000);
+        timers.set(timer, fn);
+        return timer;
+    };
+    function Clock() {
+        state = useAnimation({ interval: 50 });
+        return text(String(state.frame));
+    }
+    try {
+        await observe(h(Clock), { maxFps: 20 }, async () => {
+            for (now of [0, 50, 100, 200]) {
+                if (now > 0) {
+                    const [timer, fn] = [...timers].at(-1);
+                    clearTimeout(timer);
+                    fn();
+                    await delay(10);
+                }
+                log += [state.frame, state.time, state.delta].join(':') + '\n';
+            }
+        });
+    } finally {
+        performance.now = time;
+        globalThis.setTimeout = original;
+        for (const timer of timers.keys()) clearTimeout(timer);
+    }
+    return log;
+}
+
+async function streams() {
+    let log, error;
+    function Logging() {
+        log = useStdout().write;
+        error = useStderr().write;
+        return text('live');
+    }
+    const result = await observe(h(Logging), { patchConsole: true }, async () => {
+        log('notice\n');
+        error('warning\n');
+    });
+    return result.err + result.out;
+}
+
+async function renderMetrics() {
+    let stream, callback;
+    function Monitor() {
+        stream = useStdout().stdout;
+        return text('live');
+    }
+    await observe(
+        h(Monitor),
+        {
+            interactive: true,
+            onRender: ({ renderTime }) => {
+                callback ??=
+                    Number.isFinite(renderTime) && renderTime >= 0 && stream.bytesWritten > 0;
+            },
+        },
+        async ({ out }) => {
+            if (!out.includes('live')) throw Error('missing first frame');
+            if (!callback) throw Error('onRender did not follow the write');
+        }
+    );
+    return String(callback);
+}
+
+async function exits() {
+    let trace = '';
+    for (const result of [7, new Error('cancelled')]) {
+        let finish;
+        function Exit() {
+            finish = useApp().exit;
+            return text('live');
+        }
+        let streams;
+        let outcome;
+        try {
+            const finished = await observe(h(Exit), { interactive: true }, async (state) => {
+                streams = state;
+                finish(result);
+            });
+            outcome = finished.exit;
+        } catch (error) {
+            outcome = error.message;
+        }
+        trace += outcome + ' ' + streams.out.includes('\x1b[?25h') + '\n';
+    }
+    return trace;
+}
+
+async function suspense() {
+    let ready = false;
+    const { promise, resolve } = Promise.withResolvers();
+    function Delayed() {
+        if (!ready) throw promise;
+        return text('resolved');
+    }
+    const view = h(Suspense, { fallback: text('pending') }, h(Delayed));
+    const observations = [];
+    await observe(view, { concurrent: true, interactive: true }, async (state, instance) => {
+        await instance.waitUntilRenderFlush();
+        if (state.out.includes('pending')) observations.push('pending');
+        ready = true;
+        resolve();
+        for (let i = 0; i < 100 && !state.out.includes('resolved'); i++) await delay(10);
+        if (state.out.includes('resolved')) observations.push('resolved');
+    });
+    return observations.join('\n') + '\n';
+}
+
+function Interactive() {
+    const { columns } = useWindowSize();
+    const [label, setLabel] = useState('ready');
+    const { exit } = useApp();
+    const { isRawModeSupported } = useStdin();
+    useInput((s, key) => {
+        if (key.return) setLabel('enter');
+        if (s === 'a' && key.ctrl) setLabel(key.eventType);
+        if (s === 'q') exit();
+    });
+    usePaste(setLabel);
+    return text((isRawModeSupported ? label : 'no raw') + '-' + columns);
+}
+
+async function terminal(chunks, cols = 20) {
+    const term = new xterm.Terminal({
+        cols,
+        rows: cols === 40 ? 10 : 24,
+        allowProposedApi: true,
+        convertEol: true,
+    });
+    const states = [];
+    let visible = true;
+    for (const [i, chunk] of chunks.entries()) {
+        if (cols === 40 && i === chunks.length - 2) term.resize(32, 10);
+        await new Promise((resolve) => term.write(chunk, resolve));
+        for (const match of chunk.matchAll(/\x1b\[\?25([lh])/g)) visible = match[1] === 'h';
+        const screen = term.buffer.active;
+        const lines = [];
+        for (let y = 0; y < screen.length; y++) {
+            const line = screen.getLine(y);
+            const cells = [];
+            for (let x = 0; x < term.cols; x++) {
+                const c = line.getCell(x);
+                const flags = [
+                    c.isBold(),
+                    c.isDim(),
+                    c.isItalic(),
+                    c.isUnderline(),
+                    c.isInverse(),
+                    c.isStrikethrough(),
+                ].map(Number);
+                if ((c.getChars() && c.getChars() !== ' ') || !c.isBgDefault()) {
+                    cells.push([x, c.getChars(), c.getFgColor(), c.getBgColor(), ...flags]);
+                }
+            }
+            if (cells.length) lines.push([y, cells]);
+        }
+        const modes = term.modes;
+        states.push({
+            lines,
+            buffer: screen.type,
+            paste: modes.bracketedPasteMode,
+            cursor: [screen.cursorX, screen.cursorY, visible],
+        });
+    }
+    term.dispose();
+    return states;
+}
+
+async function tty(command) {
+    const chunks = JSON.parse(
+        execFileSync('python3', ['terminal.py', ...command], { encoding: 'utf8', timeout: 15000 })
+    );
+    return terminal(chunks, 40);
+}
+
+function emit(name, reference, actual) {
+    process.stdout.write(
+        [name, JSON.stringify(reference), JSON.stringify(actual)].join('\t') + '\n'
+    );
+}
+
+async function compare() {
+    const catalog = process.argv[3].split(' ');
+    for (const name of Object.keys(ink)) {
+        if (!catalog.includes(name)) throw Error('Unmapped Ink export ' + name);
+    }
+    const pkg = JSON.parse(readFileSync('node_modules/ink/package.json', 'utf8'));
+    if (pkg.version !== '8.0.0') throw Error('Expected Ink 8.0.0');
+    for (const [name, fixture] of Object.entries(renderCases)) {
+        const styled = ['borders', 'spans'].includes(name);
+        const render = async (s) => (styled ? terminal([s]) : s.normalize('NFC'));
+        emit(name, await render(fixture()), await render(rust(name)));
+    }
+    for (const fn of [metrics, keys, focus, clock]) emit(fn.name, await fn(), rust(fn.name));
+    emit(
+        'accessibility',
+        (await observe(h(Accessible), { isScreenReaderEnabled: true })).out,
+        rust('accessibility')
+    );
+    for (const name of ['static', 'debug', 'inline', 'alternate', 'kitty']) {
+        const analyze = async (bytes) => {
+            if (name === 'kitty') {
+                const expected =
+                    kittyFlags.disambiguateEscapeCodes |
+                    kittyFlags.reportEventTypes |
+                    kittyFlags.reportAllKeysAsEscapeCodes;
+                if (!bytes.includes('\x1b[>' + expected + 'u') || !bytes.includes('\x1b[<u'))
+                    throw Error('missing Kitty push/pop');
+                return bytes.match(/\x1b\[[<>]\d*u/g);
+            }
+            if (name === 'static' || name === 'debug') return bytes;
+            if (name === 'inline' && bytes.split('\0')[3].includes('count='))
+                throw Error('repeated incremental prefix');
+            return [
+                await terminal(bytes.split('\0')),
+                (bytes.match(/job0/g) ?? []).length,
+                bytes.includes('\x1b[?25h'),
+            ];
+        };
+        emit(name, await analyze(await jobs(name)), await analyze(rust(name)));
+    }
+    emit('streams', await streams(), rust('streams'));
+    emit('render', await renderMetrics(), rust('render'));
+    emit('exit', await exits(), rust('exit'));
+    emit('suspense', await suspense(), rust('suspense'));
+    emit('tty', await tty([process.execPath, 'compare.mjs', 'tty']), await tty([binary, 'tty']));
+}
+
+if (binary === 'tty') {
+    const app = render(h(Interactive), { interactive: true, kittyKeyboard: { mode: 'disabled' } });
+    await app.waitUntilExit();
+} else {
+    await compare();
+}

@@ -18,7 +18,7 @@ use std::{
 #[derive(Default)]
 struct Requests {
     cursor: Option<(usize, usize)>,
-    logs: Vec<String>,
+    logs: Vec<(bool, String)>,
     exit: Option<io::Result<i32>>,
 }
 
@@ -47,7 +47,11 @@ impl App {
     }
 
     pub fn log(mut self, message: impl Into<String>) {
-        self.requests.write().logs.push(message.into());
+        self.requests.write().logs.push((false, message.into()));
+    }
+
+    pub fn log_error(mut self, message: impl Into<String>) {
+        self.requests.write().logs.push((true, message.into()));
     }
 }
 
@@ -113,6 +117,7 @@ pub struct Renderer<W: Write> {
     pub frame: Frame,
     app: App,
     output: Output<W>,
+    stderr: Box<dyn Write>,
 }
 
 impl<W: Write> Renderer<W> {
@@ -127,19 +132,32 @@ impl<W: Write> Renderer<W> {
             app,
             frame: Frame::default(),
             output: Output::new(writer, options)?,
+            stderr: Box::new(io::stderr()),
         };
         renderer.render()?;
         Ok(renderer)
     }
 
+    pub fn set_stderr(&mut self, writer: impl Write + 'static) {
+        self.stderr = Box::new(writer);
+    }
+
     pub fn render(&mut self) -> io::Result<()> {
         self.dom.render_immediate(&mut self.tree);
         let mut requests = self.app.requests.write();
-        for message in requests.logs.drain(..) {
-            self.output.log(&message)?;
+        for (error, message) in requests.logs.drain(..) {
+            if error {
+                self.output.clear()?;
+                writeln!(self.stderr, "{message}")?;
+                self.stderr.flush()?;
+            } else {
+                self.output.log(&message)?;
+            }
         }
         let cursor = requests.cursor;
         drop(requests);
+        self.output
+            .set_paste(crate::input::paste_active(&self.dom))?;
         self.frame = self.output.draw(&self.tree, cursor)?;
         let metrics = self
             .frame

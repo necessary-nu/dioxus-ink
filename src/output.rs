@@ -20,6 +20,7 @@ pub struct Options {
     pub kitty_keyboard: bool,
     pub exit_on_ctrl_c: bool,
     pub max_fps: u32,
+    pub on_render: Option<fn(std::time::Duration)>,
 }
 
 impl Default for Options {
@@ -35,6 +36,7 @@ impl Default for Options {
             kitty_keyboard: false,
             exit_on_ctrl_c: true,
             max_fps: 30,
+            on_render: None,
         }
     }
 }
@@ -149,6 +151,7 @@ pub struct Output<W: Write> {
     cursor: Option<(usize, usize)>,
     active: bool,
     history: String,
+    paste: bool,
 }
 
 // [spec:dtui:req:output.inline]
@@ -163,6 +166,7 @@ impl<W: Write> Output<W> {
             cursor: None,
             active: false,
             history: String::new(),
+            paste: false,
         };
         output.resume()?;
         Ok(output)
@@ -177,7 +181,7 @@ impl<W: Write> Output<W> {
             if self.options.alternate_screen {
                 self.writer.write_all(b"\x1b[?1049h")?;
             }
-            self.writer.write_all(b"\x1b[?25l\x1b[?2004h")?;
+            self.writer.write_all(b"\x1b[?25l")?;
             if self.options.kitty_keyboard {
                 self.writer.write_all(b"\x1b[>11u")?;
             }
@@ -186,6 +190,18 @@ impl<W: Write> Output<W> {
             }
         }
         self.writer.flush()
+    }
+
+    pub(crate) fn set_paste(&mut self, enabled: bool) -> io::Result<()> {
+        if self.options.interactive && self.paste != enabled {
+            self.writer.write_all(if enabled {
+                b"\x1b[?2004h"
+            } else {
+                b"\x1b[?2004l"
+            })?;
+            self.paste = enabled;
+        }
+        Ok(())
     }
 
     pub fn resize(&mut self, columns: usize, rows: usize) -> io::Result<()> {
@@ -201,6 +217,9 @@ impl<W: Write> Output<W> {
 
     fn erase(&mut self, out: &mut String) {
         if self.options.interactive && !self.options.debug && !self.live.is_empty() {
+            if self.cursor.is_some() {
+                out.push_str("\x1b[?25l");
+            }
             move_to(out, self.cursor_row, 0, 0);
             for i in 0..self.live.len() {
                 if i > 0 {
@@ -242,6 +261,7 @@ impl<W: Write> Output<W> {
         if !self.active {
             return Err(io::Error::other("output suspended"));
         }
+        let start = std::time::Instant::now();
         let opts = self.options;
         let styled = opts.interactive && !opts.screen_reader;
         let frame = tree.layout(
@@ -271,7 +291,11 @@ impl<W: Write> Output<W> {
                 permanent.push_str(if opts.interactive { "\r\n" } else { "\n" });
             }
         }
+        let duration = start.elapsed();
         self.present(live, cursor, &permanent)?;
+        if let Some(callback) = opts.on_render {
+            callback(duration);
+        }
         self.seen.retain(|&id| tree.get(id).is_some());
         self.seen
             .extend(pending.into_iter().flat_map(|(_, ids)| ids));
@@ -286,27 +310,31 @@ impl<W: Write> Output<W> {
     ) -> io::Result<()> {
         let mut out = String::new();
         let same = self.live == lines && self.cursor == cursor;
-        if !permanent.is_empty() {
-            self.erase(&mut out);
-            out.push_str(permanent);
-        }
         if self.options.debug {
-            for line in &lines {
-                out.push_str(line);
-                out.push_str(if self.options.interactive {
-                    "\r\n"
-                } else {
-                    "\n"
-                });
+            self.history.push_str(permanent);
+            if !same || !permanent.is_empty() {
+                let snapshot = self.history.clone() + &lines.join("\n");
+                // Static commits and the ensuing live render are both visible in debug output.
+                if !permanent.is_empty() {
+                    out.push_str(&snapshot);
+                }
+                out.push_str(&snapshot);
             }
-        } else if self.options.interactive && (!permanent.is_empty() || !same) {
-            self.redraw(&mut out, &lines, cursor);
+        } else {
+            if !permanent.is_empty() {
+                self.erase(&mut out);
+                out.push_str(permanent);
+                if self.options.alternate_screen {
+                    self.history.push_str(permanent);
+                }
+            }
+            if self.options.interactive && (!permanent.is_empty() || !same) {
+                self.redraw(&mut out, &lines, cursor);
+            }
         }
         self.writer.write_all(out.as_bytes())?;
         self.writer.flush()?;
-        if self.options.alternate_screen {
-            self.history.push_str(permanent);
-        }
+
         self.live = lines;
         self.cursor = cursor;
         Ok(())
@@ -338,6 +366,13 @@ impl<W: Write> Output<W> {
             move_to(out, self.cursor_row, y, x);
             self.cursor_row = y;
             out.push_str("\x1b[?25h");
+        } else if !lines.is_empty()
+            && lines.len() < self.options.rows
+            && !self.options.screen_reader
+        {
+            move_to(out, self.cursor_row, lines.len() - 1, 0);
+            out.push_str("\r\n");
+            self.cursor_row = lines.len();
         }
     }
 
@@ -352,15 +387,24 @@ impl<W: Write> Output<W> {
         }
         self.active = false;
         let mut out = String::new();
+        if self.options.debug {
+            out.push_str(&self.history);
+            out.push_str(&self.live.join("\n"));
+            out.push('\n');
+        }
         if self.options.interactive {
-            if !self.live.is_empty() && !self.options.debug {
+            if self.cursor_row < self.live.len() && !self.options.debug {
                 move_to(&mut out, self.cursor_row, self.live.len() - 1, 0);
                 out.push_str("\r\n");
             }
             if self.options.kitty_keyboard {
                 out.push_str("\x1b[<u");
             }
-            out.push_str("\x1b[?2004l\x1b[?25h");
+            if self.paste {
+                out.push_str("\x1b[?2004l");
+                self.paste = false;
+            }
+            out.push_str("\x1b[?25h");
             if self.options.alternate_screen {
                 out.push_str("\x1b[?1049l");
             }
@@ -389,6 +433,7 @@ mod tests {
     fn progress() -> Element {
         let mut count = use_signal(|| 1);
         use_input(true, move |_| count += 1);
+        use_paste(true, move |s| count += s.lines().count() as i32);
         let (width, _) = use_window_size();
         rsx! {
             permanent {

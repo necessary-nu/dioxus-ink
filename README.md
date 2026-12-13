@@ -81,3 +81,39 @@ scrollback, cursor state, focus, callbacks, and exit results. Include a
 pseudo-terminal for interactive behavior and a pipe for non-interactive output.
 Track differences explicitly, including any behavior tied to React or Node.js
 that needs a Dioxus equivalent.
+
+## Run the Ink comparisons
+
+The [case list](tests/parity/runner.rs) pairs the [Dioxus scenes](tests/parity/scenes.rs)
+with [Ink programs](tests/parity/compare.mjs). On a Unix host with Python 3,
+Node.js 22 or newer and npm, run the following from the repository root.
+
+```sh
+npm ci --prefix tests/parity --ignore-scripts
+cargo run --locked --example parity
+```
+
+The comparison runs separately from `cargo test`. The latter tests the Rust
+renderer and verifies that the comparison rejects missing cases, duplicates,
+absent values and differences. The full command also checks the installed Ink
+version and the case list against Ink's runtime exports.
+
+| Cases | Observations |
+| --- | --- |
+| `components`, `flex`, `position`, `scroll`, `metrics` | Fixed-width strings, clipped cells, element and client sizes |
+| `wrap`, `truncate`, `spans`, `borders` | Line breaks, Unicode text, colors, decorations and border cells |
+| `keys`, `kitty`, `focus`, `tty` | Handler order, mode changes, focus IDs, paste, resize and raw mode restoration |
+| `static`, `inline`, `alternate`, `debug` | Pipe output, permanent items, live rows, incremental writes, cursor and screen state through clear and suspension |
+| `streams`, `render`, `clock`, `suspense`, `exit` | Log streams, callback timing, animation ticks, fallback and resolution, exit results and errors |
+| `accessibility` | Spoken text with labels, roles, state and hidden content |
+
+The [PTY driver](tests/parity/terminal.py) sends both programs the same terminal
+events. The runner compares terminal state with xterm.js, normalizes plain
+Unicode strings to NFC, and compares pipe output exactly. It checks that the
+render callback follows the write and reports a finite duration. Wall-clock
+durations vary by machine.
+
+These are representative comparisons. The suite does not exhaust every style
+combination, terminal emulator or concurrent scheduling order. Rust apps route
+logs through `use_app().log` and `log_error` explicitly. Custom hosts supply
+decoded events and own raw mode while `run` handles terminal input directly.
