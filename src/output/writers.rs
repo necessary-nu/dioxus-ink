@@ -12,6 +12,10 @@ impl<W: Write> Output<W> {
         let mut out = String::new();
         if self.options.debug && !self.options.interactive {
             self.kitty.pop(&mut out);
+            if self.paste {
+                out.push_str("\x1b[?2004l");
+                self.paste = false;
+            }
             out.push('\n');
         } else if self.options.interactive {
             if self.cursor_row < self.live.len()
@@ -34,6 +38,10 @@ impl<W: Write> Output<W> {
             }
         } else {
             self.kitty.pop(&mut out);
+            if self.paste {
+                out.push_str("\x1b[?2004l");
+                self.paste = false;
+            }
             if !self.live.is_empty() {
                 out.push_str(&self.live.join("\n"));
                 out.push('\n');

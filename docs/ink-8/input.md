@@ -73,10 +73,10 @@ Ink 8.0.0 · [hooks/use-paste.js](https://unpkg.com/ink@8.0.0/build/hooks/use-pa
 | --- | --- | --- | --- | --- |
 | `usePaste` | Separate bracketed paste from ordinary keyboard input. | `use_paste`(active, handler). | Mapped | [keys](cases.md#keys), [tty](cases.md#tty) |
 | `usePaste.handler` | Receive the entire payload including embedded newlines as one string. | `Input::Paste`(String) delivered to active paste callbacks. | Mapped | [keys](cases.md#keys), [tty](cases.md#tty) |
-| `usePaste.isActive` | Default true. Only active listeners request raw and bracketed modes. | Required active flag. `paste_active` gates bracketed mode while interactive. | Partial | — |
-| `usePaste.lifecycle` | Enable on the first subscriber, disable on the last and restore after suspension. | Renderer checks active subscribers on each render and Output toggles the terminal mode. | Mapped | — |
-| `usePaste.fragments` | Collect a paste across reads. Treat control sequences inside it as literal text. | Terminal library handles framing. The host interface takes completed payloads. | Partial | — |
-| `usePaste.fallback` | If no paste handler listens, route bracketed text through the input channel. | dispatch drops Paste when no paste listener matches. | Missing | — |
+| `usePaste.isActive` | Default true. Only active listeners request raw and bracketed modes. | `InputOptions` defaults to active; `use_paste` accepts `bool` or `InputOptions`, balances raw mode via `use_stdin` and toggles bracketed mode while active on a TTY. | Mapped | [paste](cases.md#paste) |
+| `usePaste.lifecycle` | Enable on the first subscriber, disable on the last and restore after suspension. | `Output::set_paste` enables `\x1b[?2004h` on TTY stdout for the first active subscriber, disables `\x1b[?2004l` on the last or unmount, and suspends/restores both raw and bracketed modes. | Mapped | [paste](cases.md#paste) |
+| `usePaste.fragments` | Collect a paste across reads. Treat control sequences inside it as literal text. | `InputParser` buffers fragmented `\x1b[200~`/`\x1b[201~` markers across reads without triggering the 20 ms escape flush and preserves embedded controls literally. | Mapped | [paste](cases.md#paste) |
+| `usePaste.fallback` | If no paste handler listens, route bracketed text through the input channel. | `resolve_event` and `FocusManager::dispatch` decode unhandled `Input::Paste` payloads through `decode_key` for Ctrl+C exit, focus navigation and `use_input`. | Mapped | [paste](cases.md#paste) |
 
 ## Focus and traversal
 

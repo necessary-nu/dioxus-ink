@@ -22,6 +22,7 @@ mod kitty_events;
 mod kitty_mode;
 mod labels;
 mod links;
+mod paste;
 mod raw;
 mod reader_live;
 mod reader_order;
@@ -153,6 +154,10 @@ const CASES: &[(&str, &str)] = &[
     (
         "input-listeners",
         "active input filtering, nested subscription order, reactivation, callback replacement and raw mode balance",
+    ),
+    (
+        "paste",
+        "usePaste default active state, raw and bracketed mode lifecycle, fragmented paste markers, embedded controls and fallback to useInput",
     ),
     (
         "kitty",
@@ -343,6 +348,7 @@ fn main() -> std::io::Result<ExitCode> {
                 "kitty-mode" => kitty_mode::run(),
                 "kitty-events" => kitty_events::run(),
                 "input-listeners" => input_listeners::run(),
+                "paste" => paste::run(),
                 "writers" => writers::run(),
                 "buffers" => alternate::run(),
                 "sync" => sync::run(),

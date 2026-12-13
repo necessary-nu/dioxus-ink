@@ -11,7 +11,7 @@ pub(crate) use keypress::{DecodedEvent, decode_event, decode_key};
 pub use kitty::{
     KITTY_QUERY_TIMEOUT, KittyFlags, KittyKeyboardMode, KittyKeyboardOptions, KittyModifiers,
 };
-pub use listeners::{InputOptions, use_input, use_input_with_text};
+pub use listeners::{InputOptions, use_input, use_input_with_text, use_paste};
 pub(crate) use parser::{InputParser, PENDING_ESCAPE_DELAY};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -158,6 +158,10 @@ impl FocusManager {
     }
 
     fn dispatch(&self, event: Input) {
+        let event = match event {
+            Input::Paste(text) if !self.0.listeners.has_paste() => Input::Key(decode_key(&text)),
+            other => other,
+        };
         if let Input::Key(k) = &event {
             self.0.focus.handle_key(k);
         }
@@ -175,11 +179,6 @@ impl FocusManager {
     }
 }
 
-pub fn use_paste(active: bool, handler: impl FnMut(String) + 'static) {
-    let callback = use_callback(handler);
-    listeners::use_paste_subscription(active, callback);
-}
-
 pub(crate) fn input_active(dom: &VirtualDom) -> bool {
     dom.in_scope(ScopeId::ROOT, try_consume_context::<FocusManager>)
         .is_some_and(|manager| manager.0.listeners.has_any())
@@ -188,6 +187,14 @@ pub(crate) fn input_active(dom: &VirtualDom) -> bool {
 pub(crate) fn paste_active(dom: &VirtualDom) -> bool {
     dom.in_scope(ScopeId::ROOT, try_consume_context::<FocusManager>)
         .is_some_and(|manager| manager.0.listeners.has_paste())
+}
+
+// [spec:dtui:req:ink.input.paste]
+pub(crate) fn resolve_event(dom: &VirtualDom, event: Input) -> Input {
+    match event {
+        Input::Paste(text) if !paste_active(dom) => Input::Key(decode_key(&text)),
+        other => other,
+    }
 }
 
 pub(crate) fn finish_commit(dom: &VirtualDom) {
@@ -351,5 +358,37 @@ mod tests {
         assert!(manager.focused_id().is_none());
         manager.focus_previous();
         assert_eq!(manager.focused_id().as_deref(), Some("d"));
+    }
+
+    #[test]
+    fn direct_dispatch_routes_unhandled_paste_to_input() {
+        fn keys_only() -> Element {
+            let _ = use_focus(FocusOptions::default().id("first").auto_focus(true));
+            let _ = use_focus(FocusOptions::default().id("second"));
+            let log = consume_context::<Log>();
+            use_input_with_text(InputOptions::default(), move |text, key| {
+                log.0.borrow_mut().push(format!("{text:?}:{:?}", key.code));
+            });
+            rsx! {}
+        }
+        let log = Log::default();
+        let mut dom = VirtualDom::new(keys_only);
+        dom.provide_root_context(log.clone());
+        let mut tree = TerminalTree::default();
+        dom.rebuild(&mut tree);
+        let manager = dom.in_scope(ScopeId::ROOT, consume_context::<FocusManager>);
+        dispatch_input(&mut dom, Input::Paste("hi\nthere".into()));
+        dispatch_input(&mut dom, Input::Paste("\t".into()));
+        assert_eq!(manager.focused_id().as_deref(), Some("second"));
+        dispatch_input(&mut dom, Input::Paste("\x1b".into()));
+        assert!(manager.focused_id().is_none());
+        assert_eq!(
+            log.0.take(),
+            vec![
+                "\"hi\\nthere\":Text(\"hi\\nthere\")",
+                "\"\":Tab",
+                "\"\":Escape",
+            ]
+        );
     }
 }

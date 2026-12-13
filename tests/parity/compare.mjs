@@ -39,6 +39,7 @@ import { kittyMode } from './kitty_mode.mjs';
 import { kittyEvents } from './kitty_events.mjs';
 import { inputListeners } from './input_listeners.mjs';
 import { scrollBounds } from './scroll_bounds.mjs';
+import { paste } from './paste.mjs';
 
 const {
     Spacer,
@@ -748,6 +749,7 @@ async function compare() {
     emit('kitty-mode', ...(await kittyMode(controlledClock, binary)));
     emit('kitty-events', await kittyEvents(observe), rust('kitty-events'));
     emit('input-listeners', await inputListeners(observe), rust('input-listeners'));
+    emit('paste', await paste(observe, controlledClock), rust('paste'));
     emit('tty', await tty([process.execPath, 'compare.mjs', 'tty']), await tty([binary, 'tty']));
 }
 

@@ -227,7 +227,9 @@ impl<W: Write> Renderer<W> {
         debug_commit: bool,
         settle_pending: bool,
     ) -> io::Result<bool> {
-        self.stdin.settle()?;
+        if self.stdin.settle()? {
+            self.input_decoder.reset();
+        }
         let messages = self.app.requests.peek().logs.take();
         let cursor = self.app.cursor.write().commit(&self.dom);
         let logged = messages.iter().any(|message| {
@@ -282,6 +284,7 @@ impl<W: Write> Renderer<W> {
         if self.exit.is_started() {
             return Ok(());
         }
+        let input = crate::input::resolve_event(&self.dom, input);
         if self.output.options.exit_on_ctrl_c && matches!(&input, Input::Key(k) if k.is_ctrl_c()) {
             self.app.exit_empty();
         } else if self.app.concurrent.peek().is_mounted() {
@@ -364,8 +367,15 @@ impl<W: Write> Renderer<W> {
 
     pub fn suspend<T>(&mut self, action: impl FnOnce() -> T) -> io::Result<T> {
         self.input_decoder.reset();
+        let interactive = self.output.options.interactive;
         self.output.suspend()?;
+        if interactive {
+            self.stdin.close()?;
+        }
         let result = action();
+        if interactive {
+            self.stdin.resume()?;
+        }
         self.output.resume()?;
         self.render()?;
         Ok(result)

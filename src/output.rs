@@ -236,14 +236,16 @@ impl<W: Write> Output<W> {
         self.try_flush()
     }
 
+    // [spec:dtui:req:ink.input.paste]
     pub(crate) fn set_paste(&mut self, enabled: bool) -> io::Result<()> {
-        if self.options.interactive && self.paste != enabled {
+        if self.active && self.options.stdout_is_tty && self.paste != enabled {
             self.writer.write_all(if enabled {
                 b"\x1b[?2004h"
             } else {
                 b"\x1b[?2004l"
             })?;
             self.paste = enabled;
+            self.try_flush()?;
         }
         Ok(())
     }
@@ -668,8 +670,12 @@ mod tests {
     #[test]
     fn pipe_writes_permanent_rows_then_final_frame() {
         let mut bytes = vec![];
-        let mut renderer =
-            Renderer::mount(VirtualDom::new(progress), &mut bytes, Options::default()).unwrap();
+        let mut renderer = Renderer::mount(
+            VirtualDom::new(progress),
+            &mut bytes,
+            Options::for_output(false),
+        )
+        .unwrap();
         renderer
             .input(Input::Key(Key::press(KeyCode::Tab)))
             .unwrap();
@@ -914,7 +920,7 @@ mod tests {
         }
         let mut bytes = vec![];
         let mut renderer =
-            Renderer::mount(VirtualDom::new(app), &mut bytes, Options::default()).unwrap();
+            Renderer::mount(VirtualDom::new(app), &mut bytes, Options::for_output(false)).unwrap();
         renderer.tick(Duration::from_millis(100)).unwrap();
         renderer.input(Input::Paste("saved".into())).unwrap();
         assert!(renderer.exited());

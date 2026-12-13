@@ -1,4 +1,4 @@
-use super::{FocusManager, Key, use_focus_manager};
+use super::{Key, use_focus_manager};
 use crate::runtime::use_stdin;
 use dioxus_core::prelude::*;
 use std::{
@@ -140,26 +140,7 @@ struct HookState {
     raw_requested: bool,
 }
 
-pub(super) fn use_paste_subscription(active: bool, callback: Callback<String>) -> FocusManager {
-    let manager = use_focus_manager();
-    let token = use_hook(|| manager.0.listeners.next_token());
-    let cleanup = manager.clone();
-    use_drop(move || {
-        cleanup.0.listeners.remove(token);
-    });
-    let scope = dioxus_vdom::current_scope_id();
-    manager
-        .0
-        .listeners
-        .sync(token, scope, active, Target::Paste(callback));
-    manager
-}
-
-// [spec:dtui:req:ink.input.keys]
-// [spec:dtui:req:ink.input.listeners]
-pub fn use_input(options: impl Into<InputOptions>, handler: impl FnMut(Key) + 'static) {
-    let options = options.into();
-    let callback = use_callback(handler);
+fn use_listener(options: InputOptions, target: Target) {
     let manager = use_focus_manager();
     let stdin = use_stdin();
     let state = use_hook(|| {
@@ -179,7 +160,7 @@ pub fn use_input(options: impl Into<InputOptions>, handler: impl FnMut(Key) + 's
     manager
         .0
         .listeners
-        .sync(token, scope, options.active, Target::Key(callback));
+        .sync(token, scope, options.active, target);
 
     let mut hook = state.borrow_mut();
     let want_raw = options.active && stdin.is_raw_mode_supported();
@@ -191,6 +172,19 @@ pub fn use_input(options: impl Into<InputOptions>, handler: impl FnMut(Key) + 's
         let _ = stdin.set_raw_mode(false);
         hook.raw_requested = false;
     }
+}
+
+// [spec:dtui:req:ink.input.paste]
+pub fn use_paste(options: impl Into<InputOptions>, handler: impl FnMut(String) + 'static) {
+    let callback = use_callback(handler);
+    use_listener(options.into(), Target::Paste(callback));
+}
+
+// [spec:dtui:req:ink.input.keys]
+// [spec:dtui:req:ink.input.listeners]
+pub fn use_input(options: impl Into<InputOptions>, handler: impl FnMut(Key) + 'static) {
+    let callback = use_callback(handler);
+    use_listener(options.into(), Target::Key(callback));
 }
 
 // [spec:dtui:req:ink.input.keys]

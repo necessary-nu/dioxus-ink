@@ -236,6 +236,7 @@ fn parse_keypresses(input: &str) -> (Vec<RawEvent>, String) {
 }
 
 // [spec:dtui:req:ink.input.chunks]
+// [spec:dtui:req:ink.input.paste]
 #[derive(Default)]
 pub(crate) struct InputParser {
     pending: String,

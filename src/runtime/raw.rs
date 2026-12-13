@@ -123,11 +123,19 @@ impl InputStream {
         self.0.requests.get() > 0 || !self.0.listeners.borrow().is_empty()
     }
 
-    pub(super) fn settle(&self) -> io::Result<()> {
+    pub(super) fn settle(&self) -> io::Result<bool> {
         // Defer the physical release until after reconciliation. A replacement
         // owner in the same commit can keep raw mode enabled.
-        if self.0.requests.get() == 0 {
-            self.close()?;
+        if self.0.requests.get() == 0 && self.0.raw.get() {
+            self.0.set_raw(false)?;
+            return Ok(true);
+        }
+        Ok(false)
+    }
+
+    pub(super) fn resume(&self) -> io::Result<()> {
+        if self.0.requests.get() > 0 && !self.0.raw.get() {
+            self.0.set_raw(true)?;
         }
         Ok(())
     }
