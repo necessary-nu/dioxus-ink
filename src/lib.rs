@@ -24,14 +24,16 @@ pub mod prelude {
     };
     pub use crate::output::{Options, use_static_items};
     pub use crate::runtime::{
-        BoxMetrics, BoxRef, ErrorOverview, ErrorReport, EventPriority, ExitResult, ExitValue,
-        ExitWaiter, InputStream, KeyedOutput, LayoutCleanup, LayoutEffectOutput, OutputKey,
-        OutputStream, REUSE_WARNING, RenderFlush, Renderer, Root, Session, SessionOutput,
-        SharedOutput, StackFrame, Stdin, SuspendFuture, Transition, current_update_priority,
-        discrete_updates, measure_element, render, render_with_streams, run, start_transition,
-        try_render_dom_to_string, use_animation, use_app, use_box_metrics, use_box_ref, use_cursor,
-        use_deferred_value, use_is_screen_reader_enabled, use_layout_effect, use_stderr, use_stdin,
-        use_stdin_data, use_stdout, use_transition, use_window_size,
+        BoxMetrics, BoxRef, ConsoleStream, ConsoleWriter, ErrorOverview, ErrorReport,
+        EventPriority, ExitResult, ExitValue, ExitWaiter, InputStream, KeyedOutput, LayoutCleanup,
+        LayoutEffectOutput, OutputKey, OutputStream, REUSE_WARNING, RenderFlush, Renderer, Root,
+        Session, SessionOutput, SharedOutput, StackFrame, Stdin, SuspendFuture, Transition,
+        console_debug, console_error, console_info, console_log, console_warn, console_write,
+        current_update_priority, discrete_updates, measure_element, render, render_with_streams,
+        run, start_transition, try_render_dom_to_string, use_animation, use_app, use_box_metrics,
+        use_box_ref, use_cursor, use_deferred_value, use_is_screen_reader_enabled,
+        use_layout_effect, use_stderr, use_stdin, use_stdin_data, use_stdout, use_transition,
+        use_window_size, with_console_sink,
     };
     pub use crate::{
         AriaState, BorderStyle, TextTransform,

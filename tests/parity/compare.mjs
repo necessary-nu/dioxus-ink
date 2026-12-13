@@ -25,6 +25,7 @@ import { box, column, text, string, renderCases } from './strings.mjs';
 import { borderColors, custom, insets, metrics, refs } from './boxes.mjs';
 import { depth, palette } from './colors.mjs';
 import { writers } from './writers.mjs';
+import { consoleRouting } from './console.mjs';
 import { width } from './width.mjs';
 import { geometry } from './geometry.mjs';
 import { boxObservers } from './box_observers.mjs';
@@ -715,6 +716,7 @@ async function compare() {
     emit('reader-live', ...await readerLive(observe, rust));
     emit('reader-order', ...await readerOrder(observe, rust));
     emit('writers', ...await writers(observe, terminal, rust));
+    emit('console', ...await consoleRouting(terminal, rust));
     await kitty();
     emit('buffers', ...await buffers(observe, terminal, rust));
     emit('viewport', ...await viewport(rust));

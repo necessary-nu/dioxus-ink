@@ -426,6 +426,7 @@ impl<W: Write> Renderer<W> {
         }
         self.output.cancel_kitty_probe();
         self.suspend.set_suspended(true);
+        self.console.set_suspended(true);
         if self.exit.is_started() {
             return Ok(true);
         }
@@ -433,12 +434,14 @@ impl<W: Write> Renderer<W> {
         self.input_decoder.reset();
         if let Err(error) = self.output.suspend() {
             self.suspend.set_suspended(false);
+            self.console.set_suspended(false);
             let _ = self.output.resume();
             let _ = self.output.set_paste(crate::input::paste_active(&self.dom));
             return Err(error);
         }
         if let Err(error) = self.stdin.pause() {
             self.suspend.set_suspended(false);
+            self.console.set_suspended(false);
             let _ = self.stdin.resume();
             let _ = self.output.resume();
             let _ = self.output.set_paste(crate::input::paste_active(&self.dom));
@@ -460,6 +463,7 @@ impl<W: Write> Renderer<W> {
             self.app.requests.peek().logs.borrow_mut().clear();
         }
         self.suspend.set_suspended(false);
+        self.console.set_suspended(false);
         if !self.output.options.interactive || self.exit.is_started() {
             return Ok(());
         }

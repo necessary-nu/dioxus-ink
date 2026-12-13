@@ -4,6 +4,7 @@ mod children;
 mod cleanup;
 mod colors;
 mod concurrent;
+mod console;
 mod coverage;
 mod cursor_commit;
 mod debug;
@@ -271,6 +272,10 @@ const CASES: &[(&str, &str)] = &[
         "writers",
         "partial component writes, stream routing, resizing and cursor restoration",
     ),
+    (
+        "console",
+        "patched console routing for stdout and stderr, opt-out, debug mode, restoration before cleanup and post-unmount behavior",
+    ),
     ("clock", "useAnimation, frame limits and elapsed time"),
     (
         "scheduler",
@@ -380,6 +385,7 @@ const RUNNERS: &[(&str, fn() -> std::io::Result<()>)] = &[
     ("paste", paste::run),
     ("input-priority", input_priority::run),
     ("writers", writers::run),
+    ("console", console::run),
     ("buffers", alternate::run),
     ("viewport", viewport::run),
     ("suspend", suspend::run),
@@ -413,6 +419,10 @@ fn main() -> std::io::Result<ExitCode> {
             return Ok(ExitCode::SUCCESS);
         }
     };
+    run_parity(full)
+}
+
+fn run_parity(full: bool) -> std::io::Result<ExitCode> {
     let output = Command::new("node")
         .current_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/parity"))
         .env_remove("INK_SCREEN_READER")

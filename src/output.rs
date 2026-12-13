@@ -33,6 +33,7 @@ pub struct Options {
     /// A flag selection alone does not enable the keyboard protocol.
     pub kitty_flags: KittyFlags,
     pub exit_on_ctrl_c: bool,
+    pub patch_console: bool,
     pub max_fps: u32,
     pub on_render: Option<fn(std::time::Duration)>,
 }
@@ -54,6 +55,7 @@ impl Default for Options {
             kitty_mode: KittyKeyboardMode::default(),
             kitty_flags: KittyFlags::default(),
             exit_on_ctrl_c: true,
+            patch_console: true,
             max_fps: 30,
             on_render: None,
         }

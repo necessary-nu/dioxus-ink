@@ -1,5 +1,6 @@
 mod cleanup;
 mod concurrent;
+mod console;
 mod cursor;
 mod errors;
 mod exit;
@@ -18,6 +19,10 @@ mod window;
 mod writers;
 
 pub use concurrent::{Transition, start_transition, use_deferred_value, use_transition};
+pub use console::{
+    ConsoleStream, ConsoleWriter, console_debug, console_error, console_info, console_log,
+    console_warn, console_write, with_console_sink,
+};
 pub use cursor::use_cursor;
 pub use errors::{ErrorOverview, ErrorReport, StackFrame};
 pub use exit::{ExitResult, ExitValue, ExitWaiter};
@@ -160,6 +165,8 @@ pub use animation::{Animation, AnimationInterval, use_animation};
 /// A single mounted app. Custom hosts deliver input, resizes and elapsed time explicitly.
 pub struct Renderer<W: Write> {
     frames: frames::Frames,
+    // Dropped before `dom` so component destructors observe the restored console even on implicit drop.
+    console: console::Patch,
     pub dom: VirtualDom,
     pub tree: TerminalTree,
     pub frame: Frame,
@@ -222,8 +229,14 @@ impl<W: Write> Renderer<W> {
         let frames = frames::Frames::new(config);
         let mut output = Output::new_for_streams(writer, options, stdin.is_tty(), frames.now())?;
         output.on_render = callback;
+        let console = console::Patch::install(
+            options,
+            app.requests.peek().logs.clone(),
+            Rc::downgrade(&dom.runtime()),
+        );
         let mut renderer = Self {
             frames,
+            console,
             dom,
             tree,
             app,
@@ -328,9 +341,9 @@ impl<W: Write> Renderer<W> {
         }
         let messages = self.app.requests.peek().logs.take();
         let cursor = self.app.cursor.write().commit(&self.dom);
-        let logged = messages.iter().any(|message| {
-            !self.output.options.debug || !matches!(message, writers::Message::Bytes { .. })
-        });
+        let logged = messages
+            .iter()
+            .any(|message| !matches!(message, writers::Message::Bytes { .. }));
         writers::Delivery::Live.send(&mut self.output, &mut self.stderr, messages)?;
         self.output
             .set_paste(crate::input::paste_active(&self.dom))?;

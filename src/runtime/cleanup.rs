@@ -143,6 +143,8 @@ impl<W: Write> Renderer<W> {
         {
             // A failed final render must not prevent mode restoration or listener cleanup.
             let _ = self.render();
+        } else if !self.is_suspended() && !logs.borrow().is_empty() {
+            let _ = writers::Delivery::Live.send(&mut self.output, &mut self.stderr, logs.take());
         }
         if self.exit.is_started() {
             return;
@@ -168,6 +170,7 @@ impl<W: Write> Renderer<W> {
         }
         self.exit.begin_flushing(outcome);
         self.input_decoder.reset();
+        self.console.restore();
         // Keep the alternate buffer active while component destructors use the streams.
         drop(std::mem::replace(
             &mut self.dom,
