@@ -1,4 +1,4 @@
-use super::{App, Renderer, writers};
+use super::{App, Renderer};
 use dioxus_core::prelude::*;
 use std::{
     any::Any,
@@ -326,10 +326,9 @@ impl<W: Write> Renderer<W> {
     /// can retry flushing before [`Self::wait_until_exit`] settles.
     // [spec:dtui:req:ink.runtime.exit]
     pub fn begin_unmount(&mut self) -> io::Result<()> {
-        if self.exit.is_started() {
-            return self.try_finish_shutdown();
+        if !self.exit.is_started() {
+            self.start_teardown();
         }
-        self.start_teardown()?;
         self.try_finish_shutdown()
     }
 
@@ -344,65 +343,47 @@ impl<W: Write> Renderer<W> {
                 if self.has_external_work() {
                     return Err(io::ErrorKind::WouldBlock.into());
                 }
+                let mut stream_failed = false;
                 if self.has_pending_concurrent_work() {
-                    self.flush_concurrent()?;
+                    match self.flush_concurrent() {
+                        Ok(()) => {}
+                        Err(error) if error.kind() == io::ErrorKind::WouldBlock => {
+                            return Err(error);
+                        }
+                        Err(_) => stream_failed = true,
+                    }
                 }
-                if !self.exited() && self.has_runnable_work() {
-                    self.wait_until_render_flush()?;
+                if !stream_failed && !self.exited() && self.has_runnable_work() {
+                    match self.wait_until_render_flush() {
+                        Ok(()) => {}
+                        Err(error) if error.kind() == io::ErrorKind::WouldBlock => {
+                            return Err(error);
+                        }
+                        Err(_) => stream_failed = true,
+                    }
                 }
-                if !self.exited() && !self.is_idle() {
+                if !stream_failed && !self.exited() && !self.is_idle() {
                     return Err(io::ErrorKind::WouldBlock.into());
                 }
             }
-            self.start_teardown()?;
+            self.start_teardown();
         }
-        self.complete_shutdown(false)
-    }
-
-    pub(super) fn start_teardown(&mut self) -> io::Result<()> {
-        let logs = self.app.requests.peek().logs.clone();
-        let mounted = self.app.concurrent.peek().is_mounted();
-        self.output.begin_unmount();
-        if mounted
-            && (self.output.options.debug
-                || self.frames.pending
-                || !logs.borrow().is_empty()
-                || self.output.needs_unmount_render())
-        {
-            self.render()?;
-        }
-        let outcome = {
-            let mut requests = self.app.requests.write();
-            requests.exit_locked = true;
-            requests.exit.take().unwrap_or(ExitResult::Empty)
-        };
-        if matches!(self.exit.lifecycle, Lifecycle::Active) {
-            self.exit.lifecycle = Lifecycle::Flushing(Some(outcome));
-        }
-        // Keep the alternate buffer active while component destructors use the streams.
-        drop(std::mem::replace(
-            &mut self.dom,
-            VirtualDom::new(|| VNode::empty()),
-        ));
-        writers::Delivery::Cleanup.send(&mut self.output, &mut self.stderr, logs.take())?;
-        self.stdin.close()?;
-        self.registration.take();
-        self.output.prepare_shutdown();
-        Ok(())
+        self.complete_shutdown()
     }
 
     pub(super) fn try_finish_shutdown(&mut self) -> io::Result<()> {
         if !matches!(self.exit.lifecycle, Lifecycle::Flushing(_)) {
             return Ok(());
         }
-        match self.complete_shutdown(true) {
+        match self.complete_shutdown() {
             Ok(_) => Ok(()),
             Err(error) if error.kind() == io::ErrorKind::WouldBlock => Ok(()),
             Err(error) => Err(error),
         }
     }
 
-    pub(super) fn complete_shutdown(&mut self, propagate_fatal: bool) -> io::Result<ExitResult> {
+    // [spec:dtui:req:ink.host.cleanup]
+    pub(super) fn complete_shutdown(&mut self) -> io::Result<ExitResult> {
         if !matches!(self.exit.lifecycle, Lifecycle::Flushing(_)) {
             return Ok(self.exit.finish());
         }
@@ -412,16 +393,10 @@ impl<W: Write> Renderer<W> {
                 Ok(self.exit.finish())
             }
             Err(error) if error.kind() == io::ErrorKind::WouldBlock => Err(error),
-            Err(error) => {
-                // Non-writable output streams cannot accept further shutdown bytes; settle once
-                // so waiters never hang.
+            Err(_) => {
+                // Settle once with the requested outcome so broken streams never hang waiters or mask app results.
                 self.flush.close();
-                let outcome = self.exit.finish();
-                if propagate_fatal {
-                    Err(error)
-                } else {
-                    Ok(outcome)
-                }
+                Ok(self.exit.finish())
             }
         }
     }

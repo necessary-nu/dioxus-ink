@@ -9,25 +9,33 @@ use std::{
 };
 
 pub(super) struct Reader {
-    input: Box<dyn Read>,
+    input: Option<Box<dyn Read>>,
     pending: Vec<u8>,
 }
 
 impl Reader {
     pub(super) fn new(input: impl Read + 'static) -> Self {
         Self {
-            input: Box::new(input),
+            input: Some(Box::new(input)),
             pending: Vec::new(),
         }
+    }
+
+    pub(super) fn release(&mut self) {
+        self.input = None;
+        self.pending.clear();
     }
 
     pub(super) fn next_chunk(
         &mut self,
         mut on_bytes: impl FnMut(&[u8]),
     ) -> io::Result<Option<String>> {
+        let Some(input) = self.input.as_mut() else {
+            return Ok(None);
+        };
         let mut buffer = [0u8; 4096];
         loop {
-            let count = self.input.read(&mut buffer)?;
+            let count = input.read(&mut buffer)?;
             if count == 0 {
                 if self.pending.is_empty() {
                     return Ok(None);
@@ -64,7 +72,10 @@ impl Reader {
 impl Read for Reader {
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
         if self.pending.is_empty() {
-            return self.input.read(buf);
+            return match self.input.as_mut() {
+                Some(input) => input.read(buf),
+                None => Ok(0),
+            };
         }
         let count = self.pending.len().min(buf.len());
         buf[..count].copy_from_slice(&self.pending[..count]);

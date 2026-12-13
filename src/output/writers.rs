@@ -3,76 +3,95 @@ use crate::runtime::Channel;
 use std::io::{self, Write};
 
 impl<W: Write> Output<W> {
+    // [spec:dtui:req:ink.host.cleanup]
     pub(crate) fn prepare_shutdown(&mut self) {
         if !self.active {
             return;
         }
         self.active = false;
         self.kitty.cancel_probe();
-        let mut out = String::new();
+        let mut kitty_pop = String::new();
+        self.kitty.pop(&mut kitty_pop);
+        let kitty_bytes = (!kitty_pop.is_empty()).then(|| kitty_pop.into_bytes());
         if self.options.debug && !self.options.interactive {
-            self.kitty.pop(&mut out);
             if self.paste {
-                out.push_str("\x1b[?2004l");
                 self.paste = false;
+                self.shutdown_steps.push_back(b"\x1b[?2004l".to_vec());
             }
-            out.push('\n');
+            if let Some(pop) = kitty_bytes {
+                self.shutdown_steps.push_back(pop);
+            }
+            self.shutdown_steps.push_back(b"\n".to_vec());
         } else if self.options.interactive {
             if !self.options.debug && !self.options.live_reader() {
-                self.return_cursor_to_bottom(&mut out);
+                let mut ret = String::new();
+                self.return_cursor_to_bottom(&mut ret);
+                if !ret.is_empty() {
+                    self.shutdown_steps.push_back(ret.into_bytes());
+                }
             }
-            self.kitty.pop(&mut out);
             if self.paste {
-                out.push_str("\x1b[?2004l");
                 self.paste = false;
+                self.shutdown_steps.push_back(b"\x1b[?2004l".to_vec());
+            }
+            if let Some(pop) = kitty_bytes {
+                self.shutdown_steps.push_back(pop);
             }
             if self.options.alternate_screen {
-                out.push_str("\x1b[?1049l");
+                self.shutdown_steps.push_back(b"\x1b[?1049l".to_vec());
             }
             if self.options.stdout_is_tty {
-                out.push_str("\x1b[?25h");
+                self.shutdown_steps.push_back(b"\x1b[?25h".to_vec());
             }
         } else {
-            self.kitty.pop(&mut out);
             if self.paste {
-                out.push_str("\x1b[?2004l");
                 self.paste = false;
+                self.shutdown_steps.push_back(b"\x1b[?2004l".to_vec());
+            }
+            if let Some(pop) = kitty_bytes {
+                self.shutdown_steps.push_back(pop);
             }
             if !self.live.is_empty() {
-                out.push_str(&self.live.join("\n"));
-                out.push('\n');
+                let mut text = self.live.join("\n");
+                text.push('\n');
+                self.shutdown_steps.push_back(text.into_bytes());
             }
         }
         self.live.clear();
         self.cursor_row = 0;
         self.viewport.trailing_newline = false;
         self.viewport.displayed_cursor = None;
-        self.shutdown_buffer = out.into_bytes();
         self.shutdown_flush_pending = true;
     }
 
+    // [spec:dtui:req:ink.host.cleanup]
     pub(crate) fn flush_shutdown(&mut self) -> io::Result<()> {
-        while !self.shutdown_buffer.is_empty() {
-            match self.writer.write(&self.shutdown_buffer) {
+        let mut fatal_error: Option<io::Error> = None;
+        while let Some(front) = self.shutdown_steps.front_mut() {
+            if front.is_empty() {
+                self.shutdown_steps.pop_front();
+                continue;
+            }
+            match self.writer.write(front) {
                 Ok(0) => {
-                    self.shutdown_buffer.clear();
-                    self.shutdown_flush_pending = false;
-                    self.flush_pending = false;
-                    return Err(io::ErrorKind::WriteZero.into());
+                    fatal_error.get_or_insert_with(|| io::ErrorKind::WriteZero.into());
+                    self.shutdown_steps.pop_front();
                 }
                 Ok(written) => {
-                    self.shutdown_buffer.drain(..written);
+                    front.drain(..written);
+                    if front.is_empty() {
+                        self.shutdown_steps.pop_front();
+                    }
                 }
                 Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
-                Err(error) => {
-                    if error.kind() == io::ErrorKind::WouldBlock {
-                        self.flush_pending = true;
-                    } else {
-                        self.shutdown_buffer.clear();
-                        self.shutdown_flush_pending = false;
-                        self.flush_pending = false;
-                    }
+                Err(error) if error.kind() == io::ErrorKind::WouldBlock => {
+                    self.flush_pending = true;
                     return Err(error);
+                }
+                Err(error) => {
+                    // Discard only the failing step so later restorations still run.
+                    fatal_error.get_or_insert(error);
+                    self.shutdown_steps.pop_front();
                 }
             }
         }
@@ -82,16 +101,19 @@ impl<W: Write> Output<W> {
                     self.shutdown_flush_pending = false;
                     self.flush_pending = false;
                 }
-                Err(error) => {
-                    if error.kind() == io::ErrorKind::WouldBlock {
-                        self.flush_pending = true;
-                    } else {
-                        self.shutdown_flush_pending = false;
-                        self.flush_pending = false;
-                    }
+                Err(error) if error.kind() == io::ErrorKind::WouldBlock => {
+                    self.flush_pending = true;
                     return Err(error);
                 }
+                Err(error) => {
+                    self.shutdown_flush_pending = false;
+                    self.flush_pending = false;
+                    fatal_error.get_or_insert(error);
+                }
             }
+        }
+        if let Some(error) = fatal_error {
+            return Err(error);
         }
         Ok(())
     }

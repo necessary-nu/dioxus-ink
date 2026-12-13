@@ -1,6 +1,7 @@
 mod alternate;
 mod box_observers;
 mod children;
+mod cleanup;
 mod colors;
 mod concurrent;
 mod coverage;
@@ -288,6 +289,10 @@ const CASES: &[(&str, &str)] = &[
         "exit empty, typed values, errors, idle sessions and slow writer shutdown settlement",
     ),
     (
+        "cleanup",
+        "normal exit, signal exit and failed writer cleanup order, final result and duplicate restoration",
+    ),
+    (
         "labels",
         "box, text and transform labels, hidden subtrees, callbacks and permanent items",
     ),
@@ -338,56 +343,62 @@ fn compare(transcript: &str) -> Vec<String> {
     failures
 }
 
+fn dispatch_case(name: &str) -> std::io::Result<()> {
+    match name {
+        "static-style" => static_style::run(),
+        "static-items" => static_items::run(),
+        "debug-updates" => debug::run(),
+        "errors" => errors::run(),
+        "children" => children::run(),
+        "width" => width::run(),
+        "palette" => colors::palette(),
+        "states" => states::run(),
+        "roles" => roles::run(),
+        "box-observers" => box_observers::run(),
+        "geometry" => geometry::run(),
+        "refs" => refs::run(),
+        "render-string" => render_string::run(),
+        "scheduler" => scheduler::run(),
+        "scroll-bounds" => scroll_bounds::run(),
+        "render" => frames::run(),
+        "flush" => flush::run(),
+        "exit-lifecycle" => exit_lifecycle::run(),
+        "exit-pty-idle" => exit_lifecycle::run_pty_idle(),
+        "cleanup" => cleanup::run(),
+        "cleanup-pty-signal" => cleanup::run_pty_signal(),
+        "initial-streams" => initial_streams::run(),
+        "sessions" => sessions::run(),
+        "input-chunks" => input_chunks::run(),
+        "input-keys" => input_keys::run(),
+        "kitty-mode" => kitty_mode::run(),
+        "kitty-events" => kitty_events::run(),
+        "input-listeners" => input_listeners::run(),
+        "paste" => paste::run(),
+        "input-priority" => input_priority::run(),
+        "writers" => writers::run(),
+        "buffers" => alternate::run(),
+        "viewport" => viewport::run(),
+        "sync" => sync::run(),
+        "raw" => raw::run(),
+        "focus-identity" => focus_identity::run(),
+        "focus-navigation" => focus_navigation::run(),
+        "labels" => labels::run(),
+        "links" => links::run(),
+        "transforms" => transforms::run(),
+        "reader-live" => reader_live::run(),
+        "reader-order" => reader_order::run(),
+        "concurrent" => concurrent::run(),
+        "cursor-commit" => cursor_commit::run(),
+        _ => scenes::run(name),
+    }
+}
+
 fn main() -> std::io::Result<ExitCode> {
     let full = match env::args().nth(1).as_deref() {
         Some("--full") => true,
         None => false,
         Some(name) => {
-            match name {
-                "static-style" => static_style::run(),
-                "static-items" => static_items::run(),
-                "debug-updates" => debug::run(),
-                "errors" => errors::run(),
-                "children" => children::run(),
-                "width" => width::run(),
-                "palette" => colors::palette(),
-                "states" => states::run(),
-                "roles" => roles::run(),
-                "box-observers" => box_observers::run(),
-                "geometry" => geometry::run(),
-                "refs" => refs::run(),
-                "render-string" => render_string::run(),
-                "scheduler" => scheduler::run(),
-                "scroll-bounds" => scroll_bounds::run(),
-                "render" => frames::run(),
-                "flush" => flush::run(),
-                "exit-lifecycle" => exit_lifecycle::run(),
-                "exit-pty-idle" => exit_lifecycle::run_pty_idle(),
-                "initial-streams" => initial_streams::run(),
-                "sessions" => sessions::run(),
-                "input-chunks" => input_chunks::run(),
-                "input-keys" => input_keys::run(),
-                "kitty-mode" => kitty_mode::run(),
-                "kitty-events" => kitty_events::run(),
-                "input-listeners" => input_listeners::run(),
-                "paste" => paste::run(),
-                "input-priority" => input_priority::run(),
-                "writers" => writers::run(),
-                "buffers" => alternate::run(),
-                "viewport" => viewport::run(),
-                "sync" => sync::run(),
-                "raw" => raw::run(),
-                "focus-identity" => focus_identity::run(),
-                "focus-navigation" => focus_navigation::run(),
-                "labels" => labels::run(),
-                "links" => links::run(),
-                "transforms" => transforms::run(),
-                "reader-live" => reader_live::run(),
-                "reader-order" => reader_order::run(),
-                "concurrent" => concurrent::run(),
-                "cursor-commit" => cursor_commit::run(),
-                _ => scenes::run(name),
-            }?;
+            dispatch_case(name)?;
             return Ok(ExitCode::SUCCESS);
         }
     };

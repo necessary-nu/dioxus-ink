@@ -30,6 +30,7 @@ import { geometry } from './geometry.mjs';
 import { boxObservers } from './box_observers.mjs';
 import { flush } from './flush.mjs';
 import { exitLifecycle } from './exit_lifecycle.mjs';
+import { cleanup } from './cleanup.mjs';
 import { scheduler } from './scheduler.mjs';
 import { concurrent } from './concurrent.mjs';
 import { inputChunks } from './input_chunks.mjs';
@@ -743,6 +744,7 @@ async function compare() {
     emit('flush', ...(await flush(terminal, rust)));
     emit('exit', await exits(), rust('exit'));
     emit('exit-lifecycle', ...(await exitLifecycle(terminal, binary, rust)));
+    emit('cleanup', ...(await cleanup(terminal, binary, rust)));
     emit('concurrent', await concurrent(), rust('concurrent'));
     emit('errors', ...(await errors(terminal, rust)));
     emit('render-string', await renderString(), JSON.parse(rust('render-string')));

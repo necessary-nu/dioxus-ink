@@ -78,19 +78,36 @@ impl Delivery {
         messages: Vec<Message>,
     ) -> io::Result<()> {
         let live = matches!(self, Self::Live);
+        if !live {
+            for message in messages {
+                match message {
+                    Message::Log(message) => {
+                        let _ = output.write_log(&message);
+                    }
+                    Message::Error(message) => {
+                        let _ = writeln!(stderr, "{message}").and_then(|_| stderr.flush());
+                    }
+                    // A live-aware write would repaint the disposed view over cleanup logs.
+                    Message::Bytes { restore: true, .. } => {}
+                    Message::Bytes {
+                        channel,
+                        data,
+                        restore,
+                    } => {
+                        let _ = output.external(channel, &data, restore, stderr);
+                    }
+                }
+            }
+            return Ok(());
+        }
         for message in messages {
             match message {
-                Message::Log(message) if live => output.log(&message)?,
-                Message::Log(message) => output.write_log(&message)?,
+                Message::Log(message) => output.log(&message)?,
                 Message::Error(message) => {
-                    if live {
-                        output.clear()?;
-                    }
+                    output.clear()?;
                     writeln!(stderr, "{message}")?;
                     stderr.flush()?;
                 }
-                // A live-aware write would repaint the disposed view over cleanup logs.
-                Message::Bytes { restore: true, .. } if !live => {}
                 Message::Bytes {
                     channel,
                     data,

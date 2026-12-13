@@ -1,4 +1,4 @@
-use super::{ExitResult, Renderer, writers};
+use super::{ExitResult, Renderer};
 use crate::{prelude::html, style::TerminalAttributes};
 use dioxus_core::{dioxus_vdom::CapturedError, prelude::*};
 use std::{
@@ -557,38 +557,27 @@ impl<W: Write> Renderer<W> {
         let report = ErrorReport::from_captured(&captured);
         let exit_error = exit_error_from_captured(&captured, &report);
 
-        self.stdin.settle()?;
-        self.output.set_paste(false)?;
+        let _ = self.stdin.settle();
+        let _ = self.output.set_paste(false);
 
         let mut error_tree = crate::tree::TerminalTree::default();
         let mut error_dom =
             VirtualDom::new_with_props(ErrorOverview, ErrorOverviewProps { report });
         error_dom.rebuild(&mut error_tree);
         self.tree = error_tree;
-        self.frame = self.output.draw(&self.tree, None)?;
+        if let Ok(frame) = self.output.draw(&self.tree, None) {
+            self.frame = frame;
+        }
         self.frames.pending = false;
         self.tree.take_dirty();
 
         // Debug mode emits a second snapshot during unmount teardown, matching Ink.
-        if self.output.options.debug {
-            self.frame = self.output.draw(&self.tree, None)?;
-        }
-
-        let logs = self.app.requests.peek().logs.clone();
+        if self.output.options.debug
+            && let Ok(frame) = self.output.draw(&self.tree, None)
         {
-            let mut requests = self.app.requests.write();
-            requests.exit_locked = true;
-            requests.exit = None;
+            self.frame = frame;
         }
-        self.exit.begin_flushing(ExitResult::Error(exit_error));
-        drop(std::mem::replace(
-            &mut self.dom,
-            VirtualDom::new(|| VNode::empty()),
-        ));
-        writers::Delivery::Cleanup.send(&mut self.output, &mut self.stderr, logs.take())?;
-        self.stdin.close()?;
-        self.registration.take();
-        self.output.prepare_shutdown();
+        self.teardown_with_outcome(ExitResult::Error(exit_error));
         self.try_finish_shutdown()?;
         Ok(true)
     }

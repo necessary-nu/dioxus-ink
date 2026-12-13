@@ -159,7 +159,7 @@ impl<W: Write> Renderer<W> {
     // [spec:dtui:req:ink.runtime.flush]
     pub fn wait_until_render_flush(&mut self) -> io::Result<()> {
         if self.exit.is_started() {
-            return self.complete_shutdown(false).map(|_| ());
+            return self.complete_shutdown().map(|_| ());
         }
         self.settle_flush(Update::Scheduled, false, true, true)
     }
@@ -187,7 +187,7 @@ impl<W: Write> Renderer<W> {
                 crate::input::finish_commit(&self.dom);
             }
             if self.handle_root_error()? {
-                return match self.complete_shutdown(false) {
+                return match self.complete_shutdown() {
                     Ok(_) => Ok(()),
                     Err(error)
                         if !propagate_would_block && error.kind() == io::ErrorKind::WouldBlock =>

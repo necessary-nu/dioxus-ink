@@ -262,6 +262,13 @@ impl_evidence (
     ), rule_versions_seen (
         {id dtui:req:ink.host.alternate, version 0}
     )}
+    {id ink.host.cleanup, covered_rules (
+        dtui:req:ink.host.cleanup
+    ), covered_claims (
+        {impl_name rust, rule dtui:req:ink.host.cleanup}
+    ), rule_versions_seen (
+        {id dtui:req:ink.host.cleanup, version 0}
+    )}
     {id ink.host.debug, covered_rules (
         dtui:req:ink.host.debug
     ), covered_claims (

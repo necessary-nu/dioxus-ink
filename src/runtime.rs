@@ -1,3 +1,4 @@
+mod cleanup;
 mod concurrent;
 mod cursor;
 mod errors;
@@ -462,14 +463,15 @@ impl<W: Write> Renderer<W> {
     }
 
     // [spec:dtui:req:ink.host.alternate]
+    // [spec:dtui:req:ink.host.cleanup]
     pub fn unmount(mut self) -> io::Result<i32> {
         if self.exit.is_settled() {
             return self.exit.finish().into_code();
         }
         if !self.exit.is_started() {
-            self.start_teardown()?;
+            self.start_teardown();
         }
-        self.complete_shutdown(true)?.into_code()
+        self.complete_shutdown()?.into_code()
     }
 }
 
@@ -477,7 +479,7 @@ struct RawMode(bool);
 
 impl Drop for RawMode {
     fn drop(&mut self) {
-        if self.0 {
+        if std::mem::take(&mut self.0) {
             let _ = terminal::disable_raw_mode();
         }
     }
@@ -495,7 +497,9 @@ pub fn run(app: fn() -> Element) -> io::Result<i32> {
     )
 }
 
+// [spec:dtui:req:ink.host.cleanup]
 pub fn run_with_options(app: fn() -> Element, config: impl Into<FrameOptions>) -> io::Result<i32> {
+    let signals = cleanup::SignalGuard::install();
     let mut config = config.into();
     let options = &mut config.options;
     options.stdout_is_tty = io::stdout().is_terminal();
@@ -504,7 +508,7 @@ pub fn run_with_options(app: fn() -> Element, config: impl Into<FrameOptions>) -
     if raw {
         terminal::enable_raw_mode()?;
     }
-    let _guard = RawMode(raw);
+    let raw_guard = RawMode(raw);
     let period = options.frame_period();
     let mut renderer = Renderer::mount(VirtualDom::new(app), io::stdout(), config)?;
     if !read_events {
@@ -512,7 +516,7 @@ pub fn run_with_options(app: fn() -> Element, config: impl Into<FrameOptions>) -
     }
     let start = Instant::now();
     let mut last = start;
-    while read_events && !renderer.exited() && !renderer.is_idle() {
+    while read_events && !renderer.exited() && !renderer.is_idle() && signals.pending().is_none() {
         let mut timeout = if renderer.has_pending_flush() {
             Duration::ZERO
         } else {
@@ -527,11 +531,25 @@ pub fn run_with_options(app: fn() -> Element, config: impl Into<FrameOptions>) -
         if renderer.has_pending_concurrent_work() {
             timeout = Duration::ZERO;
         }
-        let input_ready = event::poll(timeout)?;
+        // Bound poll wait so signal flags are observed promptly even with low max_fps.
+        timeout = timeout.min(Duration::from_millis(25));
+        let input_ready = match event::poll(timeout) {
+            Ok(ready) => ready,
+            Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
+            Err(error) => return Err(error),
+        };
+        if signals.pending().is_some() {
+            break;
+        }
         let elapsed = start.elapsed();
         if input_ready {
             renderer.app.animations.write().now = elapsed;
-            match event::read()? {
+            let ev = match event::read() {
+                Ok(ev) => ev,
+                Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
+                Err(error) => return Err(error),
+            };
+            match ev {
                 Event::Resize(w, h) => {
                     let (columns, rows) = window::output_size().unwrap_or((w.into(), h.into()));
                     renderer.resize(columns, rows)?;
@@ -559,7 +577,14 @@ pub fn run_with_options(app: fn() -> Element, config: impl Into<FrameOptions>) -
             renderer.step_concurrent()?;
         }
     }
-    renderer.unmount()
+    let result = renderer.unmount();
+    drop(raw_guard);
+    let received = signals.take();
+    drop(signals);
+    if let Some(sig) = received {
+        cleanup::reraise(sig);
+    }
+    result
 }
 
 // [spec:dtui:req:ink.input.keys]

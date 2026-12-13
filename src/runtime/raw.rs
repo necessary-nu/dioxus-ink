@@ -13,23 +13,28 @@ type Listener = Callback<Rc<[u8]>>;
 struct Source {
     reader: RefCell<Reader>,
     listeners: RefCell<Vec<Listener>>,
-    toggle: Option<RefCell<Toggle>>,
+    toggle: RefCell<Option<Toggle>>,
+    raw_mode_supported: bool,
     tty: bool,
     headless: bool,
     requests: Cell<usize>,
     raw: Cell<bool>,
+    closed: Cell<bool>,
 }
 
 impl Source {
     fn new(reader: impl Read + 'static, toggle: Option<Toggle>, tty: bool) -> Self {
+        let raw_mode_supported = toggle.is_some();
         Self {
             reader: RefCell::new(Reader::new(reader)),
             listeners: RefCell::default(),
-            toggle: toggle.map(RefCell::new),
+            toggle: RefCell::new(toggle),
+            raw_mode_supported,
             tty,
             headless: false,
             requests: Cell::new(0),
             raw: Cell::new(false),
+            closed: Cell::new(false),
         }
     }
 
@@ -41,16 +46,20 @@ impl Source {
     }
 
     fn set_raw(&self, enabled: bool) -> io::Result<()> {
-        let toggle = self.toggle.as_ref().ok_or_else(|| {
-            io::Error::new(
+        if !self.raw_mode_supported {
+            return Err(io::Error::new(
                 io::ErrorKind::Unsupported,
                 "raw mode is not supported on this input stream",
-            )
-        })?;
+            ));
+        }
         if enabled != self.raw.get() {
-            let mut change = toggle
+            let mut slot = self
+                .toggle
                 .try_borrow_mut()
                 .map_err(|_| io::ErrorKind::WouldBlock)?;
+            let Some(change) = slot.as_mut() else {
+                return Err(io::ErrorKind::BrokenPipe.into());
+            };
             change(enabled)?;
             self.raw.set(enabled);
         }
@@ -164,11 +173,33 @@ impl InputStream {
         }
         Ok(())
     }
+
+    // [spec:dtui:req:ink.host.cleanup]
+    pub(super) fn shutdown(&self) -> io::Result<()> {
+        self.0.closed.set(true);
+        self.0.listeners.borrow_mut().clear();
+        self.0.requests.set(0);
+        if let Ok(mut reader) = self.0.reader.try_borrow_mut() {
+            reader.release();
+        }
+        let result = if self.0.raw.get() {
+            let res = self.0.set_raw(false);
+            // Mark raw mode released even on error so Drop will not attempt a duplicate restore.
+            self.0.raw.set(false);
+            res
+        } else {
+            Ok(())
+        };
+        if let Ok(mut toggle) = self.0.toggle.try_borrow_mut() {
+            *toggle = None;
+        }
+        result
+    }
 }
 
 impl Drop for InputStream {
     fn drop(&mut self) {
-        let _ = self.close();
+        let _ = self.shutdown();
     }
 }
 
@@ -218,7 +249,7 @@ pub fn use_stdin_data(mut callback: impl FnMut(&[u8]) + 'static) {
 
 impl Stdin {
     pub fn is_raw_mode_supported(&self) -> bool {
-        self.source.toggle.is_some()
+        self.source.raw_mode_supported
     }
 
     /// Enabling may return the host's error. Final restoration runs at the
@@ -227,6 +258,9 @@ impl Stdin {
     pub fn set_raw_mode(&self, enabled: bool) -> io::Result<()> {
         if self.source.headless {
             return Ok(());
+        }
+        if self.source.closed.get() {
+            return Err(io::ErrorKind::BrokenPipe.into());
         }
         let count = self.requests.get().ok_or(io::ErrorKind::BrokenPipe)?;
         let total = &self.source.requests;
@@ -246,7 +280,7 @@ impl Stdin {
 
 impl Read for Stdin {
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
-        if self.requests.get().is_none() {
+        if self.requests.get().is_none() || self.source.closed.get() {
             return Err(io::ErrorKind::BrokenPipe.into());
         }
         // A data listener may try to read again before its callback returns.

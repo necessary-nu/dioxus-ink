@@ -6,7 +6,7 @@ use crate::{
     tree::{NodeId, TerminalTree},
 };
 use std::{
-    collections::HashMap,
+    collections::{HashMap, VecDeque},
     io::{self, Write},
     time::Duration,
 };
@@ -105,7 +105,7 @@ pub struct Output<W: Write> {
     debug_group: Option<NodeId>,
     pub(super) paste: bool,
     pub(crate) flush_pending: bool,
-    pub(super) shutdown_buffer: Vec<u8>,
+    pub(super) shutdown_steps: VecDeque<Vec<u8>>,
     pub(super) shutdown_flush_pending: bool,
     pub(super) kitty: kitty::KittyProtocol,
     viewport: viewport::Viewport,
@@ -185,7 +185,7 @@ impl<W: Write> Output<W> {
             kitty: kitty::KittyProtocol::default(),
             viewport: viewport::Viewport::new(options.columns, options.rows),
             flush_pending: false,
-            shutdown_buffer: Vec::new(),
+            shutdown_steps: VecDeque::new(),
             shutdown_flush_pending: false,
         };
         if output.options.interactive {
@@ -219,7 +219,7 @@ impl<W: Write> Output<W> {
             return Ok(());
         }
         self.active = true;
-        self.shutdown_buffer.clear();
+        self.shutdown_steps.clear();
         self.shutdown_flush_pending = false;
         if self.options.interactive {
             if self.options.alternate_screen {
