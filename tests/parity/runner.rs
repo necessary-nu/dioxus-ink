@@ -15,6 +15,7 @@ mod geometry;
 mod initial_streams;
 mod input_chunks;
 mod input_keys;
+mod input_listeners;
 mod kitty_events;
 mod kitty_mode;
 mod labels;
@@ -141,6 +142,10 @@ const CASES: &[(&str, &str)] = &[
     (
         "input-keys",
         "logical text, handler replacement, arrows, navigation, deletion, control keys, shift inference and event phases",
+    ),
+    (
+        "input-listeners",
+        "active input filtering, nested subscription order, reactivation, callback replacement and raw mode balance",
     ),
     (
         "kitty",
@@ -320,6 +325,7 @@ fn main() -> std::io::Result<ExitCode> {
                 "input-keys" => input_keys::run(),
                 "kitty-mode" => kitty_mode::run(),
                 "kitty-events" => kitty_events::run(),
+                "input-listeners" => input_listeners::run(),
                 "writers" => writers::run(),
                 "buffers" => alternate::run(),
                 "sync" => sync::run(),

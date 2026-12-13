@@ -208,7 +208,7 @@ impl<W: Write> Renderer<W> {
                 .poll(&mut Context::from_waker(Waker::noop()))
                 .is_ready();
         self.dom.render_immediate(&mut self.tree);
-        crate::input::finish_focus_commit(&self.dom);
+        crate::input::finish_commit(&self.dom);
         if self.flush.has_waiters() {
             return self.settle_flush(request, debug_commit, drain_effects, false);
         }

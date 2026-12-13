@@ -184,6 +184,7 @@ impl<W: Write> Renderer<W> {
         for _ in 0..64 {
             if run_dom {
                 self.dom.render_immediate(&mut self.tree);
+                crate::input::finish_commit(&self.dom);
             }
             run_dom = true;
             self.deliver_and_draw(request, debug_commit, true)?;

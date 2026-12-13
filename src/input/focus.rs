@@ -483,14 +483,6 @@ pub fn use_focus(options: impl Into<FocusOptions>) -> Focus {
     }
 }
 
-pub(crate) fn finish_focus_commit(dom: &VirtualDom) {
-    dom.in_scope(ScopeId::ROOT, || {
-        if let Some(manager) = try_consume_context::<FocusManager>() {
-            manager.0.focus.finish_commit();
-        }
-    });
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

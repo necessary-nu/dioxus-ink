@@ -142,7 +142,7 @@ fn stdin_owners_balance_requests_and_recover() -> Result<(), String> {
 fn removing_an_owner_retries_failed_restoration() -> io::Result<()> {
     fn removable() -> Element {
         let mut visible = use_signal(|| true);
-        use_input(true, move |_| visible.set(false));
+        use_input(visible(), move |_| visible.set(false));
         rsx! { if visible() {Owner {}} }
     }
     let trace = Trace::default();

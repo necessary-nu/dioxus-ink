@@ -18,7 +18,7 @@ pub mod tree;
 /// Import this prelude to use terminal elements in Dioxus components.
 pub mod prelude {
     pub use crate::input::{
-        Focus, FocusManager, FocusOptions, Input, Key, KeyCode, KeyKind, KittyFlags,
+        Focus, FocusManager, FocusOptions, Input, InputOptions, Key, KeyCode, KeyKind, KittyFlags,
         KittyKeyboardMode, KittyKeyboardOptions, KittyModifiers, use_focus, use_focus_manager,
         use_input, use_input_with_text, use_paste,
     };

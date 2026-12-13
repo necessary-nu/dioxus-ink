@@ -1,19 +1,17 @@
 use dioxus_core::prelude::*;
-use std::{
-    cell::{Cell, RefCell},
-    rc::Rc,
-};
+use std::rc::Rc;
 
 mod focus;
 mod keypress;
 mod kitty;
+mod listeners;
 mod parser;
-pub(crate) use focus::finish_focus_commit;
 pub use focus::{Focus, FocusOptions, use_focus};
 pub(crate) use keypress::{DecodedEvent, decode_event, decode_key};
 pub use kitty::{
     KITTY_QUERY_TIMEOUT, KittyFlags, KittyKeyboardMode, KittyKeyboardOptions, KittyModifiers,
 };
+pub use listeners::{InputOptions, use_input, use_input_with_text};
 pub(crate) use parser::{InputParser, PENDING_ESCAPE_DELAY};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -110,45 +108,9 @@ pub enum Input {
     Paste(String),
 }
 
-#[derive(Clone)]
-enum Target {
-    Key(Callback<Key>),
-    Paste(Callback<String>),
-}
-
-#[derive(Clone)]
-struct Registration {
-    token: usize,
-    scope: ScopeId,
-    active: bool,
-    target: Target,
-}
-
 struct State {
-    next: Cell<usize>,
-    registrations: RefCell<Vec<Registration>>,
+    listeners: listeners::Registry,
     focus: focus::Registry,
-}
-
-impl State {
-    fn register(&self, entry: Registration) -> Option<Registration> {
-        let mut entries = self.registrations.borrow_mut();
-        if let Some(slot) = entries.iter_mut().find(|r| r.token == entry.token) {
-            return Some(std::mem::replace(slot, entry));
-        }
-        // Ink installs child effects before their parents. Updating a keyed child
-        // must leave it in its original position.
-        let runtime = dioxus_vdom::Runtime::current();
-        let ancestors = std::iter::successors(runtime.parent_scope(entry.scope), |&scope| {
-            runtime.parent_scope(scope)
-        });
-        let index = ancestors
-            .filter_map(|scope| entries.iter().position(|r| r.scope == scope))
-            .min()
-            .unwrap_or(entries.len());
-        entries.insert(index, entry);
-        None
-    }
 }
 
 /// One per VirtualDom. Focus follows hook registration order across keyed moves.
@@ -158,8 +120,7 @@ pub struct FocusManager(Rc<State>);
 pub fn use_focus_manager() -> FocusManager {
     use_root_context(|| {
         FocusManager(Rc::new(State {
-            next: Cell::new(0),
-            registrations: RefCell::default(),
+            listeners: listeners::Registry::new(),
             focus: focus::Registry::new(),
         }))
     })
@@ -199,89 +160,41 @@ impl FocusManager {
             }
         }
         // Release the registry borrow before calling application code.
-        let listeners: Vec<_> = self
-            .0
-            .registrations
-            .borrow()
-            .iter()
-            .filter(|r| r.active)
-            .map(|r| r.target.clone())
-            .collect();
+        let listeners = self.0.listeners.snapshot();
         for listener in listeners {
             match (&event, listener) {
-                (Input::Key(key), Target::Key(handler)) => handler.call(key.clone()),
-                (Input::Paste(text), Target::Paste(handler)) => handler.call(text.clone()),
+                (Input::Key(key), listeners::Target::Key(handler)) => handler.call(key.clone()),
+                (Input::Paste(text), listeners::Target::Paste(handler)) => {
+                    handler.call(text.clone())
+                }
                 _ => {}
             }
         }
     }
 }
 
-fn use_registration(active: bool, target: Target) -> FocusManager {
-    let manager = use_focus_manager();
-    let token = use_hook(|| {
-        let next = manager.0.next.get();
-        manager.0.next.set(next + 1);
-        next
-    });
-    let cleanup = manager.clone();
-    use_drop(move || {
-        cleanup
-            .0
-            .registrations
-            .borrow_mut()
-            .retain(|r| r.token != token);
-    });
-    manager.0.register(Registration {
-        token,
-        scope: dioxus_vdom::current_scope_id(),
-        active,
-        target,
-    });
-    manager
-}
-
-// [spec:dtui:req:ink.input.keys]
-pub fn use_input(active: bool, handler: impl FnMut(Key) + 'static) {
-    let callback = use_callback(handler);
-    use_registration(active, Target::Key(callback));
-}
-
-// [spec:dtui:req:ink.input.keys]
-pub fn use_input_with_text(active: bool, mut handler: impl FnMut(&str, Key) + 'static) {
-    use_input(active, move |key| {
-        let text = key.input.clone();
-        handler(&text, key);
-    });
-}
-
 pub fn use_paste(active: bool, handler: impl FnMut(String) + 'static) {
     let callback = use_callback(handler);
-    use_registration(active, Target::Paste(callback));
+    listeners::use_paste_subscription(active, callback);
 }
 
 pub(crate) fn input_active(dom: &VirtualDom) -> bool {
     dom.in_scope(ScopeId::ROOT, try_consume_context::<FocusManager>)
-        .is_some_and(|manager| {
-            manager
-                .0
-                .registrations
-                .borrow()
-                .iter()
-                .any(|entry| entry.active)
-        })
+        .is_some_and(|manager| manager.0.listeners.has_any())
 }
 
 pub(crate) fn paste_active(dom: &VirtualDom) -> bool {
     dom.in_scope(ScopeId::ROOT, try_consume_context::<FocusManager>)
-        .is_some_and(|manager| {
-            manager
-                .0
-                .registrations
-                .borrow()
-                .iter()
-                .any(|entry| entry.active && matches!(entry.target, Target::Paste(_)))
-        })
+        .is_some_and(|manager| manager.0.listeners.has_paste())
+}
+
+pub(crate) fn finish_commit(dom: &VirtualDom) {
+    dom.in_scope(ScopeId::ROOT, || {
+        if let Some(manager) = try_consume_context::<FocusManager>() {
+            manager.0.focus.finish_commit();
+            manager.0.listeners.finish_commit();
+        }
+    });
 }
 
 /// Render pending component changes between events so removed handlers cannot fire.
@@ -289,6 +202,7 @@ pub(crate) fn paste_active(dom: &VirtualDom) -> bool {
 pub fn dispatch_input(dom: &mut VirtualDom, event: Input) {
     dom.in_scope(ScopeId::ROOT, || {
         if let Some(manager) = try_consume_context::<FocusManager>() {
+            manager.0.listeners.finish_commit();
             manager.dispatch(event);
         }
     });
@@ -298,6 +212,7 @@ pub fn dispatch_input(dom: &mut VirtualDom, event: Input) {
 mod tests {
     use super::*;
     use crate::{prelude::html, tree::TerminalTree};
+    use std::cell::RefCell;
 
     #[derive(Clone, Default)]
     struct Log(Rc<RefCell<Vec<String>>>);

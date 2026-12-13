@@ -1,6 +1,6 @@
 schema_version 8
 
-last_sync_at 2026-12-13T17:18:48.402715Z
+last_sync_at 2026-12-13T17:23:06.105361Z
 
 rule_versions (
     {id dtui:req:elements.rsx, version 0}
@@ -331,6 +331,13 @@ impl_evidence (
         {impl_name rust, rule dtui:req:ink.input.kitty-mode}
     ), rule_versions_seen (
         {id dtui:req:ink.input.kitty-mode, version 0}
+    )}
+    {id ink.input.listeners, covered_rules (
+        dtui:req:ink.input.listeners
+    ), covered_claims (
+        {impl_name rust, rule dtui:req:ink.input.listeners}
+    ), rule_versions_seen (
+        {id dtui:req:ink.input.listeners, version 0}
     )}
     {id ink.layout.border-colors, covered_rules (
         dtui:req:ink.layout.border-colors

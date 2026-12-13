@@ -306,6 +306,7 @@ impl<W: Write> Renderer<W> {
         if self.app.concurrent.write().take_mount() {
             let _guard = PhaseGuard::enter(self.app.concurrent, Phase::Urgent);
             self.dom.rebuild(&mut self.tree);
+            crate::input::finish_commit(&self.dom);
             self.update(Update::Flush)?;
         }
         Ok(())
