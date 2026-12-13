@@ -21,6 +21,8 @@ struct ParsedKeypress {
     caps_lock: bool,
     num_lock: bool,
     event_type: Option<KeyKind>,
+    shifted_key: Option<char>,
+    base_layout_key: Option<char>,
     sequence: String,
     is_kitty_protocol: bool,
     is_printable: bool,
@@ -280,6 +282,7 @@ fn resolve_event_type(value: u32) -> KeyKind {
     }
 }
 
+// [spec:dtui:req:ink.input.kitty-events]
 fn apply_kitty_modifiers(key: &mut ParsedKeypress, parameter: Option<u32>) {
     let bits = parameter.map_or(0, |n| n.saturating_sub(1)) as u8;
     let mods = KittyModifiers::from_bits_truncate(bits);
@@ -316,6 +319,7 @@ fn parse_kitty_mod_part(part: &str, allow_empty_mod: bool) -> Option<(Option<u32
     Some((parsed_mod, event_type))
 }
 
+// [spec:dtui:req:ink.input.kitty-events]
 fn parse_kitty_csi_u(s: &str) -> Option<ParsedKeypress> {
     let body = s.strip_prefix("\x1b[")?.strip_suffix('u')?;
     let mut parts = body.split(';');
@@ -331,14 +335,20 @@ fn parse_kitty_csi_u(s: &str) -> Option<ParsedKeypress> {
     if !is_ascii_digits(primary_str) {
         return None;
     }
+    let mut shifted_key = None;
+    let mut base_layout_key = None;
     if let Some(shifted) = key_subs.next() {
         if !shifted.bytes().all(|b| b.is_ascii_digit()) {
             return None;
         }
-        if let Some(base) = key_subs.next()
-            && (!is_ascii_digits(base) || key_subs.next().is_some())
-        {
-            return None;
+        if !shifted.is_empty() {
+            shifted_key = shifted.parse::<u32>().ok().and_then(char::from_u32);
+        }
+        if let Some(base) = key_subs.next() {
+            if !is_ascii_digits(base) || key_subs.next().is_some() {
+                return None;
+            }
+            base_layout_key = base.parse::<u32>().ok().and_then(char::from_u32);
         }
     }
 
@@ -400,6 +410,8 @@ fn parse_kitty_csi_u(s: &str) -> Option<ParsedKeypress> {
     let mut key = ParsedKeypress {
         name,
         event_type: Some(resolve_event_type(event_type)),
+        shifted_key,
+        base_layout_key,
         sequence: s.to_owned(),
         is_kitty_protocol: true,
         is_printable: is_printable || text.is_some(),
@@ -410,6 +422,7 @@ fn parse_kitty_csi_u(s: &str) -> Option<ParsedKeypress> {
     Some(key)
 }
 
+// [spec:dtui:req:ink.input.kitty-events]
 fn parse_kitty_special_key(s: &str) -> Option<ParsedKeypress> {
     let rest = s.strip_prefix("\x1b[")?;
     let term = *rest.as_bytes().last()?;
@@ -691,6 +704,8 @@ fn to_key(keypress: ParsedKeypress) -> Key {
         kind: keypress.event_type.unwrap_or(KeyKind::Press),
         event_type: keypress.event_type,
         input,
+        shifted_key: keypress.shifted_key,
+        base_layout_key: keypress.base_layout_key,
         shift,
         ctrl: keypress.ctrl,
         meta: keypress.meta,
@@ -834,5 +849,135 @@ mod tests {
         flushed_o.meta = true;
         flushed_o.shift = true;
         assert_eq!(decode_key("\x1bO"), flushed_o);
+    }
+
+    // [spec:dtui:req:ink.input.kitty-events/test]
+    #[test]
+    fn decodes_kitty_phases_alternates_text_and_modifiers() -> Result<(), String> {
+        struct Report {
+            rows: Vec<(
+                KeyCode,
+                String,
+                Option<char>,
+                Option<char>,
+                Option<KeyKind>,
+                u8,
+            )>,
+            discarded: Vec<DecodedEvent>,
+        }
+
+        fn mod_bits(k: &Key) -> u8 {
+            u8::from(k.shift)
+                | (u8::from(k.meta) << 1)
+                | (u8::from(k.ctrl) << 2)
+                | (u8::from(k.super_key) << 3)
+                | (u8::from(k.hyper) << 4)
+                | (u8::from(k.caps_lock) << 5)
+                | (u8::from(k.num_lock) << 6)
+        }
+
+        fn capture() -> Report {
+            let rows = [
+                "\x1b[97:65;2;65u",
+                "\x1b[1089::99;5:2u",
+                "\x1b[1089:1057:99;256:3;1057:769u",
+                "\x1b[97;9u",
+                "\x1b[1;9R",
+                "\x1b[97;65;65u",
+                "\x1b[97;1;97:55296:9999999::98u",
+            ]
+            .into_iter()
+            .map(|seq| {
+                let k = decode_key(seq);
+                let bits = mod_bits(&k);
+                (
+                    k.code,
+                    k.input,
+                    k.shifted_key,
+                    k.base_layout_key,
+                    k.event_type,
+                    bits,
+                )
+            })
+            .collect();
+            let discarded = ["\x1b[97:65:;2u", "\x1b[97;1;u"]
+                .into_iter()
+                .map(|seq| decode_event(RawEvent::Sequence(seq.into())))
+                .collect();
+            Report { rows, discarded }
+        }
+
+        fn verify(Report { rows, discarded }: Report) -> Result<(), String> {
+            let expected = vec![
+                (
+                    KeyCode::Char('A'),
+                    "A".into(),
+                    Some('A'),
+                    None,
+                    Some(KeyKind::Press),
+                    0b000_0001,
+                ),
+                (
+                    KeyCode::Char('с'),
+                    "с".into(),
+                    None,
+                    Some('c'),
+                    Some(KeyKind::Repeat),
+                    0b000_0100,
+                ),
+                (
+                    KeyCode::Text("С\u{0301}".into()),
+                    "С\u{0301}".into(),
+                    Some('С'),
+                    Some('c'),
+                    Some(KeyKind::Release),
+                    0b111_1111,
+                ),
+                (
+                    KeyCode::Char('a'),
+                    "a".into(),
+                    None,
+                    None,
+                    Some(KeyKind::Press),
+                    0b000_1000,
+                ),
+                (
+                    KeyCode::Function(3),
+                    String::new(),
+                    None,
+                    None,
+                    None,
+                    0b000_0010,
+                ),
+                (
+                    KeyCode::Char('A'),
+                    "A".into(),
+                    None,
+                    None,
+                    Some(KeyKind::Press),
+                    0b010_0000,
+                ),
+                (
+                    KeyCode::Text("a???b".into()),
+                    "a???b".into(),
+                    None,
+                    None,
+                    Some(KeyKind::Press),
+                    0,
+                ),
+            ];
+            if rows != expected {
+                return Err(format!(
+                    "decoded mismatch:\n  got:  {rows:?}\n  want: {expected:?}"
+                ));
+            }
+            if discarded != [DecodedEvent::Discarded, DecodedEvent::Discarded] {
+                return Err(format!("expected discarded sequences, got {discarded:?}"));
+            }
+            Ok(())
+        }
+
+        let observed = capture();
+        verify(observed)
     }
 }

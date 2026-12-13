@@ -1,6 +1,6 @@
 schema_version 8
 
-last_sync_at 2026-12-13T17:17:20.313845Z
+last_sync_at 2026-12-13T17:18:48.402715Z
 
 rule_versions (
     {id dtui:req:elements.rsx, version 0}
@@ -310,6 +310,13 @@ impl_evidence (
         {impl_name rust, rule dtui:req:ink.input.keys}
     ), rule_versions_seen (
         {id dtui:req:ink.input.keys, version 0}
+    )}
+    {id ink.input.kitty-events, covered_rules (
+        dtui:req:ink.input.kitty-events
+    ), covered_claims (
+        {impl_name rust, rule dtui:req:ink.input.kitty-events}
+    ), rule_versions_seen (
+        {id dtui:req:ink.input.kitty-events, version 0}
     )}
     {id ink.input.kitty-flags, covered_rules (
         dtui:req:ink.input.kitty-flags

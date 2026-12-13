@@ -24,13 +24,17 @@ const FLAG_ORDER = [
     'numLock',
 ];
 
-function formatEvent(tag, input, key) {
+export function formatKeyEvent(input, key) {
     const flags = FLAG_ORDER.filter(name => key[name]);
     const phase = key.eventType ?? 'none';
-    return `${tag}:${JSON.stringify(input)}:${flags.join('+')}:${phase}`;
+    return `${JSON.stringify(input)}:${flags.join('+')}:${phase}`;
 }
 
-async function flushTicks() {
+function formatEvent(tag, input, key) {
+    return `${tag}:${formatKeyEvent(input, key)}`;
+}
+
+export async function flushTicks() {
     await new Promise(setImmediate);
     await new Promise(setImmediate);
 }

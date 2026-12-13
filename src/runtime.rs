@@ -277,9 +277,7 @@ impl<W: Write> Renderer<W> {
         if self.exit.is_started() {
             return Ok(());
         }
-        if self.output.options.exit_on_ctrl_c
-            && matches!(&input, Input::Key(k) if k.ctrl && k.code == KeyCode::Char('c') && !k.is_release())
-        {
+        if self.output.options.exit_on_ctrl_c && matches!(&input, Input::Key(k) if k.is_ctrl_c()) {
             self.app.exit_empty();
         } else if self.app.concurrent.peek().is_mounted() {
             dispatch_input(&mut self.dom, input);
@@ -523,6 +521,8 @@ fn translate(event: KeyEvent, kitty_keyboard: bool) -> Key {
         kind,
         event_type: (kitty_keyboard || kind != KeyKind::Press).then_some(kind),
         input,
+        shifted_key: None,
+        base_layout_key: None,
         shift,
         ctrl: m.contains(KeyModifiers::CONTROL),
         meta: m.intersects(KeyModifiers::META | KeyModifiers::ALT),

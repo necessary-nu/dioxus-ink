@@ -54,6 +54,8 @@ pub struct Key {
     pub kind: KeyKind,
     pub event_type: Option<KeyKind>,
     pub input: String,
+    pub shifted_key: Option<char>,
+    pub base_layout_key: Option<char>,
     pub shift: bool,
     pub ctrl: bool,
     pub meta: bool,
@@ -77,6 +79,8 @@ impl Key {
             kind: KeyKind::Press,
             event_type: None,
             input,
+            shifted_key: None,
+            base_layout_key: None,
             shift: false,
             ctrl: false,
             meta: false,
@@ -93,6 +97,10 @@ impl Key {
 
     pub fn is_release(&self) -> bool {
         self.event_type == Some(KeyKind::Release) || self.kind == KeyKind::Release
+    }
+
+    pub(crate) fn is_ctrl_c(&self) -> bool {
+        self.ctrl && !self.is_release() && matches!(self.code, KeyCode::Char('c' | 'C'))
     }
 }
 

@@ -8,10 +8,10 @@ use std::{
 };
 
 #[derive(Clone, Default)]
-struct ChunkQueue(Rc<RefCell<VecDeque<Vec<u8>>>>);
+pub(super) struct ChunkQueue(Rc<RefCell<VecDeque<Vec<u8>>>>);
 
 impl ChunkQueue {
-    fn push(&self, chunk: &str) {
+    pub(super) fn push(&self, chunk: &str) {
         self.0.borrow_mut().push_back(chunk.as_bytes().to_vec());
     }
 }
@@ -61,7 +61,7 @@ fn event_type_name(event_type: Option<KeyKind>) -> &'static str {
     }
 }
 
-fn format_event(tag: &str, input: &str, key: &Key) -> String {
+pub(super) fn format_key_event(input: &str, key: &Key) -> String {
     let mut flags = Vec::new();
     match key.code {
         KeyCode::Up => flags.push("upArrow"),
@@ -101,11 +101,15 @@ fn format_event(tag: &str, input: &str, key: &Key) -> String {
         flags.push("numLock");
     }
     format!(
-        "{tag}:{}:{}:{}",
+        "{}:{}:{}",
         json_string(input),
         flags.join("+"),
         event_type_name(key.event_type)
     )
+}
+
+fn format_event(tag: &str, input: &str, key: &Key) -> String {
+    format!("{tag}:{}", format_key_event(input, key))
 }
 
 #[derive(Clone, Default)]

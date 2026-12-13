@@ -55,11 +55,11 @@ Ink 8.0.0 · [hooks/use-input.js](https://unpkg.com/ink@8.0.0/build/hooks/use-in
 | `Key.delete` | True for Delete. | `KeyCode::Delete`. | Mapped | [input-keys](cases.md#input-keys) |
 | `Key.ctrl` | Control modifier. | Key.ctrl. | Mapped | [keys](cases.md#keys), [tty](cases.md#tty) |
 | `Key.shift` | Shift modifier, also inferred for single uppercase ASCII input outside Kitty. | `Key.shift` uses terminal modifiers, BackTab and single uppercase ASCII inference outside Kitty. | Mapped | [keys](cases.md#keys), [input-keys](cases.md#input-keys) |
-| `Key.meta` | Alt or Meta, including escape-prefixed printable keys. | Key.meta combines ALT and META. | Mapped | — |
-| `Key.super` | Super modifier, false by default. | Key.`super_key`. | Mapped | — |
-| `Key.hyper` | Hyper modifier, false by default. | Key.hyper. | Mapped | — |
-| `Key.capsLock` | Caps Lock state, false when absent. | Key.`caps_lock` from terminal state. | Mapped | — |
-| `Key.numLock` | Num Lock state, false when absent. | Key.`num_lock` from terminal state. | Mapped | — |
+| `Key.meta` | Alt or Meta, including escape-prefixed printable keys. | `Key.meta` combines Alt, Meta, ESC-prefixed printable keys and double-ESC sequences. | Mapped | [kitty-events](cases.md#kitty-events) |
+| `Key.super` | Super modifier, false by default. | `Key.super_key`, false for legacy events and decoded from Kitty Super bit 8. | Mapped | [kitty-events](cases.md#kitty-events) |
+| `Key.hyper` | Hyper modifier, false by default. | `Key.hyper`, false for legacy events and decoded from Kitty Hyper bit 16. | Mapped | [kitty-events](cases.md#kitty-events) |
+| `Key.capsLock` | Caps Lock state, false when absent. | `Key.caps_lock` from terminal and Kitty Caps Lock bit 64, false when absent. | Mapped | [kitty-events](cases.md#kitty-events) |
+| `Key.numLock` | Num Lock state, false when absent. | `Key.num_lock` from terminal and Kitty Num Lock bit 128, false when absent. | Mapped | [kitty-events](cases.md#kitty-events) |
 | `Key.eventType` | Optional phase. Legacy events can omit it. | `Key.event_type` is `Option<KeyKind>`, omitting the phase for legacy events while `Key.kind` defaults to `Press`. | Mapped | [keys](cases.md#keys), [input-keys](cases.md#input-keys) |
 | `Key.eventType.press` | Key down. | `KeyKind::Press`, also the default. | Mapped | [keys](cases.md#keys) |
 | `Key.eventType.repeat` | Held key repeat. | `KeyKind::Repeat`. | Mapped | [keys](cases.md#keys), [tty](cases.md#tty) |
@@ -116,10 +116,10 @@ Ink 8.0.0 · [kitty-keyboard.js](https://unpkg.com/ink@8.0.0/build/kitty-keyboar
 | `KittyKeyboardOptions.restore` | Pop on suspension or shutdown. Restore negotiated flags on resume. | Output pushes the selected mask, pops on suspend or finish, and reuses the mask on resume. The paired case checks normal teardown. | Mapped | [kitty](cases.md#kitty) |
 | `kittyFlags` | Export named protocol flag masks. KittyFlagName is their key union. | `KittyFlags` exposes five typed masks. `wire_bits()` includes the all-key bit when associated text is selected. | Mapped | [kitty](cases.md#kitty) |
 | `kittyFlags.disambiguateEscapeCodes` | Bit 1 disambiguates escape sequences. | `KittyFlags::DISAMBIGUATE_ESCAPE_CODES`. | Mapped | [kitty](cases.md#kitty) |
-| `kittyFlags.reportEventTypes` | Bit 2 requests press, repeat and release. | `KittyFlags::REPORT_EVENT_TYPES` selects this bit. `KeyKind` carries phases but cannot express a missing phase. | Partial | [kitty](cases.md#kitty), [keys](cases.md#keys) |
-| `kittyFlags.reportAlternateKeys` | Bit 4 requests alternate key codes. | `KittyFlags::REPORT_ALTERNATE_KEYS` selects this bit. The decoded key still lacks an alternate-key field. | Partial | [kitty](cases.md#kitty) |
+| `kittyFlags.reportEventTypes` | Bit 2 requests press, repeat and release. | `KittyFlags::REPORT_EVENT_TYPES` selects bit 2 and `Key.event_type` preserves `Option<KeyKind>` for press, repeat, release and omitted legacy phases. | Mapped | [kitty](cases.md#kitty), [keys](cases.md#keys), [kitty-events](cases.md#kitty-events) |
+| `kittyFlags.reportAlternateKeys` | Bit 4 requests alternate key codes. | `KittyFlags::REPORT_ALTERNATE_KEYS` selects bit 4 and decoded `Key` preserves `shifted_key` and `base_layout_key`. | Mapped | [kitty](cases.md#kitty), [kitty-events](cases.md#kitty-events) |
 | `kittyFlags.reportAllKeysAsEscapeCodes` | Bit 8 requests escape encoding for all keys. | `KittyFlags::REPORT_ALL_KEYS_AS_ESCAPE_CODES`. | Mapped | [kitty](cases.md#kitty) |
-| `kittyFlags.reportAssociatedText` | Bit 16 requests associated text and implies bit 8. | `KittyFlags::REPORT_ASSOCIATED_TEXT` also enables bit 8. The input event still lacks a multi-code-point text channel. | Partial | [kitty](cases.md#kitty) |
+| `kittyFlags.reportAssociatedText` | Bit 16 requests associated text and implies bit 8. | `KittyFlags::REPORT_ASSOCIATED_TEXT` enables bit 8 and decodes single and multi-code-point associated text into `Key.input` and `use_input_with_text`. | Mapped | [kitty](cases.md#kitty), [kitty-events](cases.md#kitty-events) |
 | `kittyModifiers` | Export modifier bit masks. Subtract one from the wire value before testing bits. | `KittyModifiers::from_parameter` accepts wire values from 1 through 256 and subtracts one. | Mapped | [kitty](cases.md#kitty) |
 
 ## Kitty modifier masks
