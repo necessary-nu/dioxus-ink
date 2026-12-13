@@ -139,7 +139,8 @@ impl<W: Write> Renderer<W> {
             && (self.output.options.debug
                 || self.frames.pending
                 || !logs.borrow().is_empty()
-                || self.output.needs_unmount_render())
+                || self.output.needs_unmount_render()
+                || self.has_dirty_dom())
         {
             // A failed final render must not prevent mode restoration or listener cleanup.
             let _ = self.render();

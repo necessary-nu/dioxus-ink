@@ -27,6 +27,7 @@ mod kitty_mode;
 mod labels;
 mod links;
 mod paste;
+mod pipe;
 mod raw;
 mod reader_live;
 mod reader_order;
@@ -250,6 +251,10 @@ const CASES: &[(&str, &str)] = &[
     ),
     ("host-mode", "stdout TTY, CI and interactive overrides"),
     (
+        "pipe",
+        "piped permanent batches on commit, async lifetime, idle and explicit exit, final newlines and zero cursor controls",
+    ),
+    (
         "sync",
         "synchronized frame and writer boundaries in DEC mode 2026",
     ),
@@ -406,6 +411,7 @@ const RUNNERS: &[(&str, fn() -> std::io::Result<()>)] = &[
     ("reader-order", reader_order::run),
     ("concurrent", concurrent::run),
     ("cursor-commit", cursor_commit::run),
+    ("pipe", pipe::run),
 ];
 
 fn run_case(name: &str) -> std::io::Result<()> {
@@ -468,7 +474,6 @@ fn run_parity(full: bool) -> std::io::Result<ExitCode> {
     }
     Ok(ExitCode::SUCCESS)
 }
-
 fn main() -> std::io::Result<ExitCode> {
     let full = match env::args().nth(1).as_deref() {
         Some("--full") => true,

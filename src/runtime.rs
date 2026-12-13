@@ -7,6 +7,7 @@ mod exit;
 
 mod flush;
 mod frames;
+mod pipe;
 mod priority;
 mod raw;
 mod refs;
@@ -471,6 +472,7 @@ impl<W: Write> Renderer<W> {
             self.update(Update::Scheduled)?;
         }
         self.app.animations.write().advance(elapsed);
+        self.dom.process_events();
         self.update(Update::Scheduled)?;
         if self.has_pending_concurrent_work() {
             self.step_concurrent()?;
@@ -528,78 +530,73 @@ pub fn run_with_options(app: fn() -> Element, config: impl Into<FrameOptions>) -
     let read_events = options.interactive && io::stdin().is_terminal();
     let period = options.frame_period();
     let mut renderer = Renderer::mount(VirtualDom::new(app), io::stdout(), config)?;
-    if !read_events {
-        renderer.flush_concurrent()?;
-    }
     let start = Instant::now();
     let mut last = start;
-    while read_events && !renderer.exited() && !renderer.is_idle() && signals.pending().is_none() {
-        if renderer.is_suspended() {
-            if !renderer.has_dirty_dom() && !renderer.has_pending_suspend() {
-                std::thread::sleep(Duration::from_millis(5));
+    if !read_events {
+        renderer.drive_non_interactive(&signals, start, &mut last, period)?;
+    } else {
+        while !renderer.exited() && !renderer.is_idle() && signals.pending().is_none() {
+            if renderer.is_suspended() {
+                if !renderer.has_dirty_dom() && !renderer.has_pending_suspend() {
+                    std::thread::sleep(Duration::from_millis(5));
+                }
+                renderer.tick(start.elapsed())?;
+                continue;
             }
-            renderer.tick(start.elapsed())?;
-            continue;
-        }
-        let mut timeout = if renderer.has_pending_flush() || renderer.has_pending_suspend() {
-            Duration::ZERO
-        } else {
-            renderer.frames.wait(period.saturating_sub(last.elapsed()))
-        };
-        if let Some(next) = renderer.next_animation_tick() {
-            timeout = timeout.min(next.saturating_sub(start.elapsed()));
-        }
-        if let Some(next) = renderer.next_kitty_timeout() {
-            timeout = timeout.min(next.saturating_sub(start.elapsed()));
-        }
-        if renderer.has_pending_concurrent_work() {
-            timeout = Duration::ZERO;
-        }
-        // Bound poll wait so signal flags are observed promptly even with low max_fps.
-        timeout = timeout.min(Duration::from_millis(25));
-        let input_ready = match event::poll(timeout) {
-            Ok(ready) => ready,
-            Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
-            Err(error) => return Err(error),
-        };
-        if signals.pending().is_some() {
-            break;
-        }
-        let elapsed = start.elapsed();
-        if input_ready {
-            renderer.app.animations.write().now = elapsed;
-            let ev = match event::read() {
-                Ok(ev) => ev,
+            let dom_ready = renderer.has_dirty_dom();
+            if renderer.exited() || signals.pending().is_some() {
+                break;
+            }
+            let timeout = if dom_ready {
+                Duration::ZERO
+            } else {
+                renderer.next_host_timeout(start, last, period)
+            };
+            let input_ready = match event::poll(timeout) {
+                Ok(ready) => ready,
                 Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
                 Err(error) => return Err(error),
             };
-            match ev {
-                Event::Resize(w, h) => {
-                    let (columns, rows) = window::output_size().unwrap_or((w.into(), h.into()));
-                    renderer.resize(columns, rows)?;
-                }
-                Event::Paste(s) => renderer.input(Input::Paste(s))?,
-                Event::Key(event) => {
-                    let kitty = renderer.output.kitty_active();
-                    renderer.input(Input::Key(translate(event, kitty)))?;
-                }
-                _ => {}
+            if signals.pending().is_some() {
+                break;
             }
-        } else if last.elapsed() >= period
-            || renderer.frames.due()
-            || renderer.has_pending_flush()
-            || renderer.has_pending_suspend()
-            || renderer
-                .next_animation_tick()
-                .is_some_and(|next| next <= elapsed)
-            || renderer
-                .next_kitty_timeout()
-                .is_some_and(|next| next <= elapsed)
-        {
-            last = Instant::now();
-            renderer.tick(elapsed)?;
-        } else if renderer.has_pending_concurrent_work() {
-            renderer.step_concurrent()?;
+            let elapsed = start.elapsed();
+            if input_ready {
+                renderer.app.animations.write().now = elapsed;
+                let ev = match event::read() {
+                    Ok(ev) => ev,
+                    Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
+                    Err(error) => return Err(error),
+                };
+                match ev {
+                    Event::Resize(w, h) => {
+                        let (columns, rows) = window::output_size().unwrap_or((w.into(), h.into()));
+                        renderer.resize(columns, rows)?;
+                    }
+                    Event::Paste(s) => renderer.input(Input::Paste(s))?,
+                    Event::Key(event) => {
+                        let kitty = renderer.output.kitty_active();
+                        renderer.input(Input::Key(translate(event, kitty)))?;
+                    }
+                    _ => {}
+                }
+            } else if dom_ready
+                || last.elapsed() >= period
+                || renderer.frames.due()
+                || renderer.has_pending_flush()
+                || renderer.has_pending_suspend()
+                || renderer
+                    .next_animation_tick()
+                    .is_some_and(|next| next <= elapsed)
+                || renderer
+                    .next_kitty_timeout()
+                    .is_some_and(|next| next <= elapsed)
+            {
+                last = Instant::now();
+                renderer.tick(elapsed)?;
+            } else if renderer.has_pending_concurrent_work() {
+                renderer.step_concurrent()?;
+            }
         }
     }
     let result = renderer.unmount();

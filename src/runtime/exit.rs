@@ -288,29 +288,37 @@ impl<W: Write> Renderer<W> {
         if self.exit.is_started() {
             return false;
         }
-        !self.has_external_work() && !self.has_runnable_work()
+        let runnable = self.has_runnable_work();
+        !runnable && !self.has_external_work()
     }
 
     fn has_external_work(&self) -> bool {
         crate::input::input_active(&self.dom)
             || self.stdin.is_active()
             || self.input_decoder.next_flush().is_some()
-            || self.next_animation_tick().is_some()
+            || self.has_async_work()
+    }
+
+    pub(super) fn has_async_work(&self) -> bool {
+        self.next_animation_tick().is_some()
             || self.app.concurrent.peek().has_active_transitions()
+            || self.dom.suspended_tasks_remaining()
             || self.suspend.is_busy()
     }
 
-    fn has_runnable_work(&mut self) -> bool {
+    pub(super) fn has_runnable_work(&mut self) -> bool {
+        // Poll pending tasks and mount effects before reading queued transitions or logs.
+        let dirty = self.has_dirty_dom();
         let pending_logs = self
             .app
             .requests
             .try_peek()
             .is_ok_and(|requests| !requests.logs.borrow().is_empty());
-        self.has_pending_concurrent_work()
+        dirty
+            || self.has_pending_concurrent_work()
             || self.frames.pending
             || self.has_pending_flush()
             || pending_logs
-            || self.has_dirty_dom()
     }
 
     // [spec:dtui:req:ink.runtime.exit]

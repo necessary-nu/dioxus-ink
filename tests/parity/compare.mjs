@@ -48,6 +48,7 @@ import { viewport } from './viewport.mjs';
 import { sessions } from './sessions.mjs';
 import { suspend } from './suspend.mjs';
 import { clear } from './clear.mjs';
+import { pipe } from './pipe.mjs';
 
 const {
     Spacer,
@@ -743,6 +744,7 @@ async function compare() {
         await hostModes([process.execPath, 'compare.mjs', 'host-mode']),
         await hostModes([binary, 'host-mode'])
     );
+    emit('pipe', ...(await pipe(binary, rust)));
     emit('initial-streams', await initialStreams(), rust('initial-streams'));
     emit('sessions', ...(await sessions(terminal, rust)));
     emit('streams', await streams(), rust('streams'));

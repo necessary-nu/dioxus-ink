@@ -3,6 +3,13 @@ use crate::runtime::Channel;
 use std::io::{self, Write};
 
 impl<W: Write> Output<W> {
+    // [spec:dtui:req:ink.host.pipe]
+    fn pipe_final_frame(&self) -> Vec<u8> {
+        let mut text = self.live.join("\n");
+        text.push('\n');
+        text.into_bytes()
+    }
+
     // [spec:dtui:req:ink.host.cleanup]
     pub(crate) fn prepare_shutdown(&mut self) {
         if !self.active {
@@ -51,11 +58,7 @@ impl<W: Write> Output<W> {
             if let Some(pop) = kitty_bytes {
                 self.shutdown_steps.push_back(pop);
             }
-            if !self.live.is_empty() {
-                let mut text = self.live.join("\n");
-                text.push('\n');
-                self.shutdown_steps.push_back(text.into_bytes());
-            }
+            self.shutdown_steps.push_back(self.pipe_final_frame());
         }
         self.live.clear();
         self.clear.reset();
