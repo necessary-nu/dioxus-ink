@@ -24,6 +24,18 @@ struct BoxNode {
     children: Vec<BoxNode>,
 }
 
+impl BoxNode {
+    fn find(nodes: &[Self], id: NodeId) -> Option<&Self> {
+        nodes.iter().find_map(|node| {
+            if node.id == id {
+                Some(node)
+            } else {
+                Self::find(&node.children, id)
+            }
+        })
+    }
+}
+
 struct Scene<'a> {
     tree: &'a TerminalTree,
     flex: TaffyTree<Text>,
@@ -51,9 +63,9 @@ impl TerminalTree {
             .unwrap_or_else(|error| panic!("{error}"))
     }
 
+    // [spec:dtui:req:ink.text.static-style]
     pub(crate) fn layout_roots(
         &self,
-        roots: &[NodeId],
         columns: usize,
         target: Target,
         selection: Option<(NodeId, &[NodeId])>,
@@ -68,18 +80,7 @@ impl TerminalTree {
             },
             selection,
         };
-        let mut inherited = TextStyle::default();
-        if let Some((group, _)) = selection {
-            let mut ancestor = self[group].parent;
-            while let Some(id) = ancestor {
-                if let Some(color) = self[id].string("background_color") {
-                    inherited.background = scene.depth.resolve(color);
-                    break;
-                }
-                ancestor = self[id].parent;
-            }
-        }
-        let nodes = scene.children(roots, &inherited);
+        let nodes = scene.children(self.roots(), &TextStyle::default());
         let root = scene
             .flex
             .new_with_children(
@@ -95,7 +96,21 @@ impl TerminalTree {
             )
             .unwrap();
         scene.compute(root);
-        let natural = scene.flex.layout(root).unwrap().size.height as usize;
+        // The group takes its size and offsets from the containing layout,
+        // but is painted alone in coordinates relative to its immediate parent.
+        let (paint, natural) = if let Some((group, _)) = selection {
+            let Some(item) = BoxNode::find(&nodes, group) else {
+                return Frame::default();
+            };
+            let layout = scene.flex.layout(item.flex).unwrap();
+            let height = layout.location.y + layout.size.height + layout.margin.bottom;
+            (std::slice::from_ref(item), height as usize)
+        } else {
+            (
+                nodes.as_slice(),
+                scene.flex.layout(root).unwrap().size.height as usize,
+            )
+        };
         let (height, right) = match target {
             Target::Reader(rows) | Target::Viewport(rows, _) => (rows.min(natural), columns as i32),
             Target::String(_) => (natural, i32::MAX),
@@ -110,7 +125,7 @@ impl TerminalTree {
             right,
             bottom: height as i32,
         };
-        for node in &nodes {
+        for node in paint {
             scene.paint(
                 node,
                 Origin {
@@ -178,6 +193,13 @@ impl Scene<'_> {
             } else {
                 style = parent.inherit(node, self.depth);
                 children = self.children(ids, &style);
+                // Background context colors text. An inherited color alone
+                // does not paint padding in a separately rendered group.
+                if self.selection.is_some()
+                    && node.string("background_color").is_none_or(str::is_empty)
+                {
+                    style.background = None;
+                }
                 self.flex
                     .new_with_children(node.style(), &flex_ids(&children))
             }
@@ -600,6 +622,7 @@ mod tests {
         assert_eq!(render_to_string(app, 6), "ab X");
     }
 
+    mod permanent;
     mod position;
 
     #[test]
@@ -718,21 +741,6 @@ mod tests {
             }
         }
         assert_eq!(render_to_string(app, 12), "  a        b");
-    }
-
-    #[test]
-    fn string_styles_cover_static_and_live_rows() {
-        fn app() -> Element {
-            rsx! {
-                permanent { text { color: "red", "red" } }
-                row { background_color: "blue", text { "a" } }
-            }
-        }
-        assert_eq!(render_string(app, 8, Depth::Plain).unwrap(), "red\na");
-        assert_eq!(
-            render_string(app, 8, Depth::TrueColor).unwrap(),
-            "\x1b[31mred\x1b[39m\n\x1b[44ma       \x1b[49m"
-        );
     }
 
     #[test]

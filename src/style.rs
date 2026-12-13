@@ -67,7 +67,7 @@ attributes! {
     border_top_background_color, border_bottom_background_color,
     border_left_background_color, border_right_background_color,
     color, background_color, bold, dim_color, italic, underline, strikethrough, inverse,
-    wrap, count, transform_line, aria_role, aria_state,
+    wrap, text_wrap, count, transform_line, aria_role, aria_state,
 }
 
 /// Ink reserves one cell per visible side, regardless of the length of its pattern.
@@ -232,6 +232,7 @@ impl Node {
         style.position = match self.string("position") {
             Some("static") => Position::Static,
             Some("absolute") => Position::Absolute,
+            None if self.tag() == Some("permanent") => Position::Absolute,
             _ => Position::Relative,
         };
         if style.position != Position::Static {

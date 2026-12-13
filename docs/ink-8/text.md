@@ -115,8 +115,8 @@ Ink 8.0.0 · [components/Static.js](https://unpkg.com/ink@8.0.0/build/components
 | `Static` | Place completed items above the live region and keep them through updates. | permanent renders new direct children into separate frames. | Mapped | [static](cases.md#static), [inline](cases.md#inline) |
 | `Static.items` | Render the slice after the previously committed length. | Each permanent group commits a length. Replacements and reorders at constant length leave scrollback untouched. | Mapped | [static](cases.md#static), [static-items](cases.md#static-items) |
 | `Static.children` | Render each new item with its absolute index. | `use_static_items` calls the render function with each appended item and its index in the full list. | Mapped | [static](cases.md#static), [static-items](cases.md#static-items) |
-| `Static.style` | Style the item container with Styles. Default absolute column. Empty batches are hidden. | permanent uses the layout attributes in the box chapter. See the static styling section for overrides. | Partial | — |
-| `Static.background` | Pass the nearest background into the permanent subtree. | Static layout runs separately from ancestors. Verify inherited colors. | Partial | — |
+| `Static.style` | Style the item container with Styles. Default absolute column. Empty batches are hidden. | `permanent` uses box layout attributes and measures each new batch within its parent. | Mapped | [static-style](cases.md#static-style) |
+| `Static.background` | Pass the nearest background into the permanent subtree. | The nearest background colors text. An explicit group background also fills its padding. | Mapped | [static-style](cases.md#static-style) |
 | `Static.identity` | Remount to start a new list. Shrinking resets the start index for subsequent items. | Shrinking updates the committed length even when the list becomes empty. Remounting the keyed group starts from zero. | Mapped | [static-items](cases.md#static-items) |
 | `Static.replay` | Keep committed output through redraw and restore history where the output mode requires it. | Output tracks permanent lines and replays history on alternate-screen resume. | Mapped | [inline](cases.md#inline), [alternate](cases.md#alternate) |
 
@@ -126,8 +126,8 @@ Ink 8.0.0 · [components/Static.js](https://unpkg.com/ink@8.0.0/build/components
 
 | Feature | Ink behavior | Dioxus counterpart or gap | Status | Comparisons |
 | --- | --- | --- | --- | --- |
-| `Static.style.textWrap` | The style type includes textWrap in addition to the shared box style fields. Wrapping is applied to measured text. | Use wrap on child text. No direct `text_wrap` container field. | Partial | — |
-| `Static.style.display` | Hide the container for an empty batch. Honor display when new items exist. | pending excludes empty batches and groups skips display none. | Mapped | — |
-| `Static.style.flexDirection` | Default to a column and accept style overrides. | permanent defaults to column with configurable `flex_direction`. | Mapped | — |
-| `Static.style.position` | Default to absolute so the live layout does not move. | permanent is excluded from live layout and computed as a separate frame. | Partial | — |
-| `Static.visibility` | Suppress static output under a display-none ancestor. | groups stops at hidden subtrees. | Mapped | — |
+| `Static.style.textWrap` | The style type includes textWrap in addition to the shared box style fields. Wrapping is applied to measured text. | `text_wrap` is accepted on `permanent`. As in Ink, each measured child uses its own `wrap` setting. | Mapped | [static-style](cases.md#static-style) |
+| `Static.style.display` | Hide the container for an empty batch. Honor display when new items exist. | Empty batches produce no rows. `display: "none"` advances the item index without printing. | Mapped | [static-style](cases.md#static-style) |
+| `Static.style.flexDirection` | Default to a column and accept style overrides. | `permanent` defaults to a column and supports `flex_direction` overrides, including reversed rows and columns. | Mapped | [static-style](cases.md#static-style) |
+| `Static.style.position` | Default to absolute so the live layout does not move. | Absolute positioning is the default. Relative and static groups use their place in the parent layout for each batch. The live frame excludes committed items. | Mapped | [static-style](cases.md#static-style) |
+| `Static.visibility` | Suppress static output under a display-none ancestor. | Items added under a hidden ancestor stay unprinted when it becomes visible. Newly appended items print normally. | Mapped | [static-style](cases.md#static-style) |

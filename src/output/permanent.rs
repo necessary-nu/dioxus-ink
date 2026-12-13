@@ -40,16 +40,23 @@ fn batch(node: &Node) -> Option<Batch> {
 }
 
 impl TerminalTree {
-    fn groups(&self, ids: &[NodeId], reader: bool, groups: &mut Vec<NodeId>) {
+    fn groups(
+        &self,
+        ids: &[NodeId],
+        reader: bool,
+        visible: bool,
+        groups: &mut Vec<(NodeId, bool)>,
+    ) {
         for &id in ids {
             let node = &self[id];
-            if node.string("display") == Some("none") || (reader && node.skip_reader_children()) {
+            if reader && node.skip_reader_children() {
                 continue;
             }
+            let visible = visible && node.string("display") != Some("none");
             if node.tag() == Some("permanent") {
-                groups.push(id);
+                groups.push((id, visible));
             } else {
-                self.groups(&node.children, reader, groups);
+                self.groups(&node.children, reader, visible, groups);
             }
         }
     }
@@ -61,10 +68,10 @@ impl TerminalTree {
         reader: bool,
     ) -> Vec<(NodeId, &[NodeId])> {
         let mut groups = vec![];
-        self.groups(self.roots(), reader, &mut groups);
+        self.groups(self.roots(), reader, true, &mut groups);
         groups
             .into_iter()
-            .filter_map(|id| {
+            .filter_map(|(id, visible)| {
                 let node = &self[id];
                 let fresh = if let Some(batch) = batch(node) {
                     if batch.start != *batch.committed.peek() || batch.start == batch.end {
@@ -78,7 +85,9 @@ impl TerminalTree {
                     }
                     node.children.get(start..).unwrap_or_default()
                 };
-                Some((id, fresh))
+                // Commit hidden items without printing them so making a
+                // group visible cannot replay a hidden batch.
+                Some((id, if visible { fresh } else { &[] }))
             })
             .collect()
     }

@@ -358,7 +358,6 @@ impl<W: Write> Output<W> {
                 tree.spoken(ids)
             } else {
                 tree.layout_roots(
-                    &[group],
                     opts.columns,
                     Target::Viewport(usize::MAX, depth),
                     Some((group, ids)),

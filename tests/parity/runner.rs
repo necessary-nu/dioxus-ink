@@ -16,6 +16,7 @@ mod scenes;
 mod scheduler;
 mod states;
 mod static_items;
+mod static_style;
 mod strings;
 mod sync;
 mod width;
@@ -141,6 +142,10 @@ const CASES: &[(&str, &str)] = &[
         "alternate screen eligibility, teardown writes, cursor and primary scrollback",
     ),
     (
+        "static-style",
+        "permanent group sizing, colors, direction, position and hidden batches",
+    ),
+    (
         "static-items",
         "Static slices, absolute indices, shrinking and keyed remounts",
     ),
@@ -229,6 +234,7 @@ fn main() -> std::io::Result<ExitCode> {
         None => false,
         Some(name) => {
             match name {
+                "static-style" => static_style::run(),
                 "static-items" => static_items::run(),
                 "children" => children::run(),
                 "width" => width::run(),

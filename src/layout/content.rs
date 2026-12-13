@@ -36,10 +36,10 @@ pub(super) fn render_string(
         if ids.is_empty() {
             continue;
         }
-        let frame = tree.layout_roots(&[group], columns, target, Some((group, ids)));
+        let frame = tree.layout_roots(columns, target, Some((group, ids)));
         lines.extend(frame.string_rows());
     }
-    let live = tree.layout_roots(tree.roots(), columns, target, None);
+    let live = tree.layout_roots(columns, target, None);
     lines.extend(live.string_rows());
     Ok(lines.join("\n"))
 }
@@ -63,7 +63,7 @@ impl TerminalTree {
         } else {
             Target::Viewport(rows, depth)
         };
-        Ok(self.layout_roots(self.roots(), columns, target, None))
+        Ok(self.layout_roots(columns, target, None))
     }
 
     // [spec:dtui:req:ink.text.children]
