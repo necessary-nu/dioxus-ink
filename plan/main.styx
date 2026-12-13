@@ -13,12 +13,20 @@ children (
         implements {
             rust ([spec:dtui:req:elements.rsx])
         }
+        sealed true
         log (
             {
                 at 2026-12-13T12:51:58.384204Z
                 author "brendan@necessary.nu"
                 kind @status
                 text "Todo → Doing (nplan start)"
+            }
+
+            {
+                at 2026-12-13T12:58:29.195722Z
+                author "brendan@necessary.nu"
+                kind @note
+                text "sealed — decomposition asserted complete (nplan seal)"
             }
         )
     }
