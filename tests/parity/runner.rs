@@ -6,6 +6,7 @@ mod concurrent;
 mod coverage;
 mod debug;
 mod escapes;
+mod flush;
 mod focus_identity;
 mod frames;
 mod geometry;
@@ -189,6 +190,10 @@ const CASES: &[(&str, &str)] = &[
         "onRender, maxFps, render metrics and delayed writes",
     ),
     (
+        "flush",
+        "waitUntilRenderFlush, effects, throttled output and delayed writer acknowledgement",
+    ),
+    (
         "writers",
         "partial component writes, stream routing, resizing and cursor restoration",
     ),
@@ -272,6 +277,7 @@ fn main() -> std::io::Result<ExitCode> {
                 "refs" => refs::run(),
                 "scheduler" => scheduler::run(),
                 "render" => frames::run(),
+                "flush" => flush::run(),
                 "initial-streams" => initial_streams::run(),
                 "input-chunks" => input_chunks::run(),
                 "writers" => writers::run(),

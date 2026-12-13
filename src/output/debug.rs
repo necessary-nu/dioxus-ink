@@ -20,7 +20,7 @@ impl<W: Write> Output<W> {
         bytes.extend_from_slice(self.history.as_bytes());
         bytes.extend_from_slice(self.live.join("\n").as_bytes());
         self.writer.write_all(&bytes)?;
-        self.writer.flush()?;
+        self.try_flush()?;
         result
     }
 

@@ -3,6 +3,39 @@ use crate::runtime::Channel;
 use std::io::{self, Write};
 
 impl<W: Write> Output<W> {
+    pub(crate) fn try_flush(&mut self) -> io::Result<()> {
+        match self.writer.flush() {
+            Ok(()) => {
+                self.flush_pending = false;
+                Ok(())
+            }
+            Err(error) if error.kind() == io::ErrorKind::WouldBlock => {
+                self.flush_pending = true;
+                Ok(())
+            }
+            Err(error) => Err(error),
+        }
+    }
+
+    pub fn flush(&mut self) -> io::Result<()> {
+        if !self.active {
+            self.flush_pending = false;
+            return Ok(());
+        }
+        match self.writer.flush() {
+            Ok(()) => {
+                self.flush_pending = false;
+                Ok(())
+            }
+            Err(error) => {
+                if error.kind() == io::ErrorKind::WouldBlock {
+                    self.flush_pending = true;
+                }
+                Err(error)
+            }
+        }
+    }
+
     // [spec:dtui:req:ink.hooks.writers]
     pub(crate) fn external(
         &mut self,
@@ -17,12 +50,12 @@ impl<W: Write> Output<W> {
         if restore && self.options.debug {
             return self.debug_write(channel, data, stderr);
         }
-        let mut send = |output: &mut Self| {
-            let target: &mut dyn Write = match channel {
-                Channel::Stdout => &mut output.writer,
-                Channel::Stderr => stderr,
-            };
-            target.write_all(data).and_then(|_| target.flush())
+        let mut send = |output: &mut Self| match channel {
+            Channel::Stdout => output
+                .writer
+                .write_all(data)
+                .and_then(|_| output.try_flush()),
+            Channel::Stderr => stderr.write_all(data).and_then(|_| stderr.flush()),
         };
         if !restore || !self.options.interactive {
             return send(self);
@@ -41,7 +74,7 @@ impl<W: Write> Output<W> {
             output.live = lines;
             result
         });
-        result.and(self.writer.flush())
+        result.and(self.try_flush())
     }
 }
 

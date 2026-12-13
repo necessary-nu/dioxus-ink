@@ -152,6 +152,7 @@ pub struct Output<W: Write> {
     history: String,
     debug_group: Option<NodeId>,
     paste: bool,
+    pub(crate) flush_pending: bool,
 }
 
 // Frame::lines emits complete styles separated by resets. The suffix must
@@ -216,6 +217,7 @@ impl<W: Write> Output<W> {
             history: String::new(),
             debug_group: None,
             paste: false,
+            flush_pending: false,
         };
         output.resume()?;
         Ok(output)
@@ -247,7 +249,7 @@ impl<W: Write> Output<W> {
                 self.writer.write_all(self.history.as_bytes())?;
             }
         }
-        self.writer.flush()
+        self.try_flush()
     }
 
     pub(crate) fn set_paste(&mut self, enabled: bool) -> io::Result<()> {
@@ -303,7 +305,7 @@ impl<W: Write> Output<W> {
         let mut out = String::new();
         self.erase(&mut out);
         self.writer.write_all(out.as_bytes())?;
-        self.writer.flush()
+        self.try_flush()
     }
 
     pub fn log(&mut self, message: &str) -> io::Result<()> {
@@ -320,7 +322,7 @@ impl<W: Write> Output<W> {
         for line in clean(message).lines() {
             write!(self.writer, "{line}{newline}")?;
         }
-        self.writer.flush()
+        self.try_flush()
     }
 
     pub(crate) fn has_static_output(&self, tree: &TerminalTree) -> bool {
@@ -406,7 +408,7 @@ impl<W: Write> Output<W> {
         } else if let Some(callback) = self.options.on_render {
             callback(duration);
         }
-        self.writer.flush()
+        self.try_flush()
     }
 
     fn present(
@@ -544,6 +546,7 @@ impl<W: Write> Output<W> {
         }
         self.live.clear();
         self.writer.write_all(out.as_bytes())?;
+        self.flush_pending = false;
         self.writer.flush()
     }
 }

@@ -1,4 +1,6 @@
 mod concurrent;
+
+mod flush;
 mod frames;
 mod raw;
 mod refs;
@@ -8,7 +10,7 @@ mod window;
 mod writers;
 
 pub use concurrent::{Transition, start_transition, use_deferred_value, use_transition};
-
+pub use flush::RenderFlush;
 pub(crate) use writers::Channel;
 pub use writers::{OutputStream, use_stderr, use_stdout};
 
@@ -44,6 +46,7 @@ struct Requests {
     cursor: Option<(usize, usize)>,
     logs: Rc<RefCell<Vec<writers::Message>>>,
     exit: Option<io::Result<i32>>,
+    flush: flush::Queue,
 }
 
 #[derive(Clone, Copy)]
@@ -127,6 +130,7 @@ pub struct Renderer<W: Write> {
     input_decoder: streams::InputDecoder,
     stderr: Box<dyn Write>,
     box_refs: refs::Attached,
+    flush: flush::Host,
 }
 
 impl<W: Write> Renderer<W> {
@@ -149,7 +153,9 @@ impl<W: Write> Renderer<W> {
         let mut options = config.options;
         (options.columns, options.rows) =
             window::resolve(options.columns, options.rows, window::detect);
-        let app = dom.in_scope(ScopeId::ROOT, || App::new(options));
+        let mut app = dom.in_scope(ScopeId::ROOT, || App::new(options));
+        let flush = flush::Host::new();
+        app.requests.write().flush = flush.queue();
         dom.provide_root_context(app);
         let stdin = stdin.into().install(&dom);
         let tree = TerminalTree::default();
@@ -166,6 +172,7 @@ impl<W: Write> Renderer<W> {
             input_decoder: streams::InputDecoder::default(),
             stderr: Box::new(stderr),
             box_refs: refs::Attached::default(),
+            flush,
         };
         if !options.concurrent {
             renderer.mount_tree()?;
@@ -186,7 +193,11 @@ impl<W: Write> Renderer<W> {
     }
 
     // [spec:dtui:req:ink.runtime.frames]
-    fn update(&mut self, mut request: Update) -> io::Result<()> {
+    fn update(&mut self, request: Update) -> io::Result<()> {
+        self.update_with_effects(request, false)
+    }
+
+    fn update_with_effects(&mut self, request: Update, drain_effects: bool) -> io::Result<()> {
         // A debug commit can produce an empty DOM diff. Idle timer polls must stay silent.
         let debug_commit = self.output.options.debug
             && request == Update::Scheduled
@@ -195,6 +206,19 @@ impl<W: Write> Renderer<W> {
                 .is_ready();
         self.dom.render_immediate(&mut self.tree);
         crate::input::finish_focus_commit(&self.dom);
+        if self.flush.has_waiters() {
+            return self.settle_flush(request, debug_commit, drain_effects, false);
+        }
+        self.deliver_and_draw(request, debug_commit, false)?;
+        Ok(())
+    }
+
+    fn deliver_and_draw(
+        &mut self,
+        mut request: Update,
+        debug_commit: bool,
+        settle_pending: bool,
+    ) -> io::Result<bool> {
         self.stdin.settle()?;
         let requests = self.app.requests.peek();
         let messages = requests.logs.take();
@@ -213,14 +237,27 @@ impl<W: Write> Renderer<W> {
         {
             request = Update::Flush;
         }
-        if self.frames.ready(changed, request) {
+        let should_draw = if settle_pending {
+            let needs_draw =
+                changed || self.frames.pending || logged || request != Update::Scheduled;
+            if !needs_draw {
+                false
+            } else if request == Update::Resize {
+                self.frames.ready(changed, Update::Resize)
+            } else {
+                self.frames.ready(true, Update::Flush)
+            }
+        } else {
+            self.frames.ready(changed, request)
+        };
+        if should_draw {
             self.frame = self.output.draw(&self.tree, cursor)?;
         } else if dirty && !self.output.options.interactive {
             self.frame = self
                 .tree
                 .try_layout(self.output.options.columns, usize::MAX)?;
         } else {
-            return Ok(());
+            return Ok(false);
         }
         self.box_refs.commit(&self.tree, &self.frame);
         let metrics = self
@@ -232,7 +269,7 @@ impl<W: Write> Renderer<W> {
         if *self.app.metrics.peek() != metrics {
             self.app.metrics.set(metrics);
         }
-        Ok(())
+        Ok(true)
     }
 
     pub fn input(&mut self, input: Input) -> io::Result<()> {
@@ -246,7 +283,7 @@ impl<W: Write> Renderer<W> {
         if !self.app.concurrent.peek().is_mounted() {
             return Ok(());
         }
-        self.update(Update::Scheduled)
+        self.update_with_effects(Update::Scheduled, true)
     }
 
     /// A zero dimension indicates missing output information. The other axis stays authoritative.
@@ -331,6 +368,7 @@ impl<W: Write> Renderer<W> {
         writers::Delivery::Cleanup.send(&mut self.output, &mut self.stderr, logs.take())?;
         self.stdin.close()?;
         self.output.finish()?;
+        self.flush.close();
         exit.unwrap_or(Ok(0))
     }
 }
@@ -379,7 +417,11 @@ pub fn run_with_options(app: fn() -> Element, config: impl Into<FrameOptions>) -
     let start = Instant::now();
     let mut last = start;
     while read_events && !renderer.exited() {
-        let mut timeout = renderer.frames.wait(period.saturating_sub(last.elapsed()));
+        let mut timeout = if renderer.has_pending_flush() {
+            Duration::ZERO
+        } else {
+            renderer.frames.wait(period.saturating_sub(last.elapsed()))
+        };
         if let Some(next) = renderer.next_animation_tick() {
             timeout = timeout.min(next.saturating_sub(start.elapsed()));
         }
@@ -405,6 +447,7 @@ pub fn run_with_options(app: fn() -> Element, config: impl Into<FrameOptions>) -
             }
         } else if last.elapsed() >= period
             || renderer.frames.due()
+            || renderer.has_pending_flush()
             || renderer
                 .next_animation_tick()
                 .is_some_and(|next| next <= elapsed)

@@ -24,6 +24,7 @@ import { writers } from './writers.mjs';
 import { width } from './width.mjs';
 import { geometry } from './geometry.mjs';
 import { boxObservers } from './box_observers.mjs';
+import { flush } from './flush.mjs';
 import { scheduler } from './scheduler.mjs';
 import { concurrent } from './concurrent.mjs';
 import { inputChunks } from './input_chunks.mjs';
@@ -718,6 +719,7 @@ async function compare() {
     emit('initial-streams', await initialStreams(), rust('initial-streams'));
     emit('streams', await streams(), rust('streams'));
     await compareFrames();
+    emit('flush', ...(await flush(terminal, rust)));
     emit('exit', await exits(), rust('exit'));
     emit('concurrent', await concurrent(), rust('concurrent'));
     emit('suspense', await suspense(), rust('suspense'));

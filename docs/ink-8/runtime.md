@@ -52,7 +52,7 @@ Ink 8.0.0 · [render.js](https://unpkg.com/ink@8.0.0/build/render.js) · [compon
 | `Instance.rerender` | Replace the root input while keeping the session and compatible component state. | `Renderer::render` processes pending DOM work. It does not accept a replacement tree. | Partial | [inline](cases.md#inline) |
 | `Instance.unmount` | Stop rendering, release resources and restore terminal state. | `Renderer::unmount` consumes the renderer. Output and raw mode guards also clean up on drop. | Mapped | [exit](cases.md#exit), [tty](cases.md#tty) |
 | `Instance.waitUntilExit` | Await the final value or rejection after unmount. | exited polls. unmount and run return `io::Result<i32>` synchronously. | Partial | [exit](cases.md#exit) |
-| `Instance.waitUntilRenderFlush` | Await pending render work and the stream flush barrier. | render flushes synchronously. No separate barrier for pending async work. | Partial | — |
+| `Instance.waitUntilRenderFlush` | Await pending render work and the stream flush barrier. | `Renderer::wait_until_render_flush` drains effects, settles throttled output and waits for writer acknowledgement across `WouldBlock`. | Mapped | [flush](cases.md#flush) |
 | `Instance.cleanup` | Alias for releasing a live renderer. Repeated cleanup is harmless. | Explicit unmount consumes the handle. Drop finishes the active output. | Mapped | — |
 | `Instance.clear` | Remove the live region and keep the session ready to redraw. | `Renderer::clear` erases the live frame. Next render can restore it unchanged. | Mapped | [inline](cases.md#inline) |
 | `useApp` | Read lifecycle controls inside a mounted component. | `use_app` returns App. | Mapped | [exit](cases.md#exit) |
@@ -60,7 +60,7 @@ Ink 8.0.0 · [render.js](https://unpkg.com/ink@8.0.0/build/render.js) · [compon
 | `useApp.exit.empty` | An omitted value resolves without a result. | Use Ok(0). No distinct empty result. | Partial | — |
 | `useApp.exit.result` | Resolve with an arbitrary non-error value. | Ok(i32) restricts the result type. | Partial | [exit](cases.md#exit) |
 | `useApp.exit.error` | Reject with the supplied Error. | An `io::Error` travels through unmount. | Mapped | [exit](cases.md#exit) |
-| `useApp.waitUntilRenderFlush` | Let a component wait for pending writes before external work. | App has no flush method. | Missing | — |
+| `useApp.waitUntilRenderFlush` | Let a component wait for pending writes before external work. | `App::wait_until_render_flush` returns a `RenderFlush` future that resolves after effects, writes and writer acknowledgement complete. | Mapped | [flush](cases.md#flush) |
 | `useApp.suspendTerminal` | Let a component temporarily yield the terminal to a child program. | Only a host with Renderer can call suspend. | Partial | [alternate](cases.md#alternate) |
 | `useApp.suspendTerminal.callback` | Run a synchronous or async action and restore on completion or failure. | `Renderer::suspend` runs a synchronous closure. A panic skips explicit resume. | Partial | [alternate](cases.md#alternate) |
 | `useApp.suspendTerminal.manual` | With no callback, return a suspension handle. | No public App suspension handle. | Missing | — |
@@ -93,7 +93,7 @@ Ink 8.0.0 · [ink.js](https://unpkg.com/ink@8.0.0/build/ink.js) · [stream.js](h
 | --- | --- | --- | --- | --- |
 | `Instance.clear.modes` | Ignore clear in debug and non-interactive sessions. | `Output::erase` suppresses escape sequences but still empties the saved live frame. | Partial | — |
 | `Instance.clear.unmount` | Keep the screen clear if unmount follows clear without a new render. | `Output::finish` sees an empty live buffer. | Mapped | — |
-| `Instance.waitUntilRenderFlush.effects` | Let pending effects run, settle throttled output, and wait for writable stdout to acknowledge the writes. | `Write::flush` is synchronous. The host has no barrier for queued component work. | Partial | — |
+| `Instance.waitUntilRenderFlush.effects` | Let pending effects run, settle throttled output, and wait for writable stdout to acknowledge the writes. | `Renderer::wait_until_render_flush` and `App::wait_until_render_flush` run queued effects and commit their updates before settling throttled output and waiting on `Output::flush`. | Mapped | [flush](cases.md#flush) |
 | `Instance.waitUntilRenderFlush.concurrent` | Wait for the next pending concurrent commit or exit. If already unmounting, await exit. | No concurrent commit or exit future. | Missing | — |
 | `Instance.waitUntilExit.idle` | Register cleanup on process beforeExit while waiting. | run and the owning host decide when to unmount. | Partial | — |
 | `Instance.waitUntilExit.output` | Resolve or reject after the terminal shutdown write when the stream is writable. | `Renderer::unmount` calls finish and flushes before taking the exit result. | Mapped | — |
