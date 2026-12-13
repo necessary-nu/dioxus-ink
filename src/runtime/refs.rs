@@ -42,6 +42,33 @@ pub fn measure_element(target: impl Into<Option<BoxRef>>) -> Metrics {
     measured.unwrap_or_default()
 }
 
+/// A mounted box handle reports local bounds. The legacy string lookup reports absolute bounds.
+pub trait BoxMetricsTarget {
+    type Bounds;
+    fn subscribe(self, app: super::App) -> Option<Self::Bounds>;
+}
+
+impl BoxMetricsTarget for BoxRef {
+    type Bounds = BoxMetrics;
+    fn subscribe(self, _: super::App) -> Option<Self::Bounds> {
+        self.metrics()
+    }
+}
+
+impl<S: AsRef<str> + ?Sized> BoxMetricsTarget for &S {
+    type Bounds = Metrics;
+    fn subscribe(self, app: super::App) -> Option<Self::Bounds> {
+        app.metrics.read().get(self.as_ref()).copied()
+    }
+}
+
+/// Subscribe to one box by passing its [`BoxRef`]. Detaching reports None and
+/// a replacement with unchanged local geometry does not notify subscribers.
+pub fn use_box_metrics<T: BoxMetricsTarget>(target: T) -> Option<T::Bounds> {
+    let app = super::use_app();
+    target.subscribe(app)
+}
+
 impl IntoAttributeValue for BoxRef {
     fn into_value(self) -> AttributeValue {
         AttributeValue::any_value(self)
@@ -71,6 +98,7 @@ impl BoxRef {
         value.as_ref().as_any().downcast_ref::<Self>().copied()
     }
 
+    // [spec:dtui:req:ink.hooks.metrics]
     fn update(mut self, current: Option<(NodeId, Metrics)>, local: Option<BoxMetrics>) {
         // A removed subtree can also own the handle, in which case both slots are gone.
         let Ok(mut snapshot) = self.current.try_write() else {

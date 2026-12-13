@@ -206,6 +206,13 @@ impl_evidence (
     ), rule_versions_seen (
         {id dtui:req:ink.hooks.geometry, version 0}
     )}
+    {id ink.hooks.metrics, covered_rules (
+        dtui:req:ink.hooks.metrics
+    ), covered_claims (
+        {impl_name rust, rule dtui:req:ink.hooks.metrics}
+    ), rule_versions_seen (
+        {id dtui:req:ink.hooks.metrics, version 0}
+    )}
     {id ink.hooks.raw, covered_rules (
         dtui:req:ink.hooks.raw
     ), covered_claims (

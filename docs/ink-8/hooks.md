@@ -2,7 +2,7 @@
 
 [Inventory and key](README.md) · [Bundled cases](cases.md) · [Headless comparisons](observations.md)
 
-Stream handles, cursor position, window dimensions, measurements and clocks have different lifetimes. `measureElement` reports absolute layout coordinates. `useBoxMetrics` reports parent-relative positions. The bundled comparison reads positions through the first API only.
+The [geometry comparison](cases.md#geometry) checks absolute coordinates from `measureElement` and parent-relative positions from `useBoxMetrics`. In Rust, attach a handle from `use_box_ref()` to a box with `box_ref`. Read `measure_element(target)` for a snapshot or call `use_box_metrics(target)` to subscribe. The older `use_box_metrics("id")` lookup reports absolute bounds and expects unique IDs.
 
 Rust sources include [runtime.rs](../../src/runtime.rs), [input.rs](../../src/input.rs), [output.rs](../../src/output.rs), [layout.rs](../../src/layout.rs), [frame.rs](../../src/frame.rs).
 
@@ -63,8 +63,8 @@ Ink 8.0.0 · [measure-element.js](https://unpkg.com/ink@8.0.0/build/measure-elem
 | `ElementMetrics.clientHeight` | Exclude top and bottom borders but include padding. | Metrics.`client_height`. | Mapped | [metrics](cases.md#metrics) |
 | `measureElement.offsets` | Exclude viewport origin, earlier static rows and ancestor content offsets. | `measure_element` reads live layout coordinates before subtracting scroll offsets and excludes permanent rows. | Mapped | [geometry](cases.md#geometry) |
 | `useBoxMetrics` | Subscribe to geometry changes for a tracked box. | `use_box_metrics` reads an App signal populated after drawing. | Mapped | [metrics](cases.md#metrics) |
-| `useBoxMetrics.ref` | Track a nullable ref across attach, replacement and detach. | Look up a string id. Distinct nodes with the same id share a map key. | Partial | — |
-| `useBoxMetrics.layout` | Observe layout even when siblings change and the owner skips rendering. Compare just the six local fields. | Renderer updates one shared map of absolute metrics. A subsequent render consumes it. | Partial | — |
+| `useBoxMetrics.ref` | Track a nullable ref across attach, replacement and detach. | `use_box_metrics(target)` follows the attached `BoxRef` even with duplicate IDs. It returns `None` on detach. | Mapped | [box-observers](cases.md#box-observers), [refs](cases.md#refs) |
+| `useBoxMetrics.layout` | Observe layout even when siblings change and the owner skips rendering. Compare just the six local fields. | The renderer updates each handle after layout. Subscribers rerender only when availability or one of the six local fields changes. | Mapped | [box-observers](cases.md#box-observers) |
 | `BoxMetrics.width` | Reactive outer width. | Metrics.width. | Mapped | [metrics](cases.md#metrics) |
 | `BoxMetrics.height` | Reactive outer height. | Metrics.height. | Mapped | [metrics](cases.md#metrics) |
 | `BoxMetrics.left` | Horizontal position relative to the parent. | `target.metrics()` reports `BoxMetrics.left` relative to the parent. | Mapped | [geometry](cases.md#geometry) |

@@ -12,7 +12,9 @@ pub use writers::{OutputStream, use_stderr, use_stdout};
 pub use frames::FrameOptions;
 use frames::Update;
 pub use raw::{InputStream, Stdin, use_stdin, use_stdin_data};
-pub use refs::{BoxMetrics, BoxRef, measure_element, use_box_ref};
+pub use refs::{
+    BoxMetrics, BoxMetricsTarget, BoxRef, measure_element, use_box_metrics, use_box_ref,
+};
 
 use crate::{
     Frame, Metrics,
@@ -92,10 +94,6 @@ pub fn use_window_size() -> (usize, usize) {
 
 pub fn use_is_screen_reader_enabled() -> bool {
     use_app().screen_reader
-}
-
-pub fn use_box_metrics(id: &str) -> Option<Metrics> {
-    use_app().metrics.read().get(id).copied()
 }
 
 pub fn use_cursor(position: Option<(usize, usize)>) {

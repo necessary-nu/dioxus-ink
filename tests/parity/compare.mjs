@@ -19,6 +19,7 @@ import { depth, palette } from './colors.mjs';
 import { writers } from './writers.mjs';
 import { width } from './width.mjs';
 import { geometry } from './geometry.mjs';
+import { boxObservers } from './box_observers.mjs';
 import { scheduler } from './scheduler.mjs';
 
 const {
@@ -643,6 +644,7 @@ async function compare() {
     emit('width', await width(observe), rust('width'));
     emit('refs', await refs(observe), rust('refs'));
     emit('geometry', await geometry(observe), rust('geometry'));
+    emit('box-observers', await boxObservers(observe), rust('box-observers'));
     emit('window', windows.map(([js]) => js), windows.map(([, rs]) => rs));
     const levels = ['0', '1', '2', '3'].map((level) => {
         const options = { env: { ...process.env, FORCE_COLOR: level }, encoding: 'utf8', timeout: 8000 };

@@ -1,4 +1,5 @@
 mod alternate;
+mod box_observers;
 mod children;
 mod colors;
 mod coverage;
@@ -55,6 +56,10 @@ const CASES: &[(&str, &str)] = &[
     (
         "metrics",
         "measureElement, useBoxMetrics and client dimensions",
+    ),
+    (
+        "box-observers",
+        "reactive bounds, duplicate IDs and skipped owner renders",
     ),
     (
         "geometry",
@@ -230,6 +235,7 @@ fn main() -> std::io::Result<ExitCode> {
                 "palette" => colors::palette(),
                 "states" => states::run(),
                 "roles" => roles::run(),
+                "box-observers" => box_observers::run(),
                 "geometry" => geometry::run(),
                 "refs" => refs::run(),
                 "scheduler" => scheduler::run(),
