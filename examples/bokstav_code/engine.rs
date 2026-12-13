@@ -4,9 +4,28 @@ use crate::{
 };
 use dioxus_ink::prelude::*;
 use markdawn::{CorrelationId, InkTheme, Node, Parser, StreamItem, VecSink};
-use std::{borrow::Cow, collections::VecDeque};
+use std::{
+    borrow::Cow,
+    collections::{BTreeSet, VecDeque},
+};
 
 pub(crate) const CHUNK_BYTES: usize = 28;
+pub(crate) const CODE_PREVIEW_LINES: usize = 5;
+
+pub(crate) fn preview_code_literal(literal: &str, max_lines: usize) -> (String, usize, usize) {
+    let trimmed = literal.strip_suffix('\n').unwrap_or(literal);
+    let lines: Vec<&str> = trimmed.lines().collect();
+    let total = lines.len();
+    if total <= max_lines {
+        (trimmed.to_owned(), total, 0)
+    } else {
+        (lines[..max_lines].join("\n"), total, total - max_lines)
+    }
+}
+
+pub(crate) fn code_block_key(turn_idx: usize, id: CorrelationId) -> String {
+    format!("{turn_idx}:{id}")
+}
 
 pub(crate) const SESSION_STREAM_MD: &str = "\
 Updated `SessionHandle::on_key` and `ComposerState::restore_draft` so pressing **Esc** cancels the active `nrun` turn without dropping queued input:
@@ -113,7 +132,7 @@ pub fn hit_test_scrolled(target: BoxRef, mouse: Mouse, scroll_y: usize) -> bool 
 - [ ] Type a follow-up prompt below while scrolling or streaming
 
 > [!TIP]
-> Scroll with your mouse wheel or `PgUp`/`PgDn` to inspect the full Rust and Silo blocks above, or scroll back to the bottom to re-enable auto-follow.
+> Click `▸ Show all` (or press `^E`) to expand/collapse code blocks, drag anywhere to select & copy text, or scroll with wheel / `PgUp`/`PgDn`.
 
 > [!NOTE]
 > Bare GFM autolink URL: https://github.com/necessary-nu/markdawn — supported via OSC 8 terminal links.
@@ -422,11 +441,14 @@ pub(crate) struct SessionEngine {
     pub(crate) composer: ComposerState,
     pub(crate) selected: usize,
     pub(crate) expanded_tools: bool,
+    pub(crate) expanded_code_blocks: BTreeSet<String>,
     pub(crate) turns: Vec<Turn>,
     pub(crate) scroll_y: usize,
     pub(crate) auto_follow: bool,
     pub(crate) max_scroll: usize,
     pub(crate) viewport_height: usize,
+    pub(crate) drag_anchor: Option<(usize, usize)>,
+    pub(crate) drag_moved: bool,
     pub(crate) queued: VecDeque<String>,
     pub(crate) toast: Option<String>,
     pub(crate) decision: Option<String>,
@@ -466,11 +488,14 @@ impl SessionEngine {
             composer: ComposerState::new(initial_draft),
             selected: 0,
             expanded_tools: true,
+            expanded_code_blocks: BTreeSet::new(),
             turns: vec![initial_turn],
             scroll_y: 0,
             auto_follow: true,
             max_scroll: 0,
             viewport_height: 24,
+            drag_anchor: None,
+            drag_moved: false,
             queued: VecDeque::new(),
             toast: None,
             decision: None,
@@ -508,6 +533,41 @@ impl SessionEngine {
     pub(crate) fn jump_to_bottom(&mut self) {
         self.scroll_y = self.max_scroll;
         self.auto_follow = true;
+    }
+
+    pub(crate) fn toggle_code_block(&mut self, key: &str) {
+        if !self.expanded_code_blocks.remove(key) {
+            self.expanded_code_blocks.insert(key.to_owned());
+        }
+    }
+
+    pub(crate) fn toggle_all_code_blocks(&mut self) {
+        let mut keys = Vec::new();
+        for (turn_idx, turn) in self.turns.iter().enumerate() {
+            for block in &turn.stream.blocks {
+                if let Node::CodeBlock { literal, .. } = &block.node {
+                    let (_, _, hidden) = preview_code_literal(literal, CODE_PREVIEW_LINES);
+                    if hidden > 0 {
+                        keys.push(code_block_key(turn_idx, block.id));
+                    }
+                }
+            }
+        }
+        if keys.is_empty() {
+            return;
+        }
+        let all_expanded = keys.iter().all(|k| self.expanded_code_blocks.contains(k));
+        if all_expanded {
+            self.expanded_code_blocks.clear();
+            self.toast = Some(format!(
+                "Collapsed {} code blocks to {CODE_PREVIEW_LINES} lines (^E to expand)",
+                keys.len()
+            ));
+        } else {
+            let count = keys.len();
+            self.expanded_code_blocks.extend(keys);
+            self.toast = Some(format!("Expanded {count} code blocks (^E to collapse)"));
+        }
     }
 
     pub(crate) fn is_streaming(&self) -> bool {
@@ -645,56 +705,101 @@ impl SessionEngine {
         }
     }
 
+    fn handle_ctrl_key(&mut self, code: &KeyCode, app: dioxus_ink::runtime::App) -> bool {
+        match code {
+            KeyCode::Char('c') | KeyCode::Char('C') => {
+                if let Some(text) = app.selected_text().filter(|t| !t.trim().is_empty()) {
+                    let chars = text.chars().count();
+                    app.copy_to_clipboard(&text);
+                    app.set_selection(None);
+                    self.toast = Some(format!("Copied {chars} chars to clipboard"));
+                } else {
+                    app.exit(Ok(0));
+                }
+                true
+            }
+            KeyCode::Char('q') | KeyCode::Char('Q') => {
+                app.exit(Ok(0));
+                true
+            }
+            KeyCode::Char('o') | KeyCode::Char('O') => {
+                self.expanded_tools = !self.expanded_tools;
+                true
+            }
+            KeyCode::Char('e') | KeyCode::Char('E') => {
+                self.toggle_all_code_blocks();
+                true
+            }
+            KeyCode::Char('u') | KeyCode::Char('U') => {
+                self.composer.clear();
+                if self.screen == Screen::Palette {
+                    self.screen = Screen::Session;
+                }
+                true
+            }
+            _ => false,
+        }
+    }
+
+    fn handle_composer_key(&mut self, key: Key) {
+        match key.code {
+            KeyCode::Left => self.composer.move_left(),
+            KeyCode::Right => self.composer.move_right(),
+            KeyCode::Home => self.composer.cursor = 0,
+            KeyCode::End => self.composer.cursor = self.composer.text.len(),
+            KeyCode::Backspace => {
+                self.composer.backspace();
+                if self.screen == Screen::Palette && !self.composer.text.starts_with('/') {
+                    self.screen = Screen::Welcome;
+                }
+                self.selected = 0;
+            }
+            KeyCode::Delete => self.composer.delete(),
+            KeyCode::Char(ch) if !key.ctrl && !key.meta => {
+                self.composer.insert_char(ch);
+                if self.composer.text.starts_with('/') && self.screen != Screen::Palette {
+                    self.screen = Screen::Palette;
+                    self.selected = 0;
+                } else if self.screen == Screen::Palette {
+                    self.selected = 0;
+                }
+            }
+            _ => {}
+        }
+    }
+
     pub(crate) fn handle_key(&mut self, key: Key, app: dioxus_ink::runtime::App) {
         if key.is_release() {
             return;
         }
-        if key.ctrl {
-            match key.code {
-                KeyCode::Char('q') | KeyCode::Char('Q') => {
-                    app.exit(Ok(0));
-                    return;
-                }
-                KeyCode::Char('o') | KeyCode::Char('O') => {
-                    self.expanded_tools = !self.expanded_tools;
-                    return;
-                }
-                KeyCode::Char('u') | KeyCode::Char('U') => {
-                    self.composer.clear();
-                    if self.screen == Screen::Palette {
-                        self.screen = Screen::Session;
-                    }
-                    return;
-                }
-                _ => {}
-            }
+        if key.ctrl && self.handle_ctrl_key(&key.code, app) {
+            return;
         }
         if key.meta
             && let KeyCode::Char(c @ '1'..='4') = key.code
             && let Some(target) = Screen::from_arg(&c.to_string())
         {
+            app.set_selection(None);
             self.switch_screen(target);
             return;
         }
         match key.code {
-            KeyCode::Function(1) => self.switch_screen(Screen::Welcome),
-            KeyCode::Function(2) => self.switch_screen(Screen::Session),
-            KeyCode::Function(3) => self.switch_screen(Screen::Approval),
-            KeyCode::Function(4) => self.switch_screen(Screen::Palette),
+            KeyCode::Function(n @ 1..=4) => {
+                if let Some(target) = Screen::from_arg(&n.to_string()) {
+                    app.set_selection(None);
+                    self.switch_screen(target);
+                }
+            }
             KeyCode::Tab if key.shift => self.mode = self.mode.next(),
             KeyCode::Up => self.move_selection(-1),
             KeyCode::Down => self.move_selection(1),
-            KeyCode::Left if self.screen != Screen::Approval => self.composer.move_left(),
-            KeyCode::Right if self.screen != Screen::Approval => self.composer.move_right(),
-            KeyCode::Home if self.screen != Screen::Approval => self.composer.cursor = 0,
-            KeyCode::End if self.screen != Screen::Approval => {
-                self.composer.cursor = self.composer.text.len();
-            }
             KeyCode::PageUp if self.screen == Screen::Session => {
+                app.set_selection(None);
                 let page = (self.viewport_height / 2).max(4) as isize;
                 self.scroll_by(-page);
             }
             KeyCode::PageDown if self.screen == Screen::Session => {
+                app.set_selection(None);
                 let page = (self.viewport_height / 2).max(4) as isize;
                 self.scroll_by(page);
             }
@@ -704,28 +809,12 @@ impl SessionEngine {
                     self.composer.set(entry.cmd);
                 }
             }
-            KeyCode::Escape => self.handle_escape(),
+            KeyCode::Escape => self.handle_escape(app),
             KeyCode::Enter => self.handle_enter(),
-            KeyCode::Backspace if self.screen != Screen::Approval => {
-                self.composer.backspace();
-                if self.screen == Screen::Palette && !self.composer.text.starts_with('/') {
-                    self.screen = Screen::Welcome;
-                }
-                self.selected = 0;
-            }
-            KeyCode::Delete if self.screen != Screen::Approval => self.composer.delete(),
             KeyCode::Char(c @ '1'..='3') if self.screen == Screen::Approval => {
                 self.selected = (c as u8 - b'1') as usize;
             }
-            KeyCode::Char(ch) if !key.ctrl && !key.meta && self.screen != Screen::Approval => {
-                self.composer.insert_char(ch);
-                if self.composer.text.starts_with('/') && self.screen != Screen::Palette {
-                    self.screen = Screen::Palette;
-                    self.selected = 0;
-                } else if self.screen == Screen::Palette {
-                    self.selected = 0;
-                }
-            }
+            _ if self.screen != Screen::Approval => self.handle_composer_key(key),
             _ => {}
         }
     }
@@ -742,7 +831,13 @@ impl SessionEngine {
         self.selected = (self.selected as isize + delta).rem_euclid(len as isize) as usize;
     }
 
-    fn handle_escape(&mut self) {
+    fn handle_escape(&mut self, app: dioxus_ink::runtime::App) {
+        if self.screen != Screen::Session || !self.is_streaming() {
+            if app.selection().is_some() {
+                app.set_selection(None);
+                return;
+            }
+        }
         match self.screen {
             Screen::Session if self.is_streaming() => {
                 if let Some(turn) = self.turns.last_mut() {

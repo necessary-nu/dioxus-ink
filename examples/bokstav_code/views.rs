@@ -1,10 +1,26 @@
 use crate::{
     ACCENT, ACCENT_TINT, ACTION, ACTION_TINT, BORDER, BORDER_STRONG, CYAN, DIFF_ADD_BG,
     DIFF_DEL_BG, DIM, GROUND, INK, OK, PANEL, SOFT, SUBTLE, SURFACE, WARN, WARN_BG,
-    engine::{APPROVAL_CHOICES, Mode, StreamBlock, bokstav_markdown_theme},
+    engine::{
+        APPROVAL_CHOICES, CODE_PREVIEW_LINES, Mode, StreamBlock, bokstav_markdown_theme,
+        code_block_key, preview_code_literal,
+    },
 };
 use dioxus_ink::prelude::*;
-use markdawn::{Highlighter, InkOptions, InkRenderer};
+use markdawn::{Highlighter, InkOptions, InkRenderer, Node, SourceSpan};
+use std::collections::{BTreeMap, BTreeSet};
+
+#[derive(Clone, PartialEq)]
+pub(crate) struct CodeBlockTarget {
+    pub(crate) toggle_ref: BoxRef,
+    pub(crate) copy_ref: BoxRef,
+    pub(crate) lang: Option<String>,
+    pub(crate) source: String,
+    pub(crate) total_lines: usize,
+    pub(crate) collapsible: bool,
+}
+
+pub(crate) type CodeBlockRegistry = CopyValue<BTreeMap<String, CodeBlockTarget>>;
 
 const SESSION_DIFF: &[(usize, &str, &str)] = &[
     (112, " ", "  pub fn on_key(&mut self, key: Key) -> Action {"),
@@ -471,7 +487,107 @@ pub(crate) struct TurnSnapshot {
 }
 
 #[component]
-fn StreamingMarkdown(blocks: Vec<StreamBlock>, streaming: bool) -> Element {
+fn CollapsibleCodeBlock(
+    block_key: String,
+    info: Option<String>,
+    literal: String,
+    source_span: SourceSpan,
+    expanded: bool,
+    mut registry: CodeBlockRegistry,
+) -> Element {
+    let toggle_ref = use_box_ref();
+    let copy_ref = use_box_ref();
+    let lang = info
+        .as_deref()
+        .and_then(|s| s.split_whitespace().next())
+        .filter(|s| !s.is_empty())
+        .map(str::to_owned);
+    let (preview, total_lines, hidden_lines) = preview_code_literal(&literal, CODE_PREVIEW_LINES);
+    let collapsible = hidden_lines > 0;
+    let source = literal.strip_suffix('\n').unwrap_or(&literal).to_owned();
+
+    registry.write().insert(
+        block_key.clone(),
+        CodeBlockTarget {
+            toggle_ref,
+            copy_ref,
+            lang,
+            source: source.clone(),
+            total_lines,
+            collapsible,
+        },
+    );
+    let cleanup_key = block_key;
+    use_drop(move || {
+        if let Ok(mut reg) = registry.try_write() {
+            reg.remove(&cleanup_key);
+        }
+    });
+
+    let displayed = if expanded || !collapsible {
+        source
+    } else {
+        preview
+    };
+    let node = Node::<()>::CodeBlock {
+        info,
+        literal: displayed,
+        source: source_span,
+    };
+    let mut renderer = InkRenderer::default()
+        .with_options(InkOptions::all())
+        .with_theme(bokstav_markdown_theme());
+    if let Ok(highlighter) = Highlighter::new() {
+        renderer = renderer.with_highlighter(highlighter);
+    }
+
+    let toggle_label = if expanded {
+        format!("▾ Collapse ({total_lines} lines)")
+    } else {
+        format!("▸ Show all {total_lines} lines (+{hidden_lines} more)")
+    };
+
+    rsx! {
+        column { width: "100%", flex_shrink: 0,
+            {renderer.render_node(&node)}
+            row {
+                width: "100%",
+                flex_shrink: 0,
+                border_style: "single",
+                border_top: false,
+                border_right: false,
+                border_bottom: false,
+                border_left: true,
+                border_color: BORDER_STRONG,
+                border_background_color: SURFACE,
+                background_color: SURFACE,
+                padding_x: 1,
+                if collapsible {
+                    row { box_ref: toggle_ref, flex_shrink: 0,
+                        text { color: ACTION, "{toggle_label}" }
+                    }
+                    text { color: SUBTLE, "  ·  " }
+                }
+                row { box_ref: copy_ref, flex_shrink: 0,
+                    text { color: DIM, "copy" }
+                }
+                if collapsible {
+                    spacer {}
+                    text { color: SUBTLE, "^E all" }
+                }
+            }
+        }
+    }
+}
+
+#[component]
+fn StreamingMarkdown(
+    turn_idx: usize,
+    blocks: Vec<StreamBlock>,
+    streaming: bool,
+    expanded_code_blocks: BTreeSet<String>,
+    code_blocks: CodeBlockRegistry,
+) -> Element {
     let mut renderer = InkRenderer::default()
         .with_options(InkOptions::all())
         .with_theme(bokstav_markdown_theme());
@@ -481,8 +597,26 @@ fn StreamingMarkdown(blocks: Vec<StreamBlock>, streaming: bool) -> Element {
     rsx! {
         column { padding_left: 2, gap: 1, flex_shrink: 0,
             for block in blocks.iter() {
-                column { key: "{block.id}",
-                    {renderer.render_node(&block.node)}
+                if let Node::CodeBlock { info, literal, source } = &block.node {
+                    {
+                        let block_key = code_block_key(turn_idx, block.id);
+                        let expanded = expanded_code_blocks.contains(&block_key);
+                        rsx! {
+                            CollapsibleCodeBlock {
+                                key: "{block.id}",
+                                block_key,
+                                info: info.clone(),
+                                literal: literal.clone(),
+                                source_span: *source,
+                                expanded,
+                                registry: code_blocks,
+                            }
+                        }
+                    }
+                } else {
+                    column { key: "{block.id}",
+                        {renderer.render_node(&block.node)}
+                    }
                 }
             }
             if streaming {
@@ -496,6 +630,8 @@ fn StreamingMarkdown(blocks: Vec<StreamBlock>, streaming: bool) -> Element {
 pub(crate) fn SessionView(
     turns: Vec<TurnSnapshot>,
     expanded_tools: bool,
+    expanded_code_blocks: BTreeSet<String>,
+    code_blocks: CodeBlockRegistry,
     streaming: bool,
     cancelled: bool,
     block_count: usize,
@@ -563,7 +699,13 @@ pub(crate) fn SessionView(
                                 }
                             }
                             column { padding_x: 1, margin_top: 1, flex_shrink: 0,
-                                StreamingMarkdown { blocks: turn.blocks, streaming: turn.streaming }
+                                StreamingMarkdown {
+                                    turn_idx: idx,
+                                    blocks: turn.blocks,
+                                    streaming: turn.streaming,
+                                    expanded_code_blocks: expanded_code_blocks.clone(),
+                                    code_blocks,
+                                }
                             }
                         }
                     }

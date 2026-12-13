@@ -108,6 +108,7 @@ pub struct Output<W: Write> {
     debug_group: Option<NodeId>,
     pub(super) paste: bool,
     pub(super) mouse: bool,
+    pub(crate) selection: Option<(crate::TextSelection, crate::SelectionStyle)>,
     pub(crate) flush_pending: bool,
     pub(super) shutdown_steps: VecDeque<Vec<u8>>,
     pub(super) shutdown_flush_pending: bool,
@@ -188,6 +189,7 @@ impl<W: Write> Output<W> {
             debug_group: None,
             paste: false,
             mouse: false,
+            selection: None,
             kitty: kitty::KittyProtocol::default(),
             viewport: viewport::Viewport::new(options.columns, options.rows),
             clear: clear::ClearState::default(),
@@ -384,7 +386,11 @@ impl<W: Write> Output<W> {
                 frame.lines(styled)
             }
         };
-        let frame = tree.layout_at_depth(opts.columns, usize::MAX, depth, opts.screen_reader)?;
+        let mut frame =
+            tree.layout_at_depth(opts.columns, usize::MAX, depth, opts.screen_reader)?;
+        if let Some((range, style)) = &self.selection {
+            frame.apply_selection(*range, style, depth);
+        }
         let live = if opts.screen_reader {
             tree.spoken(tree.roots())
         } else {

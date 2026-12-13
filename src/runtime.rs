@@ -77,10 +77,19 @@ struct Requests {
     suspend: suspend::Queue,
 }
 
+#[derive(Default)]
+struct SelectionState {
+    range: Option<crate::TextSelection>,
+    style: crate::SelectionStyle,
+    dirty: bool,
+    cells: Vec<Vec<String>>,
+}
+
 #[derive(Clone, Copy)]
 pub struct App {
     requests: CopyValue<Requests>,
     cursor: CopyValue<cursor::CursorState>,
+    selection: CopyValue<SelectionState>,
     size: Signal<(usize, usize)>,
     metrics: Signal<BTreeMap<String, Metrics>>,
     animations: CopyValue<scheduler::Scheduler>,
@@ -95,6 +104,7 @@ impl App {
         Self {
             requests: CopyValue::new_in_scope(Requests::default(), ScopeId::ROOT),
             cursor: CopyValue::new_in_scope(cursor::CursorState::default(), ScopeId::ROOT),
+            selection: CopyValue::new_in_scope(SelectionState::default(), ScopeId::ROOT),
             size: Signal::new_in_scope((options.columns, options.rows), ScopeId::ROOT),
             metrics: Signal::new_in_scope(BTreeMap::new(), ScopeId::ROOT),
             animations: CopyValue::new_in_scope(
@@ -136,6 +146,74 @@ impl App {
 
     pub fn log_error(self, message: impl Into<String>) {
         self.enqueue(writers::Message::Error(message.into()));
+    }
+
+    pub fn set_selection(mut self, selection: Option<crate::TextSelection>) {
+        if let Ok(mut state) = self.selection.try_write()
+            && state.range != selection
+        {
+            state.range = selection;
+            state.dirty = true;
+        }
+    }
+
+    pub fn set_selection_style(mut self, style: crate::SelectionStyle) {
+        if let Ok(mut state) = self.selection.try_write()
+            && state.style != style
+        {
+            state.style = style;
+            if state.range.is_some() {
+                state.dirty = true;
+            }
+        }
+    }
+
+    pub fn selection(self) -> Option<crate::TextSelection> {
+        self.selection.try_read().ok().and_then(|s| s.range)
+    }
+
+    pub fn extract_selection(self, selection: crate::TextSelection) -> String {
+        self.selection
+            .try_read()
+            .map(|s| crate::selection::extract_cells_text(&s.cells, selection))
+            .unwrap_or_default()
+    }
+
+    pub fn selected_text(self) -> Option<String> {
+        let state = self.selection.try_read().ok()?;
+        let range = state.range?;
+        Some(crate::selection::extract_cells_text(&state.cells, range))
+    }
+
+    /// Write `text` to the terminal clipboard via OSC 52 (`ESC ] 52 ; c ; <base64> BEL`).
+    pub fn copy_to_clipboard(self, text: &str) {
+        self.enqueue(writers::Message::Bytes {
+            channel: writers::Channel::Stdout,
+            data: crate::osc52_copy(text).into_bytes(),
+            restore: false,
+        });
+    }
+
+    fn take_selection_dirty(mut self) -> bool {
+        self.selection
+            .try_write()
+            .map(|mut s| std::mem::take(&mut s.dirty))
+            .unwrap_or(false)
+    }
+
+    fn active_selection(self) -> Option<(crate::TextSelection, crate::SelectionStyle)> {
+        let state = self.selection.try_read().ok()?;
+        Some((state.range?, state.style.clone()))
+    }
+
+    fn sync_frame_cells(mut self, frame: &Frame) {
+        if let Ok(mut state) = self.selection.try_write() {
+            state.cells = frame
+                .rows
+                .iter()
+                .map(|row| row.iter().map(|cell| cell.symbol.clone()).collect())
+                .collect();
+        }
     }
 
     fn enqueue(self, message: writers::Message) {
@@ -387,7 +465,8 @@ impl<W: Write> Renderer<W> {
                 .set_mouse(crate::input::mouse_active(&self.dom))?;
         }
         let dirty = self.tree.take_dirty();
-        let changed = dirty || debug_commit || self.output.cursor != cursor;
+        let sel_dirty = self.app.take_selection_dirty();
+        let changed = dirty || debug_commit || sel_dirty || self.output.cursor != cursor;
         if matches!(request, Update::Scheduled | Update::Concurrent)
             && (logged || (dirty && self.output.has_static_output(&self.tree)))
         {
@@ -407,11 +486,14 @@ impl<W: Write> Renderer<W> {
             self.frames.ready(changed, request)
         };
         if should_draw {
+            self.output.selection = self.app.active_selection();
             self.frame = self.output.draw(&self.tree, cursor)?;
+            self.app.sync_frame_cells(&self.frame);
         } else if dirty && !self.output.options.interactive {
             self.frame = self
                 .tree
                 .try_layout(self.output.options.columns, usize::MAX)?;
+            self.app.sync_frame_cells(&self.frame);
         } else {
             return Ok(false);
         }

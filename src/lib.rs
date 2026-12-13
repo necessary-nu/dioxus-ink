@@ -7,10 +7,12 @@ pub mod input;
 pub mod layout;
 pub mod output;
 pub mod runtime;
+mod selection;
 mod style;
 mod text;
 pub use aria_state::AriaState;
 pub use frame::{Cell, Frame, Hyperlink, Metrics, TextStyle};
+pub use selection::{SelectionStyle, TextSelection, osc52_copy};
 pub use style::BorderStyle;
 pub use text::{LineTransform, TextTransform};
 pub mod tree;
@@ -36,7 +38,7 @@ pub mod prelude {
         use_stdout, use_transition, use_window_size, with_console_sink,
     };
     pub use crate::{
-        AriaState, BorderStyle, TextTransform,
+        AriaState, BorderStyle, SelectionStyle, TextSelection, TextTransform,
         layout::{render_to_string, try_render_to_string},
         style::TerminalAttributes,
         tree::TerminalTree,

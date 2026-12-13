@@ -149,6 +149,7 @@ derived_priorities (
     {id output, priority 3, derived_at 2026-12-13T12:51:52.847681Z}
     {id parity, priority 4, derived_at 2026-12-13T12:51:52.847681Z}
     {id rename-crate, priority 0, derived_at 2026-12-13T19:01:38.817177Z}
+    {id text-selection-and-code-fold, priority 0, derived_at 2026-12-13T21:58:38.921296Z}
     {id tree, priority 1, derived_at 2026-12-13T12:51:52.847681Z}
 )
 
@@ -163,6 +164,7 @@ assertions (
     {id bokstav-code-colors, kind @complete, author "brendan@necessary.nu", at 2026-12-13T20:52:37.600827Z}
     {id ink-mouse-support, kind @complete, author "brendan@necessary.nu", at 2026-12-13T21:07:56.942932Z}
     {id bokstav-code-scroll-theme, kind @complete, author "brendan@necessary.nu", at 2026-12-13T21:29:17.197451Z}
+    {id text-selection-and-code-fold, kind @complete, author "brendan@necessary.nu", at 2026-12-13T21:57:24.240498Z}
 )
 
 impl_evidence (

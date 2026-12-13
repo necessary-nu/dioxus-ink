@@ -2211,4 +2211,33 @@ children (
             }
         )
     }
+
+    {
+        id text-selection-and-code-fold
+        title "Add text selection with OSC 52 copy and collapsible 5-line code blocks"
+        kind @feat
+        sealed true
+        log (
+            {
+                at 2026-12-13T21:49:53.647127Z
+                author "brendan@necessary.nu"
+                kind @note
+                text "sealed — decomposition asserted complete (nplan seal)"
+            }
+
+            {
+                at 2026-12-13T21:49:57.624066Z
+                author "brendan@necessary.nu"
+                kind @status
+                text "Todo → Doing (nplan start)"
+            }
+
+            {
+                at 2026-12-13T21:57:24.240498Z
+                author "brendan@necessary.nu"
+                kind @status
+                text "Doing → Done (nplan complete)"
+            }
+        )
+    }
 )

@@ -1,5 +1,6 @@
 use dioxus_ink::{prelude::*, runtime::run_with_options};
 use std::{
+    collections::BTreeMap,
     io::{self, IsTerminal},
     time::Duration,
 };
@@ -11,8 +12,8 @@ mod views;
 
 use engine::{Screen, SessionEngine, filtered_commands, initial_screen};
 use views::{
-    ApprovalView, ChoiceLine, Composer, FooterBar, PaletteView, SessionView, TopBar, TurnSnapshot,
-    WelcomeView,
+    ApprovalView, ChoiceLine, CodeBlockRegistry, Composer, FooterBar, PaletteView, SessionView,
+    TopBar, TurnSnapshot, WelcomeView,
 };
 
 pub(crate) const GROUND: &str = "#14162c";
@@ -35,10 +36,176 @@ pub(crate) const WARN: &str = "#f0c77a";
 pub(crate) const WARN_BG: &str = "#2c2635";
 pub(crate) const CYAN: &str = "#7bd5e8";
 pub(crate) const SYNTAX_KW: &str = "#d49eff";
+pub(crate) const SELECT_BG: &str = "#3a4185";
+
+#[derive(Clone, Copy)]
+struct UiRefs {
+    home: BoxRef,
+    branch: BoxRef,
+    claim: BoxRef,
+    mode: BoxRef,
+    composer: BoxRef,
+    viewport: BoxRef,
+    content: BoxRef,
+    tools_toggle: BoxRef,
+    bottom: BoxRef,
+    approval: [BoxRef; 3],
+    palette: [BoxRef; 4],
+}
+
+fn handle_code_block_click(
+    eng: &mut SessionEngine,
+    app: dioxus_ink::runtime::App,
+    code_blocks: CodeBlockRegistry,
+    x: usize,
+    scrolled_y: usize,
+) -> bool {
+    let entries: Vec<_> = code_blocks
+        .read()
+        .iter()
+        .map(|(k, v)| (k.clone(), v.clone()))
+        .collect();
+    for (key, target) in entries {
+        if target
+            .copy_ref
+            .measure()
+            .is_some_and(|m| m.contains(x, scrolled_y))
+        {
+            app.copy_to_clipboard(&target.source);
+            let label = target.lang.as_deref().unwrap_or("code");
+            eng.toast = Some(format!(
+                "Copied {} lines ({label}) to clipboard",
+                target.total_lines
+            ));
+            return true;
+        }
+        if target.collapsible
+            && target
+                .toggle_ref
+                .measure()
+                .is_some_and(|m| m.contains(x, scrolled_y))
+        {
+            eng.toggle_code_block(&key);
+            return true;
+        }
+    }
+    false
+}
+
+fn handle_mouse_click(
+    eng: &mut SessionEngine,
+    app: dioxus_ink::runtime::App,
+    refs: UiRefs,
+    code_blocks: CodeBlockRegistry,
+    x: usize,
+    y: usize,
+) {
+    if refs.home.contains(x, y) {
+        eng.switch_screen(Screen::Welcome);
+    } else if refs.branch.contains(x, y) {
+        eng.switch_screen(Screen::Session);
+    } else if refs.claim.contains(x, y) {
+        eng.switch_screen(Screen::Palette);
+    } else if refs.mode.contains(x, y) {
+        eng.mode = eng.mode.next();
+    } else if eng.screen == Screen::Session && refs.bottom.contains(x, y) {
+        eng.jump_to_bottom();
+    } else if eng.screen == Screen::Session && refs.viewport.contains(x, y) {
+        let scrolled_y = y.saturating_add(eng.scroll_y);
+        if refs
+            .tools_toggle
+            .measure()
+            .is_some_and(|m| m.contains(x, scrolled_y))
+        {
+            eng.expanded_tools = !eng.expanded_tools;
+        } else {
+            handle_code_block_click(eng, app, code_blocks, x, scrolled_y);
+        }
+    } else if eng.screen == Screen::Approval {
+        if let Some(idx) = refs.approval.iter().position(|c| c.contains(x, y)) {
+            eng.click_approval_choice(idx);
+        }
+    } else if eng.screen == Screen::Palette {
+        if let Some(idx) = refs.palette.iter().position(|c| c.contains(x, y)) {
+            eng.click_palette_item(idx);
+        }
+    } else if let Some(bounds) = refs.composer.measure()
+        && bounds.contains(x, y)
+    {
+        eng.handle_mouse_click_composer(x.saturating_sub(bounds.x.max(0) as usize));
+    }
+}
+
+fn handle_mouse_event(
+    eng: &mut SessionEngine,
+    app: dioxus_ink::runtime::App,
+    refs: UiRefs,
+    code_blocks: CodeBlockRegistry,
+    mouse: Mouse,
+) -> bool {
+    if let (Some(vp), Some(content)) = (refs.viewport.measure(), refs.content.measure()) {
+        eng.sync_scroll_bounds(vp.height, content.height);
+    }
+    match mouse.kind {
+        MouseKind::ScrollUp => {
+            app.set_selection(None);
+            eng.handle_mouse_scroll(true);
+            true
+        }
+        MouseKind::ScrollDown => {
+            app.set_selection(None);
+            eng.handle_mouse_scroll(false);
+            true
+        }
+        MouseKind::Down(MouseButton::Left) => {
+            eng.drag_anchor = Some((mouse.x, mouse.y));
+            eng.drag_moved = false;
+            app.set_selection(None);
+            false
+        }
+        MouseKind::Drag(MouseButton::Left) => {
+            let Some(anchor) = eng.drag_anchor else {
+                return false;
+            };
+            if (mouse.x, mouse.y) != anchor {
+                eng.drag_moved = true;
+                let mut sel = TextSelection::new(anchor, (mouse.x, mouse.y));
+                if eng.screen == Screen::Session
+                    && let Some(bounds) = refs.viewport.measure()
+                    && bounds.contains(anchor.0, anchor.1)
+                {
+                    sel = sel.with_bounds(bounds);
+                }
+                app.set_selection(Some(sel));
+            }
+            false
+        }
+        MouseKind::Up(MouseButton::Left) => {
+            let was_drag = eng.drag_moved;
+            eng.drag_anchor = None;
+            eng.drag_moved = false;
+            if was_drag {
+                if let Some(text) = app.selected_text().filter(|t| !t.trim().is_empty()) {
+                    let chars = text.chars().count();
+                    app.copy_to_clipboard(&text);
+                    eng.toast = Some(format!("Copied {chars} chars to clipboard"));
+                    return true;
+                }
+                return false;
+            }
+            handle_mouse_click(eng, app, refs, code_blocks, mouse.x, mouse.y);
+            true
+        }
+        _ => false,
+    }
+}
 
 #[component]
 pub(crate) fn BokstavCode() -> Element {
     let app = use_app();
+    use_hook(move || {
+        app.set_selection_style(SelectionStyle::colors(SELECT_BG, Some(INK.into())));
+    });
     let (raw_cols, raw_rows) = use_window_size();
     let cols = raw_cols.max(80);
     let rows = raw_rows.max(24);
@@ -46,22 +213,25 @@ pub(crate) fn BokstavCode() -> Element {
 
     let mut engine =
         use_hook(|| CopyValue::new(SessionEngine::new(initial_screen(), snapshot_mode)));
+    let code_blocks: CodeBlockRegistry = use_hook(|| CopyValue::new(BTreeMap::new()));
     let mut rev = use_signal(|| 0u64);
 
-    let home_ref = use_box_ref();
-    let branch_ref = use_box_ref();
-    let claim_ref = use_box_ref();
-    let mode_ref = use_box_ref();
-    let composer_ref = use_box_ref();
-    let viewport_ref = use_box_ref();
-    let content_ref = use_box_ref();
-    let tools_toggle_ref = use_box_ref();
-    let bottom_ref = use_box_ref();
-    let approval_refs = [use_box_ref(), use_box_ref(), use_box_ref()];
-    let palette_refs = [use_box_ref(), use_box_ref(), use_box_ref(), use_box_ref()];
+    let refs = UiRefs {
+        home: use_box_ref(),
+        branch: use_box_ref(),
+        claim: use_box_ref(),
+        mode: use_box_ref(),
+        composer: use_box_ref(),
+        viewport: use_box_ref(),
+        content: use_box_ref(),
+        tools_toggle: use_box_ref(),
+        bottom: use_box_ref(),
+        approval: [use_box_ref(), use_box_ref(), use_box_ref()],
+        palette: [use_box_ref(), use_box_ref(), use_box_ref(), use_box_ref()],
+    };
 
-    let viewport_metrics = use_box_metrics(viewport_ref);
-    let content_metrics = use_box_metrics(content_ref);
+    let viewport_metrics = use_box_metrics(refs.viewport);
+    let content_metrics = use_box_metrics(refs.content);
     if let (Some(vp), Some(content)) = (viewport_metrics, content_metrics) {
         engine.write().sync_scroll_bounds(vp.height, content.height);
     }
@@ -78,7 +248,7 @@ pub(crate) fn BokstavCode() -> Element {
     }
 
     use_input(true, move |key| {
-        if let (Some(vp), Some(content)) = (viewport_ref.measure(), content_ref.measure()) {
+        if let (Some(vp), Some(content)) = (refs.viewport.measure(), refs.content.measure()) {
             engine.write().sync_scroll_bounds(vp.height, content.height);
         }
         engine.write().handle_key(key, app);
@@ -90,54 +260,9 @@ pub(crate) fn BokstavCode() -> Element {
     });
     use_mouse(true, move |mouse| {
         let mut eng = engine.write();
-        if let (Some(vp), Some(content)) = (viewport_ref.measure(), content_ref.measure()) {
-            eng.sync_scroll_bounds(vp.height, content.height);
+        if handle_mouse_event(&mut eng, app, refs, code_blocks, mouse) {
+            rev += 1;
         }
-        match mouse.kind {
-            MouseKind::ScrollUp => eng.handle_mouse_scroll(true),
-            MouseKind::ScrollDown => eng.handle_mouse_scroll(false),
-            MouseKind::Down(MouseButton::Left) => {
-                if home_ref.contains(mouse.x, mouse.y) {
-                    eng.switch_screen(Screen::Welcome);
-                } else if branch_ref.contains(mouse.x, mouse.y) {
-                    eng.switch_screen(Screen::Session);
-                } else if claim_ref.contains(mouse.x, mouse.y) {
-                    eng.switch_screen(Screen::Palette);
-                } else if mode_ref.contains(mouse.x, mouse.y) {
-                    eng.mode = eng.mode.next();
-                } else if eng.screen == Screen::Session && bottom_ref.contains(mouse.x, mouse.y) {
-                    eng.jump_to_bottom();
-                } else if eng.screen == Screen::Session
-                    && viewport_ref.contains(mouse.x, mouse.y)
-                    && tools_toggle_ref
-                        .measure()
-                        .is_some_and(|m| m.contains(mouse.x, mouse.y.saturating_add(eng.scroll_y)))
-                {
-                    eng.expanded_tools = !eng.expanded_tools;
-                } else if eng.screen == Screen::Approval {
-                    for (idx, choice) in approval_refs.iter().enumerate() {
-                        if choice.contains(mouse.x, mouse.y) {
-                            eng.click_approval_choice(idx);
-                            break;
-                        }
-                    }
-                } else if eng.screen == Screen::Palette
-                    && let Some(idx) = palette_refs
-                        .iter()
-                        .position(|item| item.contains(mouse.x, mouse.y))
-                {
-                    eng.click_palette_item(idx);
-                } else if eng.screen != Screen::Approval
-                    && let Some(bounds) = composer_ref.measure()
-                    && bounds.contains(mouse.x, mouse.y)
-                {
-                    let rel_x = mouse.x.saturating_sub(bounds.x.max(0) as usize);
-                    eng.handle_mouse_click_composer(rel_x);
-                }
-            }
-            _ => return,
-        }
-        rev += 1;
     });
 
     let eng = engine.read();
@@ -177,6 +302,7 @@ pub(crate) fn BokstavCode() -> Element {
     let auto_follow = eng.auto_follow;
     let queued_count = eng.queued.len();
     let expanded_tools = eng.expanded_tools;
+    let expanded_code_blocks = eng.expanded_code_blocks.clone();
     let toast = eng.toast.clone();
     let selected = eng.selected;
     let decision = eng.decision.clone();
@@ -196,13 +322,13 @@ pub(crate) fn BokstavCode() -> Element {
     let footer_hints = match active {
         Screen::Welcome => "Enter send · Shift+Tab mode · F1-F4 screens · ^C quit",
         Screen::Session if streaming => "Enter queue · Esc interrupt · Wheel/PgUp scroll",
-        Screen::Session => "Enter send · /demo · Wheel/PgUp scroll · ^O details",
+        Screen::Session => "Drag select · ^E expand code · Wheel/PgUp scroll · ^O details",
         Screen::Approval => "1/2/3 choose · Enter confirm · Esc cancel · F1-F4",
         Screen::Palette => "↑/↓ select · Tab complete · Enter run · Esc close",
     };
     let composer_hint = match active {
         Screen::Session if streaming => "Enter queue · Esc interrupt".to_owned(),
-        Screen::Session => "Enter send · /cmd · ^O details".to_owned(),
+        Screen::Session => "Enter send · /cmd · ^E code · ^O tools".to_owned(),
         Screen::Palette => format!("{} matches · Tab complete · Esc close", palette_items.len()),
         _ => "Enter send · /demo · F1-F4 views".to_owned(),
     };
@@ -210,13 +336,15 @@ pub(crate) fn BokstavCode() -> Element {
 
     rsx! {
         column { width: cols, height: rows, background_color: GROUND, color: INK,
-            TopBar { project, branch, claim, nav_refs: [home_ref, branch_ref, claim_ref] }
+            TopBar { project, branch, claim, nav_refs: [refs.home, refs.branch, refs.claim] }
             match active {
                 Screen::Welcome => rsx! { WelcomeView { cols, rows, spin_idx: anim.frame / 4 } },
                 Screen::Session => rsx! {
                     SessionView {
                         turns,
                         expanded_tools,
+                        expanded_code_blocks,
+                        code_blocks,
                         streaming,
                         cancelled: turn_cancelled,
                         block_count: turn_blocks_len,
@@ -228,14 +356,14 @@ pub(crate) fn BokstavCode() -> Element {
                         auto_follow,
                         spin_idx: anim.frame / 3,
                         toast,
-                        viewport_ref,
-                        content_ref,
-                        tools_toggle_ref,
-                        bottom_ref,
+                        viewport_ref: refs.viewport,
+                        content_ref: refs.content,
+                        tools_toggle_ref: refs.tools_toggle,
+                        bottom_ref: refs.bottom,
                     }
                 },
                 Screen::Approval => rsx! {
-                    ApprovalView { cols, cmd: pending_cmd, selected, decision, choice_refs: approval_refs }
+                    ApprovalView { cols, cmd: pending_cmd, selected, decision, choice_refs: refs.approval }
                 },
                 Screen::Palette => rsx! { PaletteView { cols } },
             }
@@ -248,7 +376,7 @@ pub(crate) fn BokstavCode() -> Element {
                     empty,
                     placeholder: "Ask Bokstav anything, or type /demo to stream markdawn…",
                     hint: composer_hint,
-                    input_ref: composer_ref,
+                    input_ref: refs.composer,
                 }
             }
             if active == Screen::Palette {
@@ -262,12 +390,12 @@ pub(crate) fn BokstavCode() -> Element {
                             label: item.desc,
                             hint: item.hint,
                             cmd_style: true,
-                            row_ref: palette_refs[idx],
+                            row_ref: refs.palette[idx],
                         }
                     }
                 }
             }
-            FooterBar { mode, context, hints: footer_hints, mode_ref }
+            FooterBar { mode, context, hints: footer_hints, mode_ref: refs.mode }
         }
     }
 }
@@ -302,6 +430,7 @@ fn main() -> io::Result<()> {
         rows: 0,
         alternate_screen: true,
         incremental: true,
+        exit_on_ctrl_c: false,
         ..base
     };
     run_with_options(BokstavCode, options)?;

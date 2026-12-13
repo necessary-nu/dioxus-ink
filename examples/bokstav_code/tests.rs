@@ -15,9 +15,32 @@ fn mount_view(columns: usize, rows: usize) -> io::Result<Renderer<io::Sink>> {
         Options {
             columns,
             rows,
+            exit_on_ctrl_c: false,
             ..Options::default()
         },
     )
+}
+
+fn click<W: io::Write>(view: &mut Renderer<W>, x: usize, y: usize) -> io::Result<()> {
+    view.input(Input::Mouse(Mouse::down(MouseButton::Left, x, y)))?;
+    view.input(Input::Mouse(Mouse::up(MouseButton::Left, x, y)))
+}
+
+fn drag<W: io::Write>(
+    view: &mut Renderer<W>,
+    from: (usize, usize),
+    to: (usize, usize),
+) -> io::Result<()> {
+    view.input(Input::Mouse(Mouse::down(MouseButton::Left, from.0, from.1)))?;
+    view.input(Input::Mouse(Mouse {
+        kind: MouseKind::Drag(MouseButton::Left),
+        x: to.0,
+        y: to.1,
+        shift: false,
+        ctrl: false,
+        meta: false,
+    }))?;
+    view.input(Input::Mouse(Mouse::up(MouseButton::Left, to.0, to.1)))
 }
 
 fn type_text(view: &mut Renderer<io::Sink>, text: &str) -> io::Result<()> {
@@ -501,17 +524,17 @@ fn mouse_clicks_and_wheel_controls() -> io::Result<()> {
     let mut view = mount_view(136, 38)?;
 
     let (mx, my) = find_cell(&view.frame, "▸ plan mode");
-    view.input(Input::Mouse(Mouse::down(MouseButton::Left, mx + 2, my)))?;
+    click(&mut view, mx + 2, my)?;
     assert!(view.frame.plain().contains("▸▸ accept edits"));
 
     type_text(&mut view, "hello world")?;
     let (cx, cy) = find_cell(&view.frame, "hello world");
-    view.input(Input::Mouse(Mouse::down(MouseButton::Left, cx + 5, cy)))?;
+    click(&mut view, cx + 5, cy)?;
     view.input(Input::Key(Key::press(KeyCode::Char('!'))))?;
     assert!(view.frame.plain().contains("hello! world"));
 
     let (px, py) = find_cell(&view.frame, "nplan: 4 ready");
-    view.input(Input::Mouse(Mouse::down(MouseButton::Left, px + 1, py)))?;
+    click(&mut view, px + 1, py)?;
     assert!(view.frame.plain().contains("◈ nplan client.tui"));
 
     view.input(Input::Mouse(Mouse::scroll_down(10, 10)))?;
@@ -520,7 +543,7 @@ fn mouse_clicks_and_wheel_controls() -> io::Result<()> {
     assert!(view.frame.plain().contains("❯ /demo"));
 
     let (dx, dy) = find_cell(&view.frame, "❯ /demo");
-    view.input(Input::Mouse(Mouse::down(MouseButton::Left, dx + 1, dy)))?;
+    click(&mut view, dx + 1, dy)?;
     for step in 1..=140u64 {
         view.tick(Duration::from_millis(step * 45))?;
     }
@@ -531,24 +554,36 @@ fn mouse_clicks_and_wheel_controls() -> io::Result<()> {
     );
     assert!(view.frame.plain().contains("2 turns"));
 
-    let mut saw_silo = false;
-    let mut saw_rust = false;
-    for _ in 0..35 {
+    let mut saw_silo_preview = false;
+    let mut saw_rust_preview = false;
+    let mut saw_hidden_countdown = false;
+    for _ in 0..30 {
         view.input(Input::Mouse(Mouse::scroll_up(20, 10)))?;
         let text = view.frame.plain();
-        saw_silo |= text.contains(":fn countdown");
-        saw_rust |= text.contains("pub fn apply_delta");
+        saw_silo_preview |= text.contains(":fn describe");
+        saw_rust_preview |= text.contains("pub fn apply_delta");
+        saw_hidden_countdown |= text.contains(":fn countdown");
     }
-    assert!(saw_silo, "scrolling up should reveal Silo block");
-    assert!(saw_rust, "scrolling up should reveal Rust block");
+    assert!(
+        saw_silo_preview,
+        "collapsed Silo block should show first 5 lines"
+    );
+    assert!(
+        saw_rust_preview,
+        "collapsed Rust block should show first 5 lines"
+    );
+    assert!(
+        !saw_hidden_countdown,
+        "code blocks should be collapsed to 5 lines until expanded"
+    );
     assert!(view.frame.plain().contains("↑ scroll"));
 
     let (tx, ty) = find_cell(&view.frame, "Thought for 2.4s");
-    view.input(Input::Mouse(Mouse::down(MouseButton::Left, tx + 2, ty)))?;
+    click(&mut view, tx + 2, ty)?;
     assert!(view.frame.plain().contains("2 tool calls collapsed"));
 
     let (bx, by) = find_cell(&view.frame, "↓ bottom");
-    view.input(Input::Mouse(Mouse::down(MouseButton::Left, bx + 2, by)))?;
+    click(&mut view, bx + 2, by)?;
     assert!(
         view.frame
             .plain()
@@ -557,7 +592,7 @@ fn mouse_clicks_and_wheel_controls() -> io::Result<()> {
 
     view.input(Input::Key(Key::press(KeyCode::Function(3))))?;
     let (ax, ay) = find_cell(&view.frame, "2. Yes, and don't ask again");
-    view.input(Input::Mouse(Mouse::down(MouseButton::Left, ax + 3, ay)))?;
+    click(&mut view, ax + 3, ay)?;
     for step in 141..=200u64 {
         view.tick(Duration::from_millis(step * 45))?;
     }
@@ -568,9 +603,108 @@ fn mouse_clicks_and_wheel_controls() -> io::Result<()> {
     );
 
     let (hx, hy) = find_cell(&view.frame, "bokstav");
-    view.input(Input::Mouse(Mouse::down(MouseButton::Left, hx + 1, hy)))?;
+    click(&mut view, hx + 1, hy)?;
     assert!(view.frame.plain().contains("Welcome back, Brendan"));
 
     view.unmount()?;
+    Ok(())
+}
+
+#[test]
+fn code_blocks_fold_and_drag_select_copies_osc52() -> io::Result<()> {
+    let mut out = Vec::new();
+    let mut view = Renderer::mount(
+        VirtualDom::new(BokstavCode),
+        &mut out,
+        Options {
+            columns: 136,
+            rows: 38,
+            interactive: true,
+            stdout_is_tty: true,
+            max_fps: 0,
+            exit_on_ctrl_c: false,
+            ..Options::default()
+        },
+    )?;
+
+    for ch in "/demo".chars() {
+        view.input(Input::Key(Key::press(KeyCode::Char(ch))))?;
+    }
+    view.input(Input::Key(Key::press(KeyCode::Enter)))?;
+    for step in 1..=140u64 {
+        view.tick(Duration::from_millis(step * 45))?;
+    }
+
+    for _ in 0..25 {
+        if view.frame.plain().contains("▸ Show all 33 lines") {
+            break;
+        }
+        view.input(Input::Mouse(Mouse::scroll_up(20, 10)))?;
+    }
+    assert!(view.frame.plain().contains("▸ Show all 33 lines"));
+    assert!(!view.frame.plain().contains(":fn countdown"));
+
+    let (copy_x, copy_y) = find_cell(&view.frame, "·  copy");
+    click(&mut view, copy_x + 4, copy_y)?;
+    assert!(
+        view.frame
+            .plain()
+            .contains("Copied 33 lines (silo) to clipboard")
+    );
+
+    let (ex_x, ex_y) = find_cell(&view.frame, "▸ Show all 33 lines");
+    click(&mut view, ex_x + 2, ex_y)?;
+    let mut saw_countdown = view.frame.plain().contains(":fn countdown");
+    let mut saw_collapse = view.frame.plain().contains("▾ Collapse (33 lines)");
+    for _ in 0..10 {
+        if saw_countdown && saw_collapse {
+            break;
+        }
+        view.input(Input::Mouse(Mouse::scroll_down(20, 10)))?;
+        saw_countdown |= view.frame.plain().contains(":fn countdown");
+        saw_collapse |= view.frame.plain().contains("▾ Collapse (33 lines)");
+    }
+    assert!(
+        saw_countdown,
+        "expanding Silo block should reveal :fn countdown"
+    );
+    assert!(
+        saw_collapse,
+        "expanded Silo block should show Collapse toggle"
+    );
+
+    let (col_x, col_y) = find_cell(&view.frame, "▾ Collapse (33 lines)");
+    click(&mut view, col_x + 2, col_y)?;
+    assert!(view.frame.plain().contains("▸ Show all 33 lines"));
+
+    view.input(Input::Key(ctrl_key('e')))?;
+    assert!(view.frame.plain().contains("Expanded 2 code blocks"));
+    view.input(Input::Key(ctrl_key('e')))?;
+    assert!(
+        view.frame
+            .plain()
+            .contains("Collapsed 2 code blocks to 5 lines")
+    );
+
+    let (sx, sy) = find_cell(&view.frame, "Renderer Pipeline");
+    drag(&mut view, (sx, sy), (sx + 16, sy))?;
+    assert!(view.frame.plain().contains("Copied 17 chars to clipboard"));
+    assert!(!view.exited());
+
+    view.input(Input::Key(ctrl_key('c')))?;
+    assert!(
+        !view.exited(),
+        "Ctrl+C with active selection should copy, not quit"
+    );
+    view.input(Input::Key(ctrl_key('c')))?;
+    assert!(
+        view.exited(),
+        "Ctrl+C with no selection should exit cleanly"
+    );
+
+    view.unmount()?;
+    let raw = String::from_utf8(out).unwrap();
+    assert!(raw.contains(&dioxus_ink::osc52_copy("Renderer Pipeline")));
+    assert!(raw.contains("\x1b]52;c;"));
     Ok(())
 }
