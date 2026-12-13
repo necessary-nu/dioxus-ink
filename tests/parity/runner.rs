@@ -33,6 +33,7 @@ mod roles;
 mod scenes;
 mod scheduler;
 mod scroll_bounds;
+mod sessions;
 mod states;
 mod static_items;
 mod static_style;
@@ -245,6 +246,10 @@ const CASES: &[(&str, &str)] = &[
         "separate input readers and startup diagnostics for simultaneous sessions",
     ),
     (
+        "sessions",
+        "live output reuse warning, root rerender state retention, double cleanup and fresh remount",
+    ),
+    (
         "streams",
         "useStdout, useStderr, custom streams and logging during redraw",
     ),
@@ -359,6 +364,7 @@ fn main() -> std::io::Result<ExitCode> {
                 "exit-lifecycle" => exit_lifecycle::run(),
                 "exit-pty-idle" => exit_lifecycle::run_pty_idle(),
                 "initial-streams" => initial_streams::run(),
+                "sessions" => sessions::run(),
                 "input-chunks" => input_chunks::run(),
                 "input-keys" => input_keys::run(),
                 "kitty-mode" => kitty_mode::run(),

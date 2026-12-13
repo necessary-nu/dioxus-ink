@@ -124,8 +124,12 @@ impl InputStream {
     }
 
     pub(super) fn install(self, dom: &VirtualDom) -> Self {
-        dom.provide_root_context(self.0.clone());
+        self.reinstall(dom);
         self
+    }
+
+    pub(super) fn reinstall(&self, dom: &VirtualDom) {
+        dom.provide_root_context(self.0.clone());
     }
 
     pub(super) fn next_chunk(&self) -> io::Result<Option<String>> {

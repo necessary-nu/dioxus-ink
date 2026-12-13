@@ -9,6 +9,7 @@ mod priority;
 mod raw;
 mod refs;
 mod scheduler;
+mod sessions;
 mod streams;
 pub(crate) mod string;
 mod window;
@@ -32,6 +33,10 @@ use frames::Update;
 pub use raw::{InputStream, Stdin, use_stdin, use_stdin_data};
 pub use refs::{
     BoxMetrics, BoxMetricsTarget, BoxRef, measure_element, use_box_metrics, use_box_ref,
+};
+pub use sessions::{
+    KeyedOutput, OutputKey, REUSE_WARNING, Root, Session, SessionOutput, SharedOutput, render,
+    render_with_streams,
 };
 
 use crate::{
@@ -162,6 +167,8 @@ pub struct Renderer<W: Write> {
     box_refs: refs::Attached,
     flush: flush::Host,
     exit: exit::Host,
+    root_slot: Option<sessions::RootSlot>,
+    registration: Option<sessions::Registration>,
 }
 
 impl<W: Write> Renderer<W> {
@@ -175,6 +182,17 @@ impl<W: Write> Renderer<W> {
     // [spec:dtui:req:ink.runtime.streams]
     pub fn mount_with_streams(
         dom: VirtualDom,
+        writer: W,
+        stdin: impl Into<InputStream>,
+        stderr: impl Write + 'static,
+        config: impl Into<FrameOptions>,
+    ) -> io::Result<Self> {
+        Self::mount_internal(dom, None, writer, stdin, stderr, config)
+    }
+
+    fn mount_internal(
+        dom: VirtualDom,
+        root_slot: Option<sessions::RootSlot>,
         writer: W,
         stdin: impl Into<InputStream>,
         stderr: impl Write + 'static,
@@ -207,6 +225,8 @@ impl<W: Write> Renderer<W> {
             box_refs: refs::Attached::default(),
             flush,
             exit: exit::Host::default(),
+            root_slot,
+            registration: None,
         };
         if !options.concurrent {
             renderer.mount_tree()?;
@@ -231,25 +251,35 @@ impl<W: Write> Renderer<W> {
 
     // [spec:dtui:req:ink.runtime.frames]
     fn update(&mut self, request: Update) -> io::Result<()> {
-        self.update_with_effects(request, false)
+        self.update_commit(request, false, false)
     }
 
     fn update_with_effects(&mut self, request: Update, drain_effects: bool) -> io::Result<()> {
+        self.update_commit(request, drain_effects, false)
+    }
+
+    fn update_commit(
+        &mut self,
+        request: Update,
+        drain_effects: bool,
+        root_commit: bool,
+    ) -> io::Result<()> {
         // A debug commit can produce an empty DOM diff. Idle timer polls must stay silent.
         let debug_commit = self.output.options.debug
             && request == Update::Scheduled
-            && std::pin::pin!(self.dom.wait_for_work())
-                .poll(&mut Context::from_waker(Waker::noop()))
-                .is_ready();
+            && (root_commit
+                || std::pin::pin!(self.dom.wait_for_work())
+                    .poll(&mut Context::from_waker(Waker::noop()))
+                    .is_ready());
         self.dom.render_immediate(&mut self.tree);
         crate::input::finish_commit(&self.dom);
         if self.handle_root_error()? {
             return Ok(());
         }
         if self.flush.has_waiters() {
-            return self.settle_flush(request, debug_commit, drain_effects, false);
+            return self.settle_flush(request, debug_commit || root_commit, drain_effects, false);
         }
-        self.deliver_and_draw(request, debug_commit, false)?;
+        self.deliver_and_draw(request, debug_commit || root_commit, false)?;
         Ok(())
     }
 

@@ -386,6 +386,7 @@ impl<W: Write> Renderer<W> {
         ));
         writers::Delivery::Cleanup.send(&mut self.output, &mut self.stderr, logs.take())?;
         self.stdin.close()?;
+        self.registration.take();
         self.output.prepare_shutdown();
         Ok(())
     }

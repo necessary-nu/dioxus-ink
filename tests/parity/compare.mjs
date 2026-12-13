@@ -43,6 +43,7 @@ import { scrollBounds } from './scroll_bounds.mjs';
 import { paste } from './paste.mjs';
 import { inputPriority } from './input_priority.mjs';
 import { viewport } from './viewport.mjs';
+import { sessions } from './sessions.mjs';
 
 const {
     Spacer,
@@ -736,6 +737,7 @@ async function compare() {
         await hostModes([binary, 'host-mode'])
     );
     emit('initial-streams', await initialStreams(), rust('initial-streams'));
+    emit('sessions', ...(await sessions(terminal, rust)));
     emit('streams', await streams(), rust('streams'));
     await compareFrames();
     emit('flush', ...(await flush(terminal, rust)));
