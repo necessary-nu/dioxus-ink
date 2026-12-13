@@ -1,0 +1,600 @@
+use crate::{
+    Frame,
+    ansi::move_to,
+    tree::{Kind, NodeId, TerminalTree},
+};
+use std::{
+    collections::HashSet,
+    io::{self, Write},
+};
+
+#[derive(Debug, Clone, Copy)]
+pub struct Options {
+    pub columns: usize,
+    pub rows: usize,
+    pub interactive: bool,
+    pub alternate_screen: bool,
+    pub debug: bool,
+    pub incremental: bool,
+    pub screen_reader: bool,
+    pub kitty_keyboard: bool,
+    pub exit_on_ctrl_c: bool,
+    pub max_fps: u32,
+}
+
+impl Default for Options {
+    fn default() -> Self {
+        Self {
+            columns: 80,
+            rows: 24,
+            interactive: false,
+            alternate_screen: false,
+            debug: false,
+            incremental: false,
+            screen_reader: false,
+            kitty_keyboard: false,
+            exit_on_ctrl_c: true,
+            max_fps: 30,
+        }
+    }
+}
+
+impl TerminalTree {
+    fn groups(&self, ids: &[NodeId], groups: &mut Vec<NodeId>) {
+        for &id in ids {
+            let node = &self[id];
+            if node.string("display") == Some("none") {
+                continue;
+            }
+            if node.tag() == Some("permanent") {
+                groups.push(id);
+            } else {
+                self.groups(&node.children, groups);
+            }
+        }
+    }
+
+    fn pending(&self, seen: &HashSet<NodeId>) -> Vec<(NodeId, Vec<NodeId>)> {
+        let mut groups = vec![];
+        self.groups(self.roots(), &mut groups);
+        groups
+            .into_iter()
+            .filter_map(|group| {
+                let fresh: Vec<_> = self[group]
+                    .children
+                    .iter()
+                    .copied()
+                    .filter(|id| !seen.contains(id))
+                    .collect();
+                (!fresh.is_empty()).then_some((group, fresh))
+            })
+            .collect()
+    }
+
+    pub(crate) fn static_frames(&self, columns: usize, seen: &HashSet<NodeId>) -> Vec<Frame> {
+        self.pending(seen)
+            .into_iter()
+            .map(|(group, ids)| {
+                self.layout_roots(&[group], columns, usize::MAX, Some((group, &ids)))
+            })
+            .collect()
+    }
+
+    fn describe(&self, id: NodeId, parent_role: Option<&str>) -> String {
+        let node = &self[id];
+        if node.flag("aria_hidden", false)
+            || node.string("display") == Some("none")
+            || node.tag() == Some("permanent")
+        {
+            return String::new();
+        }
+        if let Kind::Text(s) = &node.kind {
+            return clean(s);
+        }
+        if node.tag() == Some("newline") {
+            return "\n".repeat(node.number("count").unwrap_or(1.) as usize);
+        }
+        let role = node.string("aria_role");
+        let mut label = if let Some(s) = node.string("aria_label") {
+            clean(s)
+        } else {
+            let mut children: Vec<_> = node
+                .children
+                .iter()
+                .map(|&id| self.describe(id, role))
+                .filter(|s| !s.is_empty())
+                .collect();
+            if node.direction().ends_with("-reverse") {
+                children.reverse();
+            }
+            let sep = if matches!(node.tag(), Some("text" | "transform")) {
+                ""
+            } else if node.direction().starts_with("row") {
+                " "
+            } else {
+                "\n"
+            };
+            children.join(sep)
+        };
+        if let Some(state) = node.string("aria_state").filter(|s| !s.is_empty()) {
+            label = format!("({}) {label}", clean(state));
+        }
+        if let Some(role) = role.filter(|&r| Some(r) != parent_role) {
+            label = format!("{}: {label}", clean(role));
+        }
+        label
+    }
+
+    fn spoken(&self, ids: &[NodeId]) -> Vec<String> {
+        ids.iter()
+            .map(|&id| self.describe(id, None))
+            .filter(|s| !s.is_empty())
+            .flat_map(|s| s.split('\n').map(str::to_owned).collect::<Vec<_>>())
+            .collect()
+    }
+}
+
+fn clean(s: &str) -> String {
+    s.chars()
+        .filter(|&c| !c.is_control() || c == '\n' || c == '\t')
+        .collect()
+}
+
+pub struct Output<W: Write> {
+    writer: W,
+    pub(crate) options: Options,
+    seen: HashSet<NodeId>,
+    live: Vec<String>,
+    cursor_row: usize,
+    cursor: Option<(usize, usize)>,
+    active: bool,
+    history: String,
+}
+
+// [spec:dtui:req:output.inline]
+impl<W: Write> Output<W> {
+    pub fn new(writer: W, options: Options) -> io::Result<Self> {
+        let mut output = Self {
+            writer,
+            options,
+            seen: HashSet::new(),
+            live: vec![],
+            cursor_row: 0,
+            cursor: None,
+            active: false,
+            history: String::new(),
+        };
+        output.resume()?;
+        Ok(output)
+    }
+
+    pub fn resume(&mut self) -> io::Result<()> {
+        if self.active {
+            return Ok(());
+        }
+        self.active = true;
+        if self.options.interactive {
+            if self.options.alternate_screen {
+                self.writer.write_all(b"\x1b[?1049h")?;
+            }
+            self.writer.write_all(b"\x1b[?25l\x1b[?2004h")?;
+            if self.options.kitty_keyboard {
+                self.writer.write_all(b"\x1b[>11u")?;
+            }
+            if self.options.alternate_screen {
+                self.writer.write_all(self.history.as_bytes())?;
+            }
+        }
+        self.writer.flush()
+    }
+
+    pub fn resize(&mut self, columns: usize, rows: usize) -> io::Result<()> {
+        if (columns, rows) != (self.options.columns, self.options.rows) {
+            self.cursor_row = self.cursor_row.min(rows.saturating_sub(1));
+            self.live.truncate(rows);
+            self.clear()?;
+            self.options.columns = columns;
+            self.options.rows = rows;
+        }
+        Ok(())
+    }
+
+    fn erase(&mut self, out: &mut String) {
+        if self.options.interactive && !self.options.debug && !self.live.is_empty() {
+            move_to(out, self.cursor_row, 0, 0);
+            for i in 0..self.live.len() {
+                if i > 0 {
+                    out.push_str("\x1b[1B");
+                }
+                out.push_str("\x1b[2K");
+            }
+            move_to(out, self.live.len() - 1, 0, 0);
+        }
+        self.live.clear();
+        self.cursor_row = 0;
+    }
+
+    pub fn clear(&mut self) -> io::Result<()> {
+        let mut out = String::new();
+        self.erase(&mut out);
+        self.writer.write_all(out.as_bytes())?;
+        self.writer.flush()
+    }
+
+    pub fn log(&mut self, message: &str) -> io::Result<()> {
+        self.clear()?;
+        let newline = if self.options.interactive {
+            "\r\n"
+        } else {
+            "\n"
+        };
+        for line in clean(message).lines() {
+            write!(self.writer, "{line}{newline}")?;
+        }
+        self.writer.flush()
+    }
+
+    pub fn draw(
+        &mut self,
+        tree: &TerminalTree,
+        cursor: Option<(usize, usize)>,
+    ) -> io::Result<Frame> {
+        if !self.active {
+            return Err(io::Error::other("output suspended"));
+        }
+        let opts = self.options;
+        let styled = opts.interactive && !opts.screen_reader;
+        let frame = tree.layout(
+            opts.columns,
+            if opts.interactive {
+                opts.rows
+            } else {
+                usize::MAX
+            },
+        );
+        let live = if opts.screen_reader {
+            tree.spoken(tree.roots())
+        } else {
+            frame.lines(styled)
+        };
+        let pending = tree.pending(&self.seen);
+        let mut permanent = String::new();
+        for (group, ids) in &pending {
+            let lines = if opts.screen_reader {
+                tree.spoken(ids)
+            } else {
+                tree.layout_roots(&[*group], opts.columns, usize::MAX, Some((*group, ids)))
+                    .lines(styled)
+            };
+            for line in lines {
+                permanent.push_str(&line);
+                permanent.push_str(if opts.interactive { "\r\n" } else { "\n" });
+            }
+        }
+        self.present(live, cursor, &permanent)?;
+        self.seen.retain(|&id| tree.get(id).is_some());
+        self.seen
+            .extend(pending.into_iter().flat_map(|(_, ids)| ids));
+        Ok(frame)
+    }
+
+    fn present(
+        &mut self,
+        lines: Vec<String>,
+        cursor: Option<(usize, usize)>,
+        permanent: &str,
+    ) -> io::Result<()> {
+        let mut out = String::new();
+        let same = self.live == lines && self.cursor == cursor;
+        if !permanent.is_empty() {
+            self.erase(&mut out);
+            out.push_str(permanent);
+        }
+        if self.options.debug {
+            for line in &lines {
+                out.push_str(line);
+                out.push_str(if self.options.interactive {
+                    "\r\n"
+                } else {
+                    "\n"
+                });
+            }
+        } else if self.options.interactive && (!permanent.is_empty() || !same) {
+            self.redraw(&mut out, &lines, cursor);
+        }
+        self.writer.write_all(out.as_bytes())?;
+        self.writer.flush()?;
+        if self.options.alternate_screen {
+            self.history.push_str(permanent);
+        }
+        self.live = lines;
+        self.cursor = cursor;
+        Ok(())
+    }
+
+    fn redraw(&mut self, out: &mut String, lines: &[String], cursor: Option<(usize, usize)>) {
+        out.push_str("\x1b[?25l");
+        if self.options.incremental && self.live.len() == lines.len() {
+            for (i, (old, line)) in self.live.iter().zip(lines).enumerate() {
+                if old == line {
+                    continue;
+                }
+                let prefix = old
+                    .bytes()
+                    .zip(line.bytes())
+                    .take_while(|(a, b)| a == b && a.is_ascii_graphic())
+                    .count();
+                move_to(out, self.cursor_row, i, prefix);
+                out.push_str("\x1b[K");
+                out.push_str(&line[prefix..]);
+                self.cursor_row = i;
+            }
+        } else {
+            self.erase(out);
+            out.push_str(&lines.join("\r\n"));
+            self.cursor_row = lines.len().saturating_sub(1);
+        }
+        if let Some((x, y)) = cursor.filter(|&(x, y)| x < self.options.columns && y < lines.len()) {
+            move_to(out, self.cursor_row, y, x);
+            self.cursor_row = y;
+            out.push_str("\x1b[?25h");
+        }
+    }
+
+    pub fn suspend(&mut self) -> io::Result<()> {
+        let result = self.clear();
+        result.and(self.finish())
+    }
+
+    pub fn finish(&mut self) -> io::Result<()> {
+        if !self.active {
+            return Ok(());
+        }
+        self.active = false;
+        let mut out = String::new();
+        if self.options.interactive {
+            if !self.live.is_empty() && !self.options.debug {
+                move_to(&mut out, self.cursor_row, self.live.len() - 1, 0);
+                out.push_str("\r\n");
+            }
+            if self.options.kitty_keyboard {
+                out.push_str("\x1b[<u");
+            }
+            out.push_str("\x1b[?2004l\x1b[?25h");
+            if self.options.alternate_screen {
+                out.push_str("\x1b[?1049l");
+            }
+        } else if !self.options.debug && !self.live.is_empty() {
+            out.push_str(&self.live.join("\n"));
+            out.push('\n');
+        }
+        self.live.clear();
+        self.writer.write_all(out.as_bytes())?;
+        self.writer.flush()
+    }
+}
+
+impl<W: Write> Drop for Output<W> {
+    fn drop(&mut self) {
+        let _ = self.finish();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::prelude::*;
+    use std::{io::Write, time::Duration};
+
+    fn progress() -> Element {
+        let mut count = use_signal(|| 1);
+        use_input(true, move |_| count += 1);
+        let (width, _) = use_window_size();
+        rsx! {
+            permanent {
+                for n in 0..count() { text { key: "{n}", "job {n}" } }
+            }
+            text { "live {count}/{width}" }
+        }
+    }
+
+    fn interactive() -> Options {
+        Options {
+            interactive: true,
+            columns: 20,
+            rows: 5,
+            ..Options::default()
+        }
+    }
+
+    // [spec:dtui:req:output.inline/test]
+    #[test]
+    fn inline_updates_keep_scrollback_and_restore_modes() -> Result<(), String> {
+        struct Transcript {
+            history: String,
+            changes: String,
+            teardown: String,
+        }
+
+        fn capture() -> Transcript {
+            let mut bytes = b"history\r\n".to_vec();
+            let mut view =
+                Renderer::mount(VirtualDom::new(progress), &mut bytes, interactive()).unwrap();
+            view.render().unwrap();
+            view.input(Input::Key(Key::press(KeyCode::Enter))).unwrap();
+            view.resize(12, 4).unwrap();
+            view.unmount().unwrap();
+            let output = String::from_utf8(bytes).unwrap();
+            let (history, body) = output.split_once("live 1/20").unwrap();
+            let (changes, teardown) = body.split_once("live 2/12").unwrap();
+            Transcript {
+                history: history.into(),
+                changes: changes.into(),
+                teardown: teardown.into(),
+            }
+        }
+
+        fn check_output(
+            Transcript {
+                history,
+                changes,
+                teardown,
+            }: Transcript,
+        ) -> Result<(), String> {
+            if !history.starts_with("history\r\n\x1b[?25l\x1b[?2004h")
+                || history.matches("job 0").count() != 1
+            {
+                return Err(format!("initial output {history:?}"));
+            }
+            if changes.contains("job 0")
+                || changes.matches("job 1").count() != 1
+                || !changes.contains("live 2/20")
+                || changes.matches("\x1b[2K").count() != 2
+                || changes.contains("\x1b[2J")
+                || changes.contains("\x1b[3J")
+            {
+                return Err(format!("unexpected redraw {changes:?}"));
+            }
+            if !teardown.ends_with("\r\n\x1b[?2004l\x1b[?25h") {
+                return Err(format!("incomplete cleanup {teardown:?}"));
+            }
+            Ok(())
+        }
+        let transcript = capture();
+        check_output(transcript)
+    }
+
+    #[test]
+    fn pipe_writes_permanent_rows_then_final_frame() {
+        let mut bytes = vec![];
+        let mut renderer =
+            Renderer::mount(VirtualDom::new(progress), &mut bytes, Options::default()).unwrap();
+        renderer
+            .input(Input::Key(Key::press(KeyCode::Tab)))
+            .unwrap();
+        renderer.resize(40, 1).unwrap();
+        assert_eq!(renderer.unmount().unwrap(), 0);
+        assert_eq!(bytes, b"job 0\njob 1\nlive 2/40\n");
+    }
+
+    #[test]
+    fn clear_and_suspend_restore_live_and_alternate_history() {
+        let mut bytes = vec![];
+        let mut opts = interactive();
+        opts.alternate_screen = true;
+        opts.kitty_keyboard = true;
+        let mut renderer = Renderer::mount(VirtualDom::new(progress), &mut bytes, opts).unwrap();
+        renderer.clear().unwrap();
+        renderer.render().unwrap();
+        assert_eq!(renderer.suspend(|| 42).unwrap(), 42);
+        drop(renderer);
+        let output = String::from_utf8(bytes).unwrap();
+        assert_eq!(output.matches("job 0").count(), 2);
+        assert_eq!(output.matches("live 1/20").count(), 3);
+        for sequence in ["\x1b[?1049h", "\x1b[?1049l", "\x1b[>11u", "\x1b[<u"] {
+            assert_eq!(output.matches(sequence).count(), 2);
+        }
+    }
+
+    #[test]
+    fn cursor_incremental_prefix_and_color() {
+        fn app() -> Element {
+            let mut count = use_signal(|| 0);
+            use_cursor(Some((2, 0)));
+            use_input(true, move |_| count += 1);
+            rsx! {
+                column {
+                    text { "abcdef{count}" }
+                    text { color:"#789abc", bold:true, "fixed" }
+                }
+            }
+        }
+        let mut bytes = vec![];
+        let opts = Options {
+            incremental: true,
+            ..interactive()
+        };
+        let mut renderer = Renderer::mount(VirtualDom::new(app), &mut bytes, opts).unwrap();
+        renderer
+            .input(Input::Key(Key::press(KeyCode::Down)))
+            .unwrap();
+        renderer.unmount().unwrap();
+        let output = String::from_utf8(bytes).unwrap();
+        assert_eq!(output.matches("abcdef").count(), 1);
+        assert_eq!(
+            output
+                .matches("\x1b[1;38;2;120;154;188mfixed\x1b[0m")
+                .count(),
+            1
+        );
+        assert!(output.contains("\x1b[6C\x1b[K1"));
+        assert!(output.contains("\x1b[2C\x1b[?25h"));
+        assert!(output.contains("\x1b[1B\r\n"));
+    }
+
+    #[test]
+    fn screen_reader_uses_labels_roles_and_state() {
+        fn app() -> Element {
+            let enabled = use_is_screen_reader_enabled();
+            rsx! {
+                row { aria_role: "checkbox", aria_state: "checked",
+                    text { aria_label: "accept", "✓" }
+                    text { aria_hidden: enabled, "decoration" }
+                }
+            }
+        }
+        let mut bytes = vec![];
+        let opts = Options {
+            screen_reader: true,
+            ..Options::default()
+        };
+        Renderer::mount(VirtualDom::new(app), &mut bytes, opts)
+            .unwrap()
+            .unmount()
+            .unwrap();
+        assert_eq!(bytes, b"checkbox: (checked) accept\n");
+    }
+
+    #[test]
+    fn animation_metrics_logs_and_exit_reach_host() {
+        fn app() -> Element {
+            let app = use_app();
+            let width = use_box_metrics("main").unwrap_or_default().width;
+            let tick = use_animation(Duration::from_millis(50), true).frame;
+            use_paste(true, move |message| {
+                app.log(message);
+                app.exit(Ok(7));
+            });
+            rsx! { row { id:"main", text { "{tick} {width}" } } }
+        }
+        let mut bytes = vec![];
+        let mut renderer =
+            Renderer::mount(VirtualDom::new(app), &mut bytes, Options::default()).unwrap();
+        renderer.tick(Duration::from_millis(100)).unwrap();
+        renderer.input(Input::Paste("saved".into())).unwrap();
+        assert!(renderer.exited());
+        assert_eq!(renderer.unmount().unwrap(), 7);
+        assert_eq!(bytes, b"saved\n2 80\n");
+    }
+
+    #[test]
+    fn drop_restores_terminal_after_draw_error() {
+        #[derive(Default)]
+        struct Sink(Vec<u8>);
+        impl Write for Sink {
+            fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+                if buf.windows(4).any(|s| s == b"live") {
+                    return Err(io::Error::other("draw failed"));
+                }
+                self.0.extend_from_slice(buf);
+                Ok(buf.len())
+            }
+            fn flush(&mut self) -> io::Result<()> {
+                Ok(())
+            }
+        }
+        let mut sink = Sink::default();
+        assert!(Renderer::mount(VirtualDom::new(progress), &mut sink, interactive()).is_err());
+        assert!(sink.0.ends_with(b"\x1b[?2004l\x1b[?25h"));
+    }
+}

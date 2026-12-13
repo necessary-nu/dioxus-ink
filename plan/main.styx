@@ -93,6 +93,14 @@ children (
             rust ([spec:dtui:req:output.inline])
         }
         deps (layout)
+        log (
+            {
+                at 2026-12-13T13:15:36.173511Z
+                author "brendan@necessary.nu"
+                kind @status
+                text "Todo → Doing (nplan start)"
+            }
+        )
     }
 
     {

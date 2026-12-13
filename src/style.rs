@@ -114,12 +114,13 @@ impl Node {
     }
 
     pub(crate) fn direction(&self) -> &str {
-        self.string("flex_direction")
-            .unwrap_or(if self.tag() == Some("column") {
+        self.string("flex_direction").unwrap_or(
+            if matches!(self.tag(), Some("column" | "permanent")) {
                 "column"
             } else {
                 "row"
-            })
+            },
+        )
     }
 
     pub(crate) fn style(&self) -> Style {

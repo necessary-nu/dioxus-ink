@@ -9,9 +9,26 @@ use taffy::{NodeId as FlexId, prelude::*};
 
 pub fn render_to_string(app: fn() -> Element, columns: usize) -> String {
     let mut dom = VirtualDom::new(app);
+    let context = dom.in_scope(dioxus_core::prelude::ScopeId::ROOT, || {
+        crate::runtime::App::new(crate::output::Options {
+            columns,
+            ..Default::default()
+        })
+    });
+    dom.provide_root_context(context);
     let mut tree = TerminalTree::default();
     dom.rebuild(&mut tree);
-    tree.layout(columns, usize::MAX).plain()
+    let mut lines = Vec::new();
+    for frame in tree.static_frames(columns, &Default::default()) {
+        if !frame.rows.is_empty() {
+            lines.push(frame.plain());
+        }
+    }
+    let live = tree.layout(columns, usize::MAX);
+    if !live.rows.is_empty() {
+        lines.push(live.plain());
+    }
+    lines.join("\n")
 }
 
 struct BoxNode {
@@ -24,6 +41,7 @@ struct BoxNode {
 struct Scene<'a> {
     tree: &'a TerminalTree,
     flex: TaffyTree<Text>,
+    selection: Option<(NodeId, &'a [NodeId])>,
 }
 
 #[derive(Clone, Copy)]
@@ -39,15 +57,33 @@ impl TerminalTree {
     /// Inline output has natural height. The row limit clips the viewport after layout.
     // [spec:dtui:req:layout.cells]
     pub fn layout(&self, columns: usize, rows: usize) -> Frame {
-        self.layout_roots(self.roots(), columns, rows)
+        self.layout_roots(self.roots(), columns, rows, None)
     }
 
-    pub(crate) fn layout_roots(&self, roots: &[NodeId], columns: usize, rows: usize) -> Frame {
+    pub(crate) fn layout_roots(
+        &self,
+        roots: &[NodeId],
+        columns: usize,
+        rows: usize,
+        selection: Option<(NodeId, &[NodeId])>,
+    ) -> Frame {
         let mut scene = Scene {
             tree: self,
             flex: TaffyTree::new(),
+            selection,
         };
-        let nodes = scene.children(roots, &TextStyle::default());
+        let mut inherited = TextStyle::default();
+        if let Some((group, _)) = selection {
+            let mut ancestor = self[group].parent;
+            while let Some(id) = ancestor {
+                if let Some(color) = self[id].string("background_color") {
+                    inherited.background = Some(color.into());
+                    break;
+                }
+                ancestor = self[id].parent;
+            }
+        }
+        let nodes = scene.children(roots, &inherited);
         let root = scene
             .flex
             .new_with_children(
@@ -103,6 +139,17 @@ impl Scene<'_> {
             if node.string("display") == Some("none") {
                 continue;
             }
+            let ids = if node.tag() == Some("permanent") {
+                let Some((group, subset)) = self.selection else {
+                    continue;
+                };
+                if group != id {
+                    continue;
+                }
+                subset
+            } else {
+                &node.children
+            };
             let style = parent.inherit(node);
             let mut children = vec![];
             let flex = if matches!(node.tag(), Some("text" | "transform" | "newline"))
@@ -111,7 +158,7 @@ impl Scene<'_> {
                 let text = Text::new(self.tree, id, parent);
                 self.flex.new_leaf_with_context(node.style(), text)
             } else {
-                children = self.children(&node.children, &style);
+                children = self.children(ids, &style);
                 self.flex
                     .new_with_children(node.style(), &flex_ids(&children))
             }

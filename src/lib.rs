@@ -1,7 +1,10 @@
 #![doc = include_str!("../README.md")]
+mod ansi;
 mod frame;
 pub mod input;
 pub mod layout;
+pub mod output;
+pub mod runtime;
 mod style;
 mod text;
 pub use frame::{Cell, Frame, Metrics, TextStyle};
@@ -13,6 +16,11 @@ pub mod prelude {
     pub use crate::input::{
         FocusManager, Input, Key, KeyCode, KeyKind, use_focus, use_focus_manager, use_input,
         use_paste,
+    };
+    pub use crate::output::Options;
+    pub use crate::runtime::{
+        Renderer, run, use_animation, use_app, use_box_metrics, use_cursor,
+        use_is_screen_reader_enabled, use_window_size,
     };
     pub use crate::{layout::render_to_string, style::TerminalAttributes, tree::TerminalTree};
     // Dioxus 0.8 expands every lowercase RSX tag through the name `html`.
@@ -45,6 +53,7 @@ pub mod elements {
     terminal_element!(newline, Newline);
     terminal_element!(spacer, Spacer);
     terminal_element!(transform, Transform);
+    terminal_element!(permanent, Permanent);
 
     #[derive(Debug, Clone, Copy, PartialEq, Eq)]
     pub enum Tag {
@@ -54,6 +63,7 @@ pub mod elements {
         Newline,
         Spacer,
         Transform,
+        Permanent,
     }
 
     impl Tag {
@@ -66,6 +76,7 @@ pub mod elements {
                 Newline::NAME => Some(Self::Newline),
                 Spacer::NAME => Some(Self::Spacer),
                 Transform::NAME => Some(Self::Transform),
+                Permanent::NAME => Some(Self::Permanent),
                 _ => None,
             }
         }

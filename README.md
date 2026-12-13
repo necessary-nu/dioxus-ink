@@ -5,17 +5,54 @@ full behavioral parity with [Ink 8.0.0](https://github.com/vadimdemedes/ink/rele
 Applications use RSX, components, hooks, and signals. Terminal libraries stay
 private. The public API must never require or expose Ratatui types.
 
-## Try the elements
+## Run an app
 
-The current crate builds a Dioxus virtual DOM with terminal tags and reactive
-text. It does not paint a terminal yet. Check out the Dioxus 0.8 workspace in
-`../dioxus` alongside this repository. Run the [status example](examples/status.rs)
-to inspect the initial tags and the text patch after a signal changes.
+Check out the Dioxus 0.8 workspace in `../dioxus` alongside this repository.
+Run the [counter](examples/counter.rs) in a terminal. Enter appends a completed
+item and updates the live count. Press q or Ctrl+C to exit. With redirected
+output the example prints one plain frame. The [status example](examples/status.rs)
+shows the underlying Dioxus mutations.
 
 ```sh
+cargo run --example counter
 cargo run --example status
-cargo test
+cargo test --locked
 ```
+
+```rust
+use dioxus_tui::prelude::*;
+
+#[component]
+fn Message() -> Element {
+    rsx! {
+        row { border_style: "round", padding_x: 1,
+            text { bold: true, "Ready" }
+            spacer {}
+            text { color: "green", "OK" }
+        }
+    }
+}
+
+assert_eq!(render_to_string(Message, 13), "╭───────────╮\n│ Ready  OK │\n╰───────────╯");
+```
+
+Call `run(Message)` to run interactively. Use `runtime::run_with_options` for
+alternate screen, enhanced keyboard input, or screen-reader mode. For custom
+streams, mount a `VirtualDom` with `Renderer::mount`, pass decoded events to
+`input`, call `resize` or `tick` as needed, and call `unmount` for the exit result.
+The custom host owns raw mode. Each render flushes the writer.
+
+- `row` and `column` accept flex attributes in snake case. Dimensions are
+  cell counts or percentages. Use `id` and `use_box_metrics` for measurements.
+- Nest styled `text`, `newline` and `transform` for inline content. A
+  `transform_line` takes a Dioxus `AttributeValue::any_value` wrapping a
+  `dioxus_tui::LineTransform`. Use `permanent` with keyed direct children
+  to commit each item to scrollback once.
+- `use_input(active, handler)` receives keys. `use_paste(active, handler)`
+  receives pasted strings. `use_focus(id, active, auto_focus)` reports focus.
+  `use_focus_manager().focused_id()` reads the current ID.
+- `use_app()` provides `log` and `exit`. Cursor coordinates start at the
+  top left of the live frame. `use_cursor(None)` hides the cursor.
 
 ## What parity means
 
