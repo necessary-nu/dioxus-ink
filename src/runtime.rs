@@ -156,10 +156,12 @@ impl<W: Write> Renderer<W> {
         dom.provide_root_context(app);
         let stdin = stdin.into().install(&dom);
         let tree = TerminalTree::default();
-        let mut output = Output::new(writer, options)?;
-        output.on_render = config.callback.take();
+        let callback = config.callback.take();
+        let frames = frames::Frames::new(config);
+        let mut output = Output::new_for_streams(writer, options, stdin.is_tty(), frames.now())?;
+        output.on_render = callback;
         let mut renderer = Self {
-            frames: frames::Frames::new(config),
+            frames,
             dom,
             tree,
             app,
@@ -316,11 +318,17 @@ impl<W: Write> Renderer<W> {
         self.app.animations.read().next()
     }
 
+    /// Elapsed time since mount when an automatic Kitty keyboard probe will expire.
+    pub fn next_kitty_timeout(&self) -> Option<Duration> {
+        self.output.next_kitty_timeout()
+    }
+
     pub fn tick(&mut self, elapsed: Duration) -> io::Result<()> {
         if self.exit.is_started() {
             return self.try_finish_shutdown();
         }
         self.frames.advance(elapsed);
+        self.output.expire_kitty_probe(elapsed);
         if !self.app.concurrent.peek().is_mounted() {
             self.mount_tree()?;
         }
@@ -413,11 +421,6 @@ pub fn run_with_options(app: fn() -> Element, config: impl Into<FrameOptions>) -
         terminal::enable_raw_mode()?;
     }
     let _guard = RawMode(raw);
-    options.kitty_keyboard = options.kitty_keyboard
-        && read_events
-        && options.stdout_is_tty
-        && terminal::supports_keyboard_enhancement().unwrap_or(false);
-    let kitty_keyboard = options.kitty_keyboard;
     let period = options.frame_period();
     let mut renderer = Renderer::mount(VirtualDom::new(app), io::stdout(), config)?;
     if !read_events {
@@ -434,6 +437,9 @@ pub fn run_with_options(app: fn() -> Element, config: impl Into<FrameOptions>) -
         if let Some(next) = renderer.next_animation_tick() {
             timeout = timeout.min(next.saturating_sub(start.elapsed()));
         }
+        if let Some(next) = renderer.next_kitty_timeout() {
+            timeout = timeout.min(next.saturating_sub(start.elapsed()));
+        }
         if renderer.has_pending_concurrent_work() {
             timeout = Duration::ZERO;
         }
@@ -448,7 +454,8 @@ pub fn run_with_options(app: fn() -> Element, config: impl Into<FrameOptions>) -
                 }
                 Event::Paste(s) => renderer.input(Input::Paste(s))?,
                 Event::Key(event) => {
-                    renderer.input(Input::Key(translate(event, kitty_keyboard)))?;
+                    let kitty = renderer.output.kitty_active();
+                    renderer.input(Input::Key(translate(event, kitty)))?;
                 }
                 _ => {}
             }
@@ -457,6 +464,9 @@ pub fn run_with_options(app: fn() -> Element, config: impl Into<FrameOptions>) -
             || renderer.has_pending_flush()
             || renderer
                 .next_animation_tick()
+                .is_some_and(|next| next <= elapsed)
+            || renderer
+                .next_kitty_timeout()
                 .is_some_and(|next| next <= elapsed)
         {
             last = Instant::now();

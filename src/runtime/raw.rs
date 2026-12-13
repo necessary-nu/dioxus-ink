@@ -14,16 +14,18 @@ struct Source {
     reader: RefCell<Reader>,
     listeners: RefCell<Vec<Listener>>,
     toggle: Option<RefCell<Toggle>>,
+    tty: bool,
     requests: Cell<usize>,
     raw: Cell<bool>,
 }
 
 impl Source {
-    fn new(reader: impl Read + 'static, toggle: Option<Toggle>) -> Self {
+    fn new(reader: impl Read + 'static, toggle: Option<Toggle>, tty: bool) -> Self {
         Self {
             reader: RefCell::new(Reader::new(reader)),
             listeners: RefCell::default(),
             toggle: toggle.map(RefCell::new),
+            tty,
             requests: Cell::new(0),
             raw: Cell::new(false),
         }
@@ -64,17 +66,26 @@ pub struct InputStream(Rc<Source>);
 
 impl<R: Read + 'static> From<R> for InputStream {
     fn from(reader: R) -> Self {
-        Self(Rc::new(Source::new(reader, None)))
+        Self(Rc::new(Source::new(reader, None, false)))
     }
 }
 
 impl InputStream {
+    /// Wrap a terminal reader without raw-mode support.
+    pub fn tty(reader: impl Read + 'static) -> Self {
+        Self(Rc::new(Source::new(reader, None, true)))
+    }
+
     /// The setter receives true on first acquisition and false after final release.
     pub fn with_raw_mode(
         reader: impl Read + 'static,
         setter: impl FnMut(bool) -> io::Result<()> + 'static,
     ) -> Self {
-        Self(Rc::new(Source::new(reader, Some(Box::new(setter)))))
+        Self(Rc::new(Source::new(reader, Some(Box::new(setter)), true)))
+    }
+
+    pub fn is_tty(&self) -> bool {
+        self.0.tty
     }
 
     /// Use process stdin with terminal detection. Only restore raw mode
@@ -144,7 +155,7 @@ pub struct Stdin {
 }
 
 fn use_source() -> Rc<Source> {
-    use_root_context(|| Rc::new(Source::new(io::empty(), None)))
+    use_root_context(|| Rc::new(Source::new(io::empty(), None, false)))
 }
 
 /// Each call owns its own balanced raw-mode requests. Removing the component

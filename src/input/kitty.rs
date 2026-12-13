@@ -1,4 +1,59 @@
 use bitflags::bitflags;
+use std::time::Duration;
+
+// [spec:dtui:req:ink.input.kitty-mode]
+pub const KITTY_QUERY_TIMEOUT: Duration = Duration::from_millis(200);
+
+// [spec:dtui:req:ink.input.kitty-mode]
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub enum KittyKeyboardMode {
+    #[default]
+    Auto,
+    Enabled,
+    Disabled,
+}
+
+// [spec:dtui:req:ink.input.kitty-mode]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct KittyKeyboardOptions {
+    pub mode: KittyKeyboardMode,
+    pub flags: KittyFlags,
+}
+
+impl Default for KittyKeyboardOptions {
+    fn default() -> Self {
+        Self {
+            mode: KittyKeyboardMode::Auto,
+            flags: KittyFlags::default(),
+        }
+    }
+}
+
+impl KittyKeyboardOptions {
+    pub fn enabled() -> Self {
+        Self {
+            mode: KittyKeyboardMode::Enabled,
+            ..Self::default()
+        }
+    }
+
+    pub fn disabled() -> Self {
+        Self {
+            mode: KittyKeyboardMode::Disabled,
+            ..Self::default()
+        }
+    }
+
+    pub fn with_mode(mut self, mode: KittyKeyboardMode) -> Self {
+        self.mode = mode;
+        self
+    }
+
+    pub fn with_flags(mut self, flags: KittyFlags) -> Self {
+        self.flags = flags;
+        self
+    }
+}
 
 bitflags! {
     #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -100,10 +155,9 @@ mod tests {
         ] {
             let options = Options {
                 interactive: true,
-                kitty_keyboard: true,
-                kitty_flags: request,
                 ..Default::default()
-            };
+            }
+            .with_kitty_keyboard(KittyKeyboardOptions::enabled().with_flags(request));
             let mut bytes = Vec::new();
             {
                 let mut output = Output::new(&mut bytes, options).unwrap();

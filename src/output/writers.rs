@@ -8,11 +8,12 @@ impl<W: Write> Output<W> {
             return;
         }
         self.active = false;
+        self.kitty.cancel_probe();
         let mut out = String::new();
         if self.options.debug && !self.options.interactive {
+            self.kitty.pop(&mut out);
             out.push('\n');
-        }
-        if self.options.interactive {
+        } else if self.options.interactive {
             if self.cursor_row < self.live.len()
                 && !self.options.debug
                 && !self.options.live_reader()
@@ -20,9 +21,7 @@ impl<W: Write> Output<W> {
                 move_to(&mut out, self.cursor_row, self.live.len() - 1, 0);
                 out.push_str("\r\n");
             }
-            if self.options.kitty_keyboard {
-                out.push_str("\x1b[<u");
-            }
+            self.kitty.pop(&mut out);
             if self.paste {
                 out.push_str("\x1b[?2004l");
                 self.paste = false;
@@ -33,9 +32,12 @@ impl<W: Write> Output<W> {
             if self.options.stdout_is_tty {
                 out.push_str("\x1b[?25h");
             }
-        } else if !self.options.debug && !self.live.is_empty() {
-            out.push_str(&self.live.join("\n"));
-            out.push('\n');
+        } else {
+            self.kitty.pop(&mut out);
+            if !self.live.is_empty() {
+                out.push_str(&self.live.join("\n"));
+                out.push('\n');
+            }
         }
         self.live.clear();
         self.shutdown_buffer = out.into_bytes();

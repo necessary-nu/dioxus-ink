@@ -542,6 +542,7 @@ fn live(name: &str, flags: Option<KittyFlags>) -> io::Result<()> {
         interactive: matches!(name, "inline" | "alternate" | "kitty"),
         alternate_screen: name == "alternate",
         kitty_keyboard: name == "kitty",
+        kitty_mode: KittyKeyboardMode::Enabled,
         incremental: true,
         debug: name == "debug",
         screen_reader: name == "accessibility",
@@ -556,7 +557,17 @@ fn live(name: &str, flags: Option<KittyFlags>) -> io::Result<()> {
     } else {
         jobs as fn() -> Element
     };
-    let mut r = Renderer::mount(VirtualDom::new(app), io::stdout(), options)?;
+    let mut r = if name == "kitty" {
+        Renderer::mount_with_streams(
+            VirtualDom::new(app),
+            io::stdout(),
+            InputStream::with_raw_mode(io::empty(), |_| Ok(())),
+            io::stderr(),
+            options,
+        )?
+    } else {
+        Renderer::mount(VirtualDom::new(app), io::stdout(), options)?
+    };
     let checkpoint = || {
         if matches!(name, "inline" | "alternate") {
             print!("\0");

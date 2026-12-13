@@ -15,6 +15,7 @@ mod geometry;
 mod initial_streams;
 mod input_chunks;
 mod input_keys;
+mod kitty_mode;
 mod labels;
 mod links;
 mod raw;
@@ -143,6 +144,10 @@ const CASES: &[(&str, &str)] = &[
     (
         "kitty",
         "kittyFlags, kittyModifiers and keyboard protocol push/pop",
+    ),
+    (
+        "kitty-mode",
+        "omitted, auto and enabled Kitty keyboard modes, 200 ms probe, cancellation and cleanup",
     ),
     (
         "focus",
@@ -308,6 +313,7 @@ fn main() -> std::io::Result<ExitCode> {
                 "initial-streams" => initial_streams::run(),
                 "input-chunks" => input_chunks::run(),
                 "input-keys" => input_keys::run(),
+                "kitty-mode" => kitty_mode::run(),
                 "writers" => writers::run(),
                 "buffers" => alternate::run(),
                 "sync" => sync::run(),

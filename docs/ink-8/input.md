@@ -108,9 +108,9 @@ Ink 8.0.0 · [kitty-keyboard.js](https://unpkg.com/ink@8.0.0/build/kitty-keyboar
 
 | Feature | Ink behavior | Dioxus counterpart or gap | Status | Comparisons |
 | --- | --- | --- | --- | --- |
-| `KittyKeyboardOptions.mode` | Omitting kittyKeyboard opts out. Passing an object defaults its mode to auto. | Options.`kitty_keyboard` defaults to false. No mode enum. | Partial | — |
-| `KittyKeyboardOptions.mode.auto` | Require interactive input and output TTYs. Query support, allow 200 ms, cancel on suspend or teardown. | `run_with_options` probes the terminal synchronously when enabled. No equivalent lifecycle for a pending query. | Partial | — |
-| `KittyKeyboardOptions.mode.enabled` | Force the requested flags when both streams are TTYs, even in CI. | Interactive custom Output can push flags without a probe. run still probes. | Partial | [kitty](cases.md#kitty) |
+| `KittyKeyboardOptions.mode` | Omitting kittyKeyboard opts out. Passing an object defaults its mode to auto. | `Options.kitty_keyboard` defaults to false; `KittyKeyboardOptions::default()` and `Options.kitty_mode` default to `KittyKeyboardMode::Auto`. | Mapped | [kitty-mode](cases.md#kitty-mode) |
+| `KittyKeyboardOptions.mode.auto` | Require interactive input and output TTYs. Query support, allow 200 ms, cancel on suspend or teardown. | `KittyKeyboardMode::Auto` requires interactive TTY streams, queries with `CSI ? u`, waits 200 ms for a `CSI ? <n> u` reply, and cancels pending probes on suspend or unmount. | Mapped | [kitty-mode](cases.md#kitty-mode) |
+| `KittyKeyboardOptions.mode.enabled` | Force the requested flags when both streams are TTYs, even in CI. | `KittyKeyboardMode::Enabled` pushes the selected flags at mount and pops on unmount whenever both streams are TTYs, including non-interactive CI runs. | Mapped | [kitty](cases.md#kitty), [kitty-mode](cases.md#kitty-mode) |
 | `KittyKeyboardOptions.mode.disabled` | Skip protocol setup. | Leave `kitty_keyboard` false. | Mapped | [tty](cases.md#tty) |
 | `KittyKeyboardOptions.flags` | OR named flags together. Default to disambiguateEscapeCodes alone. | Combine `KittyFlags` in `Options.kitty_flags` with `union`. The default is bit 1. An explicit empty selection emits zero. | Mapped | [kitty](cases.md#kitty) |
 | `KittyKeyboardOptions.restore` | Pop on suspension or shutdown. Restore negotiated flags on resume. | Output pushes the selected mask, pops on suspend or finish, and reuses the mask on resume. The paired case checks normal teardown. | Mapped | [kitty](cases.md#kitty) |

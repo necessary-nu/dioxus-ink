@@ -33,6 +33,7 @@ import { concurrent } from './concurrent.mjs';
 import { inputChunks } from './input_chunks.mjs';
 import { cursorCommit } from './cursor_commit.mjs';
 import { inputKeys } from './input_keys.mjs';
+import { kittyMode } from './kitty_mode.mjs';
 
 const {
     Spacer,
@@ -736,6 +737,7 @@ async function compare() {
     emit('focus-identity', await focusIdentity(observe), rust('focus-identity'));
     emit('input-chunks', await inputChunks(observe, controlledClock), rust('input-chunks'));
     emit('input-keys', await inputKeys(observe, controlledClock), rust('input-keys'));
+    emit('kitty-mode', ...(await kittyMode(controlledClock, binary)));
     emit('tty', await tty([process.execPath, 'compare.mjs', 'tty']), await tty([binary, 'tty']));
 }
 

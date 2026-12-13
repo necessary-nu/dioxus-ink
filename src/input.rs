@@ -11,7 +11,9 @@ mod parser;
 pub(crate) use focus::finish_focus_commit;
 pub use focus::{Focus, FocusOptions, use_focus};
 pub(crate) use keypress::{DecodedEvent, decode_event, decode_key};
-pub use kitty::{KittyFlags, KittyModifiers};
+pub use kitty::{
+    KITTY_QUERY_TIMEOUT, KittyFlags, KittyKeyboardMode, KittyKeyboardOptions, KittyModifiers,
+};
 pub(crate) use parser::{InputParser, PENDING_ESCAPE_DELAY};
 
 #[derive(Clone, Debug, PartialEq, Eq)]

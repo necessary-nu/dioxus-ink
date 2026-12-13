@@ -134,8 +134,12 @@ impl<W: Write> Renderer<W> {
             if self.exited() {
                 break;
             }
-            if let DecodedEvent::Input(input) = event {
-                self.input(input)?;
+            match event {
+                DecodedEvent::Input(input) => self.input(input)?,
+                DecodedEvent::KittyQueryReply => {
+                    self.output.handle_kitty_query_reply(now)?;
+                }
+                DecodedEvent::Discarded => {}
             }
         }
         Ok(true)

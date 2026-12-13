@@ -1,13 +1,14 @@
 use crate::{
     Frame,
     ansi::{Depth, move_to},
-    input::KittyFlags,
+    input::{KittyFlags, KittyKeyboardMode},
     layout::Target,
     tree::{NodeId, TerminalTree},
 };
 use std::{
     collections::HashMap,
     io::{self, Write},
+    time::Duration,
 };
 use unicode_segmentation::UnicodeSegmentation;
 use unicode_width::UnicodeWidthStr;
@@ -27,6 +28,8 @@ pub struct Options {
     /// Defaults to whether `INK_SCREEN_READER` is exactly `true` when options are created.
     pub screen_reader: bool,
     pub kitty_keyboard: bool,
+    /// Ignored unless `kitty_keyboard` is true.
+    pub kitty_mode: KittyKeyboardMode,
     /// A flag selection alone does not enable the keyboard protocol.
     pub kitty_flags: KittyFlags,
     pub exit_on_ctrl_c: bool,
@@ -48,6 +51,7 @@ impl Default for Options {
             concurrent: false,
             screen_reader: std::env::var("INK_SCREEN_READER").as_deref() == Ok("true"),
             kitty_keyboard: false,
+            kitty_mode: KittyKeyboardMode::default(),
             kitty_flags: KittyFlags::default(),
             exit_on_ctrl_c: true,
             max_fps: 30,
@@ -73,6 +77,7 @@ impl Options {
 }
 
 mod debug;
+mod kitty;
 mod permanent;
 mod reader_live;
 mod reader_order;
@@ -101,6 +106,7 @@ pub struct Output<W: Write> {
     pub(crate) flush_pending: bool,
     pub(super) shutdown_buffer: Vec<u8>,
     pub(super) shutdown_flush_pending: bool,
+    pub(super) kitty: kitty::KittyProtocol,
 }
 
 // Frame::lines emits complete styles separated by resets. The suffix must
@@ -151,7 +157,16 @@ fn changed_suffix<'a>(old: &str, new: &'a str, columns: usize) -> (usize, &'a st
 // [spec:dtui:req:output.inline]
 impl<W: Write> Output<W> {
     // [spec:dtui:req:ink.host.alternate]
-    pub fn new(writer: W, mut options: Options) -> io::Result<Self> {
+    pub fn new(writer: W, options: Options) -> io::Result<Self> {
+        Self::new_for_streams(writer, options, true, Duration::ZERO)
+    }
+
+    pub(crate) fn new_for_streams(
+        writer: W,
+        mut options: Options,
+        stdin_is_tty: bool,
+        now: Duration,
+    ) -> io::Result<Self> {
         options.alternate_screen &= options.interactive && options.stdout_is_tty;
         let mut output = Self {
             writer,
@@ -161,15 +176,38 @@ impl<W: Write> Output<W> {
             live: vec![],
             cursor_row: 0,
             cursor: None,
-            active: false,
+            active: true,
             history: String::new(),
             debug_group: None,
             paste: false,
+            kitty: kitty::KittyProtocol::default(),
             flush_pending: false,
             shutdown_buffer: Vec::new(),
             shutdown_flush_pending: false,
         };
-        output.resume()?;
+        if output.options.interactive {
+            if output.options.alternate_screen {
+                output.writer.write_all(b"\x1b[?1049h")?;
+            }
+            if output.options.stdout_is_tty
+                && (output.options.alternate_screen
+                    || (!output.options.live_reader() && !output.options.debug))
+            {
+                output.writer.write_all(b"\x1b[?25l")?;
+            }
+            if output.options.alternate_screen {
+                output.writer.write_all(output.history.as_bytes())?;
+            }
+        }
+        output.kitty.init(
+            &mut output.writer,
+            output.options.kitty_keyboard_options(),
+            output.options.interactive,
+            stdin_is_tty,
+            output.options.stdout_is_tty,
+            now,
+        )?;
+        output.try_flush()?;
         Ok(output)
     }
 
@@ -190,16 +228,10 @@ impl<W: Write> Output<W> {
             {
                 self.writer.write_all(b"\x1b[?25l")?;
             }
-            if self.options.kitty_keyboard {
-                write!(
-                    self.writer,
-                    "\x1b[>{}u",
-                    self.options.kitty_flags.wire_bits()
-                )?;
-            }
             if self.options.alternate_screen {
                 self.writer.write_all(self.history.as_bytes())?;
             }
+            self.kitty.restore(&mut self.writer)?;
         }
         self.try_flush()
     }
@@ -460,8 +492,15 @@ impl<W: Write> Output<W> {
     }
 
     pub fn suspend(&mut self) -> io::Result<()> {
+        if !self.options.interactive {
+            return Ok(());
+        }
         let result = self.clear();
         result.and(self.finish())
+    }
+
+    pub(crate) fn kitty_active(&self) -> bool {
+        self.kitty.is_active()
     }
 
     pub fn finish(&mut self) -> io::Result<()> {
@@ -643,11 +682,19 @@ mod tests {
         let mut bytes = vec![];
         let mut opts = interactive();
         opts.alternate_screen = true;
-        opts.kitty_keyboard = true;
-        opts.kitty_flags = KittyFlags::DISAMBIGUATE_ESCAPE_CODES
-            | KittyFlags::REPORT_EVENT_TYPES
-            | KittyFlags::REPORT_ALL_KEYS_AS_ESCAPE_CODES;
-        let mut renderer = Renderer::mount(VirtualDom::new(progress), &mut bytes, opts).unwrap();
+        opts = opts.with_kitty_keyboard(KittyKeyboardOptions::enabled().with_flags(
+            KittyFlags::DISAMBIGUATE_ESCAPE_CODES
+                | KittyFlags::REPORT_EVENT_TYPES
+                | KittyFlags::REPORT_ALL_KEYS_AS_ESCAPE_CODES,
+        ));
+        let mut renderer = Renderer::mount_with_streams(
+            VirtualDom::new(progress),
+            &mut bytes,
+            InputStream::with_raw_mode(io::empty(), |_| Ok(())),
+            io::sink(),
+            opts,
+        )
+        .unwrap();
         renderer.clear().unwrap();
         renderer.render().unwrap();
         assert_eq!(renderer.suspend(|| 42).unwrap(), 42);
