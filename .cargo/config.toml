@@ -1,0 +1,4 @@
+[build]
+# Rustdoc defaults to debug RSX even with release dependencies, where
+# dioxus-vdom omits into_vnode_cached. The const template exists in both profiles.
+rustdocflags = ["-Cdebug-assertions=off"]
