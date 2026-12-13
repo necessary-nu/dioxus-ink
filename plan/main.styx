@@ -13,6 +13,14 @@ children (
         implements {
             rust ([spec:dtui:req:elements.rsx])
         }
+        log (
+            {
+                at 2026-12-13T12:51:58.384204Z
+                author "brendan@necessary.nu"
+                kind @status
+                text "Todo → Doing (nplan start)"
+            }
+        )
     }
 
     {

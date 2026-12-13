@@ -1,4 +1,11 @@
-platforms ()
+platforms ({
+    platform rust
+    files (Cargo.toml Cargo.lock src/**/*.rs tests/**/*.rs examples/**/*.rs README.md)
+    checks {
+        format {cmd "cargo fmt --check", fix "cargo fmt"}
+        test {cmd "cargo test --locked", witness false}
+    }
+})
 
 commit {
     type-prefix "required"

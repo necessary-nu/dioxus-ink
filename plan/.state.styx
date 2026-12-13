@@ -1,5 +1,7 @@
 schema_version 8
 
+last_sync_at 2026-12-13T12:58:11.383081Z
+
 rule_versions (
     {id dtui:req:elements.rsx, version 0}
     {id dtui:req:input.focus, version 0}
@@ -18,4 +20,14 @@ derived_priorities (
     {id tree, priority 1, derived_at 2026-12-13T12:51:52.847681Z}
 )
 
-onboarding {kind @init, phase 2}
+impl_evidence (
+    {id elements, covered_rules (
+        dtui:req:elements.rsx
+    ), covered_claims (
+        {impl_name rust, rule dtui:req:elements.rsx}
+    ), rule_versions_seen (
+        {id dtui:req:elements.rsx, version 0}
+    )}
+)
+
+onboarding {kind @init, phase 4}

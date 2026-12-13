@@ -1,5 +1,5 @@
 specs ({
     name dtui,
     include (docs/spec/**/*.md),
-    impls ({name rust, languages (@rust), include (src/**/*.rs crates/**/*.rs), exclude (target/**)})
+    impls ({name rust, languages (@rust), include (src/**/*.rs tests/**/*.rs crates/**/*.rs), exclude (target/**)})
 })

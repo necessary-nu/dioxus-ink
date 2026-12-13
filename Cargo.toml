@@ -2,5 +2,18 @@
 name = "dioxus-tui"
 version = "0.1.0"
 edition = "2024"
+description = "Terminal user interfaces with Dioxus"
 
 [dependencies]
+dioxus-core = { path = "../dioxus/packages/core", default-features = false, features = ["macro", "hooks", "signals"] }
+
+[dev-dependencies]
+dioxus-renderer-oracle = { path = "../dioxus/packages/oracle" }
+
+[[example]]
+name = "status"
+test = true
+
+[lints.rust]
+dead_code = "deny"
+unused_variables = "deny"

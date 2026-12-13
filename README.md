@@ -5,6 +5,18 @@ full behavioral parity with [Ink 8.0.0](https://github.com/vadimdemedes/ink/rele
 Applications use RSX, components, hooks, and signals. Terminal libraries stay
 private. The public API must never require or expose Ratatui types.
 
+## Try the elements
+
+The current crate builds a Dioxus virtual DOM with terminal tags and reactive
+text. It does not paint a terminal yet. Check out the Dioxus 0.8 workspace in
+`../dioxus` alongside this repository. Run the [status example](examples/status.rs)
+to inspect the initial tags and the text patch after a signal changes.
+
+```sh
+cargo run --example status
+cargo test
+```
+
 ## What parity means
 
 A Dioxus app should be able to reproduce every documented Ink interaction.

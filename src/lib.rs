@@ -1,0 +1,70 @@
+#![doc = include_str!("../README.md")]
+
+/// Import this prelude to use terminal elements in Dioxus components.
+pub mod prelude {
+    // Dioxus 0.8 expands every lowercase RSX tag through the name `html`.
+    #[doc(hidden)]
+    pub use crate::elements as html;
+    pub use dioxus_core::prelude::*;
+}
+
+#[doc(hidden)]
+pub mod elements {
+    use dioxus_core::dioxus_vdom::view::{ElementBuilder, ElementTag, element_builder};
+
+    // [spec:dtui:req:elements.rsx]
+    macro_rules! terminal_element {
+        ($name:ident, $tag:ident) => {
+            pub enum $tag {}
+
+            impl ElementTag for $tag {
+                const NAME: &'static str = stringify!($name);
+            }
+
+            #[allow(non_upper_case_globals)]
+            pub const $name: ElementBuilder<$tag, (), ()> = element_builder();
+        };
+    }
+
+    terminal_element!(row, Row);
+    terminal_element!(column, Column);
+    terminal_element!(text, Text);
+
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Tag {
+        Row,
+        Column,
+        Text,
+    }
+
+    impl Tag {
+        // [spec:dtui:req:elements.rsx]
+        pub fn from_name(name: &str) -> Option<Self> {
+            match name {
+                Row::NAME => Some(Self::Row),
+                Column::NAME => Some(Self::Column),
+                Text::NAME => Some(Self::Text),
+                _ => None,
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::elements::Tag;
+
+    #[test]
+    fn recognizes_terminal_tags_by_wire_name() {
+        assert_eq!(Tag::from_name("column"), Some(Tag::Column));
+        assert_eq!(Tag::from_name("row"), Some(Tag::Row));
+        assert_eq!(Tag::from_name("text"), Some(Tag::Text));
+    }
+
+    #[test]
+    fn rejects_unknown_and_misnamed_tags() {
+        for name in ["", "div", "Row", "text ", "text-input"] {
+            assert_eq!(Tag::from_name(name), None, "{name:?}");
+        }
+    }
+}
