@@ -11,6 +11,9 @@ unicode-segmentation = "1.14"
 unicode-width = "0.2"
 dioxus-core = { path = "../dioxus/packages/core", default-features = false, features = ["macro", "hooks", "signals"] }
 
+[target.'cfg(unix)'.dependencies]
+rustix = { version = "1", default-features = false, features = ["std", "termios"] }
+
 [dev-dependencies]
 dioxus-renderer-oracle = { path = "../dioxus/packages/oracle" }
 

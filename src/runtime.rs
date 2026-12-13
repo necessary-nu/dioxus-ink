@@ -1,3 +1,5 @@
+mod window;
+
 use crate::{
     Frame, Metrics,
     input::{Input, Key, KeyCode, KeyKind, dispatch_input},
@@ -95,7 +97,10 @@ pub struct Renderer<W: Write> {
 }
 
 impl<W: Write> Renderer<W> {
-    pub fn mount(mut dom: VirtualDom, writer: W, options: Options) -> io::Result<Self> {
+    /// Set either dimension to zero to detect it at mount. Explicit values take precedence.
+    pub fn mount(mut dom: VirtualDom, writer: W, mut options: Options) -> io::Result<Self> {
+        (options.columns, options.rows) =
+            window::resolve(options.columns, options.rows, window::detect);
         let app = dom.in_scope(ScopeId::ROOT, || App::new(options));
         dom.provide_root_context(app);
         let mut tree = TerminalTree::default();
@@ -156,7 +161,9 @@ impl<W: Write> Renderer<W> {
         self.render()
     }
 
+    /// A zero dimension indicates missing output information. The other axis stays authoritative.
     pub fn resize(&mut self, columns: usize, rows: usize) -> io::Result<()> {
+        let (columns, rows) = window::resolve(columns, rows, window::detect);
         self.output.resize(columns, rows)?;
         self.app.size.set((columns, rows));
         self.render()
@@ -201,17 +208,12 @@ impl Drop for RawMode {
 
 pub fn run(app: fn() -> Element) -> io::Result<i32> {
     let interactive = io::stdin().is_terminal() && io::stdout().is_terminal();
-    let (columns, rows) = if interactive {
-        terminal::size()?
-    } else {
-        (80, 24)
-    };
     run_with_options(
         app,
         Options {
             interactive,
-            columns: columns.into(),
-            rows: rows.into(),
+            columns: 0,
+            rows: 0,
             ..Default::default()
         },
     )

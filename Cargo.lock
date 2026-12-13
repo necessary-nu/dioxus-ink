@@ -193,6 +193,7 @@ dependencies = [
  "crossterm",
  "dioxus-core",
  "dioxus-renderer-oracle",
+ "rustix",
  "taffy",
  "unicode-segmentation",
  "unicode-width",

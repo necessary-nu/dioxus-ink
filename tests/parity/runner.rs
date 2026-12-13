@@ -30,6 +30,10 @@ const CASES: &[(&str, &str)] = &[
         "measureElement, useBoxMetrics and client dimensions",
     ),
     (
+        "window",
+        "useWindowSize, per-axis fallbacks and resize notifications",
+    ),
+    (
         "wrap",
         "multiline words, hard wrap, combining marks and wide glyphs",
     ),

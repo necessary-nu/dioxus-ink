@@ -163,6 +163,31 @@ async function observe(element, options = {}, drive = async () => {}) {
     return result;
 }
 
+async function windowSize() {
+    const stdout = new PassThrough();
+    let latest;
+    function Dimensions() {
+        const { columns, rows } = useWindowSize();
+        const value = columns + 'x' + rows;
+        useLayoutEffect(() => {
+            latest = value;
+        });
+        return text(value);
+    }
+    const sizes = [];
+    await observe(h(Dimensions), { stdout }, async (_, app) => {
+        sizes.push(latest);
+        for (const [columns, rows] of [[61, 13], [0, 12], [23, undefined], [0, 0], [44, 23], [44, 24]]) {
+            Object.assign(stdout, { columns, rows });
+            stdout.emit('resize');
+            await delay(0);
+            await app.waitUntilRenderFlush();
+            sizes.push(latest);
+        }
+    });
+    return sizes.join('|');
+}
+
 async function metrics() {
     let element;
     function Measured() {
@@ -535,7 +560,7 @@ async function suspense() {
 }
 
 function Interactive() {
-    const { columns } = useWindowSize();
+    const { columns, rows } = useWindowSize();
     const [label, setLabel] = useState('ready');
     const { exit } = useApp();
     const { isRawModeSupported } = useStdin();
@@ -545,7 +570,7 @@ function Interactive() {
         if (s === 'q') exit();
     });
     usePaste(setLabel);
-    return text((isRawModeSupported ? label : 'no raw') + '-' + columns);
+    return text((isRawModeSupported ? label : 'no raw') + '-' + columns + 'x' + rows);
 }
 
 async function terminal(chunks, cols = 20) {
@@ -614,6 +639,18 @@ async function compare() {
     }
     const pkg = JSON.parse(readFileSync('node_modules/ink/package.json', 'utf8'));
     if (pkg.version !== '8.0.0') throw Error('Expected Ink 8.0.0');
+    const windows = [[113, 41], [0, 0], [97, 0], [0, 39]].map(([columns, rows]) => {
+        const options = {
+            env: { ...process.env, COLUMNS: String(columns), LINES: String(rows) },
+            encoding: 'utf8',
+            timeout: 8000,
+        };
+        return [
+            execFileSync(process.execPath, ['compare.mjs', 'window'], options),
+            execFileSync(binary, ['window'], options),
+        ];
+    });
+    emit('window', windows.map(([js]) => js), windows.map(([, rs]) => rs));
     for (const [name, fixture] of Object.entries(renderCases)) {
         const styled = ['borders', 'spans'].includes(name);
         const render = async (s) => (styled ? terminal([s]) : s.normalize('NFC'));
@@ -656,7 +693,9 @@ async function compare() {
     emit('tty', await tty([process.execPath, 'compare.mjs', 'tty']), await tty([binary, 'tty']));
 }
 
-if (binary === 'tty') {
+if (binary === 'window') {
+    process.stdout.write(await windowSize());
+} else if (binary === 'tty') {
     const app = render(h(Interactive), { interactive: true, kittyKeyboard: { mode: 'disabled' } });
     await app.waitUntilExit();
 } else {

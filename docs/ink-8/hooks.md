@@ -43,8 +43,8 @@ Ink 8.0.0 · [hooks/use-cursor.js](https://unpkg.com/ink@8.0.0/build/hooks/use-c
 | `CursorPosition.y` | Zero-based row from the top of live output. | Second usize in the tuple. The comparison uses row zero. | Mapped | [inline](cases.md#inline) |
 | `useWindowSize` | Subscribe to stdout size, refresh on resize, unsubscribe at teardown. | `use_window_size` reads the App size signal. `Renderer::resize` updates it. | Mapped | [tty](cases.md#tty) |
 | `WindowSize.columns` | Current width in cells. | First tuple field. PTY resizes from 40 to 32 columns. | Mapped | [tty](cases.md#tty) |
-| `WindowSize.rows` | Current terminal height in rows. | Second tuple field. | Mapped | — |
-| `useWindowSize.fallback` | Resolve missing dimensions via terminal-size, then 80 columns and 24 rows. | run queries interactive size or assumes 80 by 24. Custom hosts pass dimensions. | Partial | — |
+| `WindowSize.rows` | Current terminal height in rows. | The second field of `use_window_size` follows height-only resizes. | Mapped | [window](cases.md#window), [tty](cases.md#tty) |
+| `useWindowSize.fallback` | Resolve missing dimensions via terminal-size, then 80 columns and 24 rows. | `run` requests detection. At mount and resize a zero dimension falls back to terminal detection or the corresponding default. | Mapped | [window](cases.md#window), [tty](cases.md#tty) |
 
 ## Snapshots and reactive layout
 

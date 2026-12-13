@@ -193,6 +193,30 @@ fn measured() -> Element {
     }
 }
 
+fn window() -> io::Result<()> {
+    fn dimensions() -> Element {
+        let (columns, rows) = use_window_size();
+        rsx! { text { "{columns}x{rows}" } }
+    }
+    let mut renderer = Renderer::mount(
+        VirtualDom::new(dimensions),
+        io::sink(),
+        Options {
+            columns: 0,
+            rows: 0,
+            ..Default::default()
+        },
+    )?;
+    let mut sizes = vec![renderer.frame.plain()];
+    for (columns, rows) in [(61, 13), (0, 12), (23, 0), (0, 0), (44, 23), (44, 24)] {
+        renderer.resize(columns, rows)?;
+        sizes.push(renderer.frame.plain());
+    }
+    renderer.unmount()?;
+    print!("{}", sizes.join("|"));
+    Ok(())
+}
+
 fn metrics() -> io::Result<()> {
     let mut r = Renderer::mount(
         VirtualDom::new(measured),
@@ -336,7 +360,7 @@ fn key_trace() -> io::Result<()> {
 }
 
 fn interactive() -> Element {
-    let (width, _) = use_window_size();
+    let (width, height) = use_window_size();
     let mut label = use_signal(|| "ready".to_string());
     let app = use_app();
     use_input(true, move |k| match k.code {
@@ -346,7 +370,7 @@ fn interactive() -> Element {
         _ => {}
     });
     use_paste(true, move |s| label.set(s));
-    rsx! {text { "{label}-{width}" }}
+    rsx! {text { "{label}-{width}x{height}" }}
 }
 
 fn clock() -> Element {
@@ -445,6 +469,7 @@ pub fn run(name: &str) -> io::Result<()> {
         "borders" => (borders, 6),
         "spans" => (spans, 6),
         "metrics" => return metrics(),
+        "window" => return window(),
         "focus" => return focus(),
         "keys" => return key_trace(),
         "clock" => return ticks(),
@@ -457,8 +482,8 @@ pub fn run(name: &str) -> io::Result<()> {
             run_with_options(
                 interactive,
                 Options {
-                    columns: 40,
-                    rows: 10,
+                    columns: 0,
+                    rows: 0,
                     interactive: true,
                     ..Default::default()
                 },
