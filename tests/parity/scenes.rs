@@ -566,6 +566,7 @@ fn key_trace() -> io::Result<()> {
 fn interactive() -> Element {
     let (width, height) = use_window_size();
     let mut label = use_signal(|| "ready".to_string());
+    let supported = use_stdin().is_raw_mode_supported();
     let app = use_app();
     use_input(true, move |k| match k.code {
         KeyCode::Char('q') => app.exit(Ok(0)),
@@ -574,6 +575,7 @@ fn interactive() -> Element {
         _ => {}
     });
     use_paste(true, move |s| label.set(s));
+    let label = if supported { label() } else { "no raw".into() };
     rsx! {text { "{label}-{width}x{height}" }}
 }
 
@@ -707,6 +709,7 @@ pub fn run(name: &str) -> io::Result<()> {
         "incremental" => return incremental(),
         "exit" => return exits(),
         "suspense" => return suspense(),
+        "raw" => return super::raw::run(),
         "tty" => {
             run_with_options(
                 interactive,

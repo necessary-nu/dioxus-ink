@@ -8,6 +8,7 @@ import xterm from '@xterm/headless';
 import { readerStates } from './states.mjs';
 import { roles } from './roles.mjs';
 import { readerLive } from './reader_live.mjs';
+import { raw } from './raw.mjs';
 import { labels } from './labels.mjs';
 import { staticItems } from './static_items.mjs';
 import { escapes } from './escapes.mjs';
@@ -988,6 +989,7 @@ async function compare() {
     await compareFrames();
     emit('exit', await exits(), rust('exit'));
     emit('suspense', await suspense(), rust('suspense'));
+    emit('raw', await raw(observe), rust('raw'));
     emit('tty', await tty([process.execPath, 'compare.mjs', 'tty']), await tty([binary, 'tty']));
 }
 

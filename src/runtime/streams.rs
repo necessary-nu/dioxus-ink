@@ -1,22 +1,22 @@
 use super::{Input, Key, KeyCode, Renderer};
-use std::io::{self, BufReader, Bytes, Read, Write};
+use std::io::{self, BufReader, Read, Write};
 
 pub(super) struct Reader {
-    bytes: Bytes<BufReader<Box<dyn Read>>>,
+    input: BufReader<Box<dyn Read>>,
     pending: Vec<u8>,
 }
 
 impl Reader {
     pub(super) fn new(input: impl Read + 'static) -> Self {
         Self {
-            bytes: BufReader::new(Box::new(input) as Box<dyn Read>).bytes(),
+            input: BufReader::new(Box::new(input)),
             pending: Vec::new(),
         }
     }
 
-    fn next_char(&mut self) -> io::Result<Option<char>> {
+    pub(super) fn next_char(&mut self) -> io::Result<Option<char>> {
         // Preserve a partial UTF-8 scalar across WouldBlock errors.
-        for byte in &mut self.bytes {
+        for byte in self.input.by_ref().bytes() {
             self.pending.push(byte?);
             match std::str::from_utf8(&self.pending) {
                 Ok(text) => {
@@ -37,6 +37,18 @@ impl Reader {
             self.pending.clear();
             Err(io::ErrorKind::UnexpectedEof.into())
         }
+    }
+}
+
+impl Read for Reader {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        if self.pending.is_empty() {
+            return self.input.read(buf);
+        }
+        let count = self.pending.len().min(buf.len());
+        buf[..count].copy_from_slice(&self.pending[..count]);
+        self.pending.drain(..count);
+        Ok(count)
     }
 }
 

@@ -1,4 +1,5 @@
 mod frames;
+mod raw;
 mod refs;
 mod streams;
 mod window;
@@ -9,6 +10,7 @@ pub use writers::{OutputStream, use_stderr, use_stdout};
 
 pub use frames::FrameOptions;
 use frames::Update;
+pub use raw::{InputStream, Stdin, use_stdin, use_stdin_data};
 pub use refs::{BoxMetrics, BoxRef, measure_element, use_box_ref};
 
 use crate::{
@@ -24,7 +26,7 @@ use crossterm::{
 use dioxus_core::prelude::*;
 use std::{
     collections::BTreeMap,
-    io::{self, IsTerminal, Read, Write},
+    io::{self, IsTerminal, Write},
     time::{Duration, Instant},
 };
 
@@ -111,7 +113,7 @@ pub struct Renderer<W: Write> {
     pub frame: Frame,
     app: App,
     output: Output<W>,
-    stdin: streams::Reader,
+    stdin: InputStream,
     stderr: Box<dyn Write>,
     box_refs: refs::Attached,
 }
@@ -119,7 +121,7 @@ pub struct Renderer<W: Write> {
 impl<W: Write> Renderer<W> {
     /// Set either dimension to zero to detect it at mount. Explicit values take precedence.
     pub fn mount(dom: VirtualDom, writer: W, config: impl Into<FrameOptions>) -> io::Result<Self> {
-        Self::mount_with_streams(dom, writer, io::stdin(), io::stderr(), config)
+        Self::mount_with_streams(dom, writer, InputStream::process(), io::stderr(), config)
     }
 
     /// Install the session's streams before the first render. Mount never blocks on
@@ -128,7 +130,7 @@ impl<W: Write> Renderer<W> {
     pub fn mount_with_streams(
         mut dom: VirtualDom,
         writer: W,
-        stdin: impl Read + 'static,
+        stdin: impl Into<InputStream>,
         stderr: impl Write + 'static,
         config: impl Into<FrameOptions>,
     ) -> io::Result<Self> {
@@ -138,6 +140,7 @@ impl<W: Write> Renderer<W> {
             window::resolve(options.columns, options.rows, window::detect);
         let app = dom.in_scope(ScopeId::ROOT, || App::new(options));
         dom.provide_root_context(app);
+        let stdin = stdin.into().install(&dom);
         let mut tree = TerminalTree::default();
         dom.rebuild(&mut tree);
         let mut output = Output::new(writer, options)?;
@@ -149,7 +152,7 @@ impl<W: Write> Renderer<W> {
             app,
             frame: Frame::default(),
             output,
-            stdin: streams::Reader::new(stdin),
+            stdin,
             stderr: Box::new(stderr),
             box_refs: refs::Attached::default(),
         };
@@ -169,6 +172,7 @@ impl<W: Write> Renderer<W> {
     // [spec:dtui:req:ink.runtime.frames]
     fn update(&mut self, mut request: Update) -> io::Result<()> {
         self.dom.render_immediate(&mut self.tree);
+        self.stdin.settle()?;
         let mut requests = self.app.requests.write();
         let messages = std::mem::take(&mut requests.logs);
         let cursor = requests.cursor;
@@ -254,6 +258,7 @@ impl<W: Write> Renderer<W> {
         if self.frames.pending || !self.app.requests.peek().logs.is_empty() {
             self.render()?;
         }
+        self.stdin.close()?;
         self.output.finish()?;
         self.app.requests.write().exit.take().unwrap_or(Ok(0))
     }

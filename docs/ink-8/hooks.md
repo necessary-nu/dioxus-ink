@@ -17,11 +17,11 @@ Ink 8.0.0 · [hooks/use-stdin.js](https://unpkg.com/ink@8.0.0/build/hooks/use-st
 
 | Feature | Ink behavior | Dioxus counterpart or gap | Status | Comparisons |
 | --- | --- | --- | --- | --- |
-| `useStdin` | Get the input stream and raw mode controls. | No corresponding component hook. `use_input` and `use_paste` receive decoded events. | Missing | — |
-| `useStdin.stdin` | Read the configured stream and subscribe to data. | The host owns stdin. No reader exposed to components. | Missing | — |
-| `useStdin.setRawMode` | Enable or disable raw input. Balance multiple owners and restore on final release. | `run_with_options` sets raw mode for the session. A custom host manages it independently. | Partial | [tty](cases.md#tty) |
-| `useStdin.isRawModeSupported` | Query whether the input stream can provide raw mode. | No capability field in App. The PTY case exercises a supported terminal only. | Missing | — |
-| `useStdin.unsupported` | Requesting raw mode on an unsupported stream reports an error. Focus can skip the request. | Interactive setup can return `io::Error`. Hooks do not request raw mode themselves. | Partial | — |
+| `useStdin` | Get the input stream and raw mode controls. | Components get a shared reader and their own raw-mode requests from `use_stdin`. | Mapped | [raw](cases.md#raw) |
+| `useStdin.stdin` | Read the configured stream and subscribe to data. | The `Stdin` handle implements `Read`. `use_stdin_data` observes bytes read by a component or through `Renderer::read_input`. | Mapped | [raw](cases.md#raw) |
+| `useStdin.setRawMode` | Enable or disable raw input. Balance multiple owners and restore on final release. | `set_raw_mode` balances requests across owners. The renderer restores the previous mode after the final release or at teardown. | Mapped | [raw](cases.md#raw), [tty](cases.md#tty) |
+| `useStdin.isRawModeSupported` | Query whether the input stream can provide raw mode. | `is_raw_mode_supported` reports the process terminal capability or a custom `InputStream::with_raw_mode` setter. | Mapped | [raw](cases.md#raw), [tty](cases.md#tty) |
+| `useStdin.unsupported` | Requesting raw mode on an unsupported stream reports an error. Focus can skip the request. | Unsupported requests return `io::ErrorKind::Unsupported`. A failed enable can be retried without leaking a request. | Mapped | [raw](cases.md#raw) |
 | `useStdout` | Get the output stream and a live-region-aware writer. | `use_stdout()` returns a handle to the configured output writer. | Mapped | [writers](cases.md#writers), [streams](cases.md#streams) |
 | `useStdout.stdout` | Expose the writable stream with terminal dimensions and resize events. | `write_raw` sends bytes directly and `size()` subscribes to output dimensions. | Mapped | [writers](cases.md#writers) |
 | `useStdout.write` | Write supplied data above the live view and preserve the view. | `write` queues bytes for the next host update, clearing and restoring the live view around each write. | Mapped | [writers](cases.md#writers), [streams](cases.md#streams) |

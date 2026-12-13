@@ -1,0 +1,219 @@
+use super::streams::Reader;
+use crossterm::terminal;
+use dioxus_core::prelude::*;
+use std::{
+    cell::{Cell, RefCell},
+    io::{self, IsTerminal, Read},
+    rc::Rc,
+};
+
+type Toggle = Box<dyn FnMut(bool) -> io::Result<()>>;
+type Listener = Callback<Rc<[u8]>>;
+
+struct Source {
+    reader: RefCell<Reader>,
+    listeners: RefCell<Vec<Listener>>,
+    toggle: Option<RefCell<Toggle>>,
+    requests: Cell<usize>,
+    raw: Cell<bool>,
+}
+
+impl Source {
+    fn new(reader: impl Read + 'static, toggle: Option<Toggle>) -> Self {
+        Self {
+            reader: RefCell::new(Reader::new(reader)),
+            listeners: RefCell::default(),
+            toggle: toggle.map(RefCell::new),
+            requests: Cell::new(0),
+            raw: Cell::new(false),
+        }
+    }
+
+    fn set_raw(&self, enabled: bool) -> io::Result<()> {
+        let toggle = self.toggle.as_ref().ok_or_else(|| {
+            io::Error::new(
+                io::ErrorKind::Unsupported,
+                "raw mode is not supported on this input stream",
+            )
+        })?;
+        if enabled != self.raw.get() {
+            let mut change = toggle
+                .try_borrow_mut()
+                .map_err(|_| io::ErrorKind::WouldBlock)?;
+            change(enabled)?;
+            self.raw.set(enabled);
+        }
+        Ok(())
+    }
+
+    fn notify(&self, bytes: &[u8]) {
+        let callbacks = self.listeners.borrow().clone();
+        if bytes.is_empty() || callbacks.is_empty() {
+            return;
+        }
+        let bytes = Rc::<[u8]>::from(bytes);
+        for callback in callbacks {
+            callback.call(bytes.clone());
+        }
+    }
+}
+
+/// A reader supplied to [super::Renderer::mount_with_streams]. Plain [Read]
+/// values have no raw mode. Hosts with a terminal can supply its mode setter.
+pub struct InputStream(Rc<Source>);
+
+impl<R: Read + 'static> From<R> for InputStream {
+    fn from(reader: R) -> Self {
+        Self(Rc::new(Source::new(reader, None)))
+    }
+}
+
+impl InputStream {
+    /// The setter receives true on first acquisition and false after final release.
+    pub fn with_raw_mode(
+        reader: impl Read + 'static,
+        setter: impl FnMut(bool) -> io::Result<()> + 'static,
+    ) -> Self {
+        Self(Rc::new(Source::new(reader, Some(Box::new(setter)))))
+    }
+
+    /// Use process stdin with terminal detection. Only restore raw mode
+    /// if this stream enabled it.
+    pub fn process() -> Self {
+        let stdin = io::stdin();
+        if !stdin.is_terminal() {
+            return stdin.into();
+        }
+        let mut acquired = false;
+        Self::with_raw_mode(stdin, move |enabled| {
+            // The built-in event loop or an embedding host may already own the terminal.
+            if enabled && !terminal::is_raw_mode_enabled()? {
+                terminal::enable_raw_mode()?;
+                acquired = true;
+            } else if !enabled && acquired {
+                terminal::disable_raw_mode()?;
+                acquired = false;
+            }
+            Ok(())
+        })
+    }
+
+    pub(super) fn install(self, dom: &VirtualDom) -> Self {
+        dom.provide_root_context(self.0.clone());
+        self
+    }
+
+    pub(super) fn next_char(&self) -> io::Result<Option<char>> {
+        let mut reader = self.0.reader.borrow_mut();
+        let ch = reader.next_char()?;
+        if let Some(ch) = ch {
+            self.0.notify(ch.encode_utf8(&mut [0; 4]).as_bytes());
+        }
+        Ok(ch)
+    }
+
+    pub(super) fn settle(&self) -> io::Result<()> {
+        // Defer the physical release until after reconciliation. A replacement
+        // owner in the same commit can keep raw mode enabled.
+        if self.0.requests.get() == 0 {
+            self.close()?;
+        }
+        Ok(())
+    }
+
+    pub(super) fn close(&self) -> io::Result<()> {
+        if self.0.raw.get() {
+            self.0.set_raw(false)?;
+        }
+        Ok(())
+    }
+}
+
+impl Drop for InputStream {
+    fn drop(&mut self) {
+        let _ = self.close();
+    }
+}
+
+/// A component's handle to the session reader. Reads consume the same buffered
+/// bytes as [super::Renderer::read_input] and may block on the configured stream.
+#[derive(Clone)]
+pub struct Stdin {
+    source: Rc<Source>,
+    requests: Rc<Cell<Option<usize>>>,
+}
+
+fn use_source() -> Rc<Source> {
+    use_root_context(|| Rc::new(Source::new(io::empty(), None)))
+}
+
+/// Each call owns its own balanced raw-mode requests. Removing the component
+/// releases outstanding requests, including those made through cloned handles.
+pub fn use_stdin() -> Stdin {
+    let source = use_source();
+    let requests = use_hook(|| Rc::new(Cell::new(Some(0))));
+    let owner = Stdin { source, requests };
+    let cleanup = owner.clone();
+    use_drop(move || {
+        let outstanding = cleanup.requests.take().unwrap_or_default();
+        let total = &cleanup.source.requests;
+        total.set(total.get() - outstanding);
+    });
+    owner
+}
+
+/// Observe bytes read through the shared stream without consuming another copy.
+/// A host delivering decoded events through [super::Renderer::input] has no raw bytes.
+pub fn use_stdin_data(mut callback: impl FnMut(&[u8]) + 'static) {
+    let source = use_source();
+    let listener = use_callback(move |data: Rc<[u8]>| callback(&data));
+    use_hook(|| source.listeners.borrow_mut().push(listener));
+    use_drop(move || {
+        source
+            .listeners
+            .borrow_mut()
+            .retain(|&item| item != listener)
+    });
+}
+
+impl Stdin {
+    pub fn is_raw_mode_supported(&self) -> bool {
+        self.source.toggle.is_some()
+    }
+
+    /// Enabling may return the host's error. Final restoration runs at the
+    /// next renderer commit or unmount and reports errors to the host.
+    // [spec:dtui:req:ink.hooks.raw]
+    pub fn set_raw_mode(&self, enabled: bool) -> io::Result<()> {
+        let count = self.requests.get().ok_or(io::ErrorKind::BrokenPipe)?;
+        let total = &self.source.requests;
+        if enabled {
+            self.source.set_raw(true)?;
+            total.set(total.get() + 1);
+            self.requests.set(Some(count + 1));
+        } else if !self.is_raw_mode_supported() {
+            return self.source.set_raw(false);
+        } else if count != 0 {
+            total.set(total.get() - 1);
+            self.requests.set(Some(count - 1));
+        }
+        Ok(())
+    }
+}
+
+impl Read for Stdin {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        if self.requests.get().is_none() {
+            return Err(io::ErrorKind::BrokenPipe.into());
+        }
+        // A data listener may try to read again before its callback returns.
+        let mut reader = self
+            .source
+            .reader
+            .try_borrow_mut()
+            .map_err(|_| io::ErrorKind::WouldBlock)?;
+        let count = reader.read(buf)?;
+        self.source.notify(&buf[..count]);
+        Ok(count)
+    }
+}

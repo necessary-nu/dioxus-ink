@@ -6,6 +6,7 @@ mod frames;
 mod geometry;
 mod initial_streams;
 mod labels;
+mod raw;
 mod reader_live;
 mod refs;
 mod roles;
@@ -109,6 +110,10 @@ const CASES: &[(&str, &str)] = &[
     (
         "focus",
         "useFocus, useFocusManager, autofocus, navigation and disabled or removed targets",
+    ),
+    (
+        "raw",
+        "useStdin, configured bytes, subscriptions, shared raw mode, errors and restoration",
     ),
     (
         "tty",
