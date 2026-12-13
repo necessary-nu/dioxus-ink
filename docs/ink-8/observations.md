@@ -2,13 +2,13 @@
 
 [Inventory](README.md) · [Bundled cases](cases.md) · [Replay these inputs](#replay)
 
-At `0a44e7d`, **12 of 124 inputs produced different strings**. These are additional examples outside the bundled suite. Each line compares [Ink 8.0.0](https://unpkg.com/ink@8.0.0/build/render-to-string.js) with [render_to_string](../../src/layout.rs#L10). The table records the strings after NFC normalization. Spaces, final line breaks and escape sequences matter. “Same” means equal for this one input. An equal string can hide different layout metrics or internal styles.
+**All 124 inputs matched at `b273954`.** The final column preserves the original Dioxus output at `0a44e7d`. Bold IDs mark the 12 differences found at that revision. Each line compares [Ink 8.0.0](https://unpkg.com/ink@8.0.0/build/render-to-string.js) with [render_to_string](../../src/layout.rs#L10). The table records the strings after NFC normalization. Spaces, final line breaks and escape sequences matter. “Same” means equal for this one input. An equal string can hide different layout metrics or internal styles.
 
 Read each JSON array as `[component, props, ...children]`. Strings are literal text. On the Rust side `Box` becomes `row`, other tags become lowercase, and properties use snake case. The uppercase transform is a function applied to its line. Runs S001–S119 use `NO_COLOR=1`. S120–S124 are five focused examples with `FORCE_COLOR=1`, including a working top-level transform as a control.
 
 ## Dimensions and flex sizing
 
-| ID | Input | Columns | Tree | Ink | Dioxus |
+| ID | Input | Columns | Tree | Ink | Dioxus at `0a44e7d` |
 | --- | --- | ---: | --- | --- | --- |
 | <a name="s001"></a>S001 | `Box.width` | 12 | `["Box",{},["Box",{"width":5},["Text",{},"A"]],["Text",{},"B"]]` | `"A    B"` | Same |
 | <a name="s002"></a>S002 | `Box.height` | 12 | `["Box",{},["Box",{"height":3},["Text",{},"A"]],["Text",{},"B"]]` | `"AB\n\n"` | Same |
@@ -29,7 +29,7 @@ Read each JSON array as `[component, props, ...children]`. Strings are literal t
 
 ## Padding, margins and gaps
 
-| ID | Input | Columns | Tree | Ink | Dioxus |
+| ID | Input | Columns | Tree | Ink | Dioxus at `0a44e7d` |
 | --- | --- | ---: | --- | --- | --- |
 | <a name="s017"></a>S017 | `Box.padding` | 16 | `["Box",{"borderStyle":"single"},["Box",{"padding":1,"borderStyle":"round"},["Text",{},"A"]],["Text",{},"B"]]` | `"┌──────────────┐\n│╭───╮B        │\n││   │         │\n││ A │         │\n││   │         │\n│╰───╯         │\n└──────────────┘"` | Same |
 | <a name="s018"></a>S018 | `Box.paddingX` | 16 | `["Box",{"borderStyle":"single"},["Box",{"paddingX":1,"borderStyle":"round"},["Text",{},"A"]],["Text",{},"B"]]` | `"┌──────────────┐\n│╭───╮B        │\n││ A │         │\n│╰───╯         │\n└──────────────┘"` | Same |
@@ -51,7 +51,7 @@ Read each JSON array as `[component, props, ...children]`. Strings are literal t
 
 ## Direction, wrapping and alignment
 
-| ID | Input | Columns | Tree | Ink | Dioxus |
+| ID | Input | Columns | Tree | Ink | Dioxus at `0a44e7d` |
 | --- | --- | ---: | --- | --- | --- |
 | <a name="s034"></a>S034 | `Box.flexDirection.row` | 12 | `["Box",{"flexDirection":"row","height":6,"borderStyle":"single"},["Text",{},"A"],["Text",{},"B\nb"]]` | `"┌──────────┐\n│AB        │\n│ b        │\n│          │\n│          │\n└──────────┘"` | Same |
 | <a name="s035"></a>S035 | `Box.flexDirection.column` | 12 | `["Box",{"flexDirection":"column","height":6,"borderStyle":"single"},["Text",{},"A"],["Text",{},"B\nb"]]` | `"┌──────────┐\n│A         │\n│B         │\n│b         │\n│          │\n└──────────┘"` | Same |
@@ -80,7 +80,7 @@ Read each JSON array as `[component, props, ...children]`. Strings are literal t
 
 ## Line distribution and positioning
 
-| ID | Input | Columns | Tree | Ink | Dioxus |
+| ID | Input | Columns | Tree | Ink | Dioxus at `0a44e7d` |
 | --- | --- | ---: | --- | --- | --- |
 | <a name="s058"></a>S058 | `Box.alignContent.flex-start` | 12 | `["Box",{"alignContent":"flex-start","height":8,"borderStyle":"single","width":9,"flexWrap":"wrap"},["Box",{"width":3},["Text",{},"A"]],["Box",{"width":3},["Text",{},"B"]],["Box",{"width":3},["Text",{},"C"]]]` | `"┌───────┐\n│A  B   │\n│C      │\n│       │\n│       │\n│       │\n│       │\n└───────┘"` | Same |
 | <a name="s059"></a>S059 | `Box.alignContent.flex-end` | 12 | `["Box",{"alignContent":"flex-end","height":8,"borderStyle":"single","width":9,"flexWrap":"wrap"},["Box",{"width":3},["Text",{},"A"]],["Box",{"width":3},["Text",{},"B"]],["Box",{"width":3},["Text",{},"C"]]]` | `"┌───────┐\n│       │\n│       │\n│       │\n│       │\n│A  B   │\n│C      │\n└───────┘"` | Same |
@@ -103,7 +103,7 @@ Read each JSON array as `[component, props, ...children]`. Strings are literal t
 
 ## Clipping, offsets and borders
 
-| ID | Input | Columns | Tree | Ink | Dioxus |
+| ID | Input | Columns | Tree | Ink | Dioxus at `0a44e7d` |
 | --- | --- | ---: | --- | --- | --- |
 | <a name="s076"></a>S076 | `Box.overflow.visible` | 16 | `["Box",{"height":4},["Box",{"height":2,"width":3,"overflow":"visible"},["Box",{"width":6,"height":3,"flexShrink":0},["Text",{},"abcdef\nABCDEF\n123456"]]]]` | `"abcdef\nABCDEF\n123456\n"` | Same |
 | <a name="s077"></a>S077 | `Box.overflow.hidden` | 16 | `["Box",{"height":4},["Box",{"height":2,"width":3,"overflow":"hidden"},["Box",{"width":6,"height":3,"flexShrink":0},["Text",{},"abcdef\nABCDEF\n123456"]]]]` | `"abc\nABC\n\n"` | Same |
@@ -128,7 +128,7 @@ Read each JSON array as `[component, props, ...children]`. Strings are literal t
 
 ## Text and composition
 
-| ID | Input | Columns | Tree | Ink | Dioxus |
+| ID | Input | Columns | Tree | Ink | Dioxus at `0a44e7d` |
 | --- | --- | ---: | --- | --- | --- |
 | <a name="s096"></a>S096 | `Text.wrap.wrap` | 5 | `["Text",{"wrap":"wrap"},"hello world\n12界567"]` | `"hello\n\nworld\n12界5\n67"` | Same |
 | <a name="s097"></a>S097 | `Text.wrap.hard` | 5 | `["Text",{"wrap":"hard"},"hello world\n12界567"]` | `"hello\n worl\nd\n12界5\n67"` | Same |
@@ -157,7 +157,7 @@ Read each JSON array as `[component, props, ...children]`. Strings are literal t
 
 ## Colors, escapes and transforms
 
-| ID | Input | Columns | Tree | Ink | Dioxus |
+| ID | Input | Columns | Tree | Ink | Dioxus at `0a44e7d` |
 | --- | --- | ---: | --- | --- | --- |
 | <a name="s120"></a>**S120** | `Text.colorString` | 20 | `["Text",{"color":"red"},"red"]` | `"\u001b[31mred\u001b[39m"` | `"red"` |
 | <a name="s121"></a>**S121** | `Box.backgroundString` | 8 | `["Box",{"backgroundColor":"blue"},["Text",{},"a"]]` | `"\u001b[44ma       \u001b[49m"` | `"a"` |
@@ -167,83 +167,10 @@ Read each JSON array as `[component, props, ...children]`. Strings are literal t
 
 ## Replay
 
-Run the following from the repository root with Python 3.9+, Node and the Rust toolchain after the [comparison setup](../../README.md#run-the-ink-comparisons) and a Cargo build. It reads the tables above, calls both public string renderers and builds a temporary Rust application offline. Each printed pair is ordered Ink first and Dioxus second. A line marked `changed` differs from this snapshot, including a fixed discrepancy. This diagnostic prints differences without changing the suite or its exit status.
+After the [comparison setup](../../README.md#run-the-ink-comparisons), run this command from the repository root to check just these inputs.
 
 ```sh
-python3 - <<'PY'
-import json, os, re, shutil, subprocess, tempfile, unicodedata
-from pathlib import Path
-
-root = Path.cwd()
-rows = []
-tick = chr(96)
-for line in (root / "docs/ink-8/observations.md").read_text().splitlines():
-    if line.startswith('| <a name="s'):
-        _, label, width, tree, ink, rust = line.removesuffix(' |').split(' | ')
-        expected = json.loads(ink.strip(tick))
-        actual = expected if rust == "Same" else json.loads(rust.strip(tick))
-        rows.append((label.strip(tick), int(width), json.loads(tree.strip(tick)), expected, actual))
-assert len(rows) == 124
-
-node = """
-import {text} from 'node:stream/consumers'
-import {createElement as h} from 'react'
-import * as ink from 'ink'
-function element(x) {
-    if (typeof x === 'string') return x
-    const [tag, props, ...children] = x
-    if (props.transform === 'uppercase') props.transform = s => s.toUpperCase()
-    return h(ink[tag], props, ...children.map(element))
-}
-for (const [, columns, tree] of JSON.parse(await text(process.stdin)))
-    console.log(JSON.stringify(ink.renderToString(element(tree), {columns})))
-"""
-reference = []
-for batch, flag in [(rows[:119], "NO_COLOR"), (rows[119:], "FORCE_COLOR")]:
-    env = {k:v for k,v in os.environ.items() if k not in ("NO_COLOR", "FORCE_COLOR")}
-    env[flag] = "1"
-    output = subprocess.check_output(["node", "--input-type=module", "-e", node],
-        input=json.dumps(batch), text=True, cwd=root/"tests/parity", env=env)
-    reference.extend(map(json.loads, output.splitlines()))
-
-def literal(v):
-    return re.sub(r"\\u(....)", r"\\u{\1}", json.dumps(v, ensure_ascii=False))
-
-def rsx(x):
-    if isinstance(x, str):
-        return literal(x)
-    tag, props, *children = x
-    attrs = []
-    for key, value in props.items():
-        name = re.sub("[A-Z]", lambda m: "_" + m[0].lower(), key)
-        if key == "transform":
-            attrs.append("transform_line: dioxus_vdom::AttributeValue::any_value(upper as LineTransform),")
-        else:
-            attrs.append(f"{name}: {literal(value)},")
-    return " ".join([("row" if tag == "Box" else tag.lower()), "{", *attrs, *map(rsx, children), "}"])
-
-with tempfile.TemporaryDirectory() as work:
-    app = Path(work)
-    (app/"src").mkdir()
-    shutil.copy(root/"Cargo.lock", app/"Cargo.lock")
-    (app/"Cargo.toml").write_text('[package]\nname="ink-samples"\nversion="0.0.0"\nedition="2024"\n'
-        '[dependencies]\ndioxus-tui = { path = ' + json.dumps(str(root)) + ' }\n')
-    source = ['use dioxus_tui::{LineTransform,prelude::*};',
-              'fn upper(s: &str, _: usize) -> String {s.to_uppercase()}', 'fn main() {']
-    for _, width, tree, *_ in rows:
-        source.append('println!("{:?}",render_to_string(|| rsx! {' + rsx(tree) + '},' + str(width) + '));')
-    (app/"src/main.rs").write_text("\n".join(source + ["}"]))
-    output = subprocess.check_output(["cargo","run","--quiet","--offline"], cwd=app, text=True)
-    actual = [json.loads(re.sub(r"\\u\{([a-f0-9]+)\}", lambda m: json.dumps(chr(int(m[1],16)))[1:-1], s))
-              for s in output.splitlines()]
-
-assert len(reference) == len(actual) == len(rows)
-count = 0
-for (name, _, _, old_ink, old_rust), left, right in zip(rows, reference, actual):
-    pair = [unicodedata.normalize("NFC", s) for s in (left, right)]
-    count += pair[0] != pair[1]
-    if pair[0] != pair[1] or pair != [old_ink, old_rust]:
-        print(name, "changed" if pair != [old_ink, old_rust] else "differs", repr(pair))
-print(count, "differences in", len(rows), "comparisons")
-PY
+python3 tests/parity/replay.py
 ```
+
+The [replay program](../../tests/parity/replay.py) reads these tables, builds a temporary RSX app offline using the project’s Cargo cache and compares both live renderers with the recorded Ink strings. Both processes receive the same color mode for each batch. Missing or reordered IDs, changed reference strings and mismatched output fail the run. The historical Dioxus column documents the baseline and does not determine success.

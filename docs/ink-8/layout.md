@@ -31,7 +31,7 @@ Ink 8.0.0 · [components/Box.js](https://unpkg.com/ink@8.0.0/build/components/Bo
 | `Box.display` | Choose flex or none. Hidden children should occupy no space. | display none removes a subtree from layout and static collection. | Mapped | [position](cases.md#position), [S011](observations.md#s011) |
 | `Box.display.flex` | Participate in normal layout by default. | Implicit flex in `Node::style`. | Mapped | [flex](cases.md#flex) |
 | `Box.display.none` | Hide the box and its descendants. | `Scene::children` skips the box. | Mapped | [S011](observations.md#s011), [position](cases.md#position) |
-| `Box.backgroundColor` | Fill the box and pass the color down through nested text and boxes. | `background_color` paints frame cells. Plain string output discards the fill. | **Differs** | [S121](observations.md#s121) |
+| `Box.backgroundColor` | Fill the box and pass the color down through nested text and boxes. | `background_color` fills cells and preserves painted spaces in styled strings. | Mapped | [S121](observations.md#s121) |
 | `Box.styleRemoval` | Clearing a dynamic property restores its default and recomputes layout. | Rebuilds Taffy styles per frame. Check removal with an existing keyed node. | Mapped | — |
 
 ## Spacing and gaps
@@ -66,7 +66,7 @@ Ink 8.0.0 · [styles.js](https://unpkg.com/ink@8.0.0/build/styles.js) · [compon
 | Feature | Ink behavior | Dioxus counterpart or gap | Status | Comparisons |
 | --- | --- | --- | --- | --- |
 | `Box.flexGrow` | Share positive free space by weight. Default 0. | `flex_grow`. Spacer defaults to 1. | Mapped | [S008](observations.md#s008), [flex](cases.md#flex) |
-| `Box.flexShrink` | Distribute a deficit by shrink weight. Default 1, zero resists shrinking. | `flex_shrink`. An oversized child loses the adjacent B at the viewport edge. | **Differs** | [S009](observations.md#s009) |
+| `Box.flexShrink` | Distribute a deficit by shrink weight. Default 1, zero resists shrinking. | `flex_shrink` controls sizing. Strings include overflow writes beyond the layout width. | Mapped | [S009](observations.md#s009) |
 | `Box.flexBasis` | Initial main-axis size in cells or percent. Otherwise intrinsic. | `flex_basis` supports lengths, percentages and auto. | Mapped | [S010](observations.md#s010), [S016](observations.md#s016) |
 | `Box.flexDirection` | Main axis and item order. Default row. | `flex_direction` maps to Taffy. | Mapped | [S034](observations.md#s034) |
 | `Box.flexDirection.row` | Left to right. | `flex_direction` = row | Mapped | [S034](observations.md#s034) |
@@ -83,13 +83,13 @@ Ink 8.0.0 · [styles.js](https://unpkg.com/ink@8.0.0/build/styles.js) · [compon
 | `Box.alignItems.flex-end` | Pack at the end. | `align_items` = flex-end | Mapped | [S043](observations.md#s043) |
 | `Box.alignItems.stretch` | Expand across free space. | `align_items` = stretch | Mapped | [S044](observations.md#s044) |
 | `Box.alignItems.baseline` | Align text baselines. | `align_items` = baseline | Mapped | [S045](observations.md#s045) |
-| `Box.alignSelf` | Per-child cross-axis override. Default auto. | `align_self` has a baseline discrepancy. | **Differs** | [S051](observations.md#s051) |
+| `Box.alignSelf` | Per-child cross-axis override. Default auto. | `align_self` overrides the row alignment for one child. | Mapped | [S051](observations.md#s051) |
 | `Box.alignSelf.flex-start` | Pack at the start. | `align_self` = flex-start | Mapped | [S046](observations.md#s046) |
 | `Box.alignSelf.center` | Center on the axis. | `align_self` = center | Mapped | [S047](observations.md#s047) |
 | `Box.alignSelf.flex-end` | Pack at the end. | `align_self` = flex-end | Mapped | [S048](observations.md#s048) |
 | `Box.alignSelf.auto` | Use the parent setting. | `align_self` = auto | Mapped | [S049](observations.md#s049) |
 | `Box.alignSelf.stretch` | Expand across free space. | `align_self` = stretch | Mapped | [S050](observations.md#s050) |
-| `Box.alignSelf.baseline` | Align text baselines. | `align_self` = baseline. The first line of B lands two rows too low. | **Differs** | [S051](observations.md#s051) |
+| `Box.alignSelf.baseline` | Align text baselines. | A single baseline row aligns siblings within the line height. | Mapped | [S051](observations.md#s051) |
 | `Box.alignContent` | Wrapped line distribution. Default flex-start. | `align_content` maps to Taffy. | Mapped | [S058](observations.md#s058) |
 | `Box.alignContent.flex-start` | Pack at the start. | `align_content` = flex-start | Mapped | [S058](observations.md#s058) |
 | `Box.alignContent.flex-end` | Pack at the end. | `align_content` = flex-end | Mapped | [S059](observations.md#s059) |
@@ -112,14 +112,14 @@ Ink 8.0.0 · [styles.js](https://unpkg.com/ink@8.0.0/build/styles.js) · [render
 
 | Feature | Ink behavior | Dioxus counterpart or gap | Status | Comparisons |
 | --- | --- | --- | --- | --- |
-| `Box.position` | Choose relative, absolute or static. Default relative. | The position attribute handles three values. Relative offsets differ in the sample. | **Differs** | [S065](observations.md#s065) |
-| `Box.position.relative` | Stay in flow and offset the painted child. | The nested box stayed in its original cells despite a one-cell offset on each axis. | **Differs** | [S065](observations.md#s065) |
+| `Box.position` | Choose relative, absolute or static. Default relative. | Boxes are relative by default. Explicit static and absolute positions use Taffy positioning. | Mapped | [S065](observations.md#s065) |
+| `Box.position.relative` | Stay in flow and offset the painted child. | Insets offset the box and its measurements without moving siblings. | Mapped | [S065](observations.md#s065) |
 | `Box.position.absolute` | Leave normal flow and position against the containing block. | position = absolute. Test numeric offsets inside borders separately. | Mapped | [S066](observations.md#s066), [position](cases.md#position) |
 | `Box.position.static` | Ignore insets and avoid establishing a positioned containing block. | Skips insets but still uses Taffy relative positioning. Test nested absolute children. | Partial | [S067](observations.md#s067) |
-| `Box.top` | Offset from the top edge in cells or percent. Unset by default. | top. One-cell inset in a bordered box differs. A 50% inset matched. | **Differs** | [S072](observations.md#s072), [S073](observations.md#s073) |
-| `Box.right` | Offset from the right edge in cells or percent. Unset by default. | right. One-cell inset in a bordered box differs. A 50% inset matched. | **Differs** | [S070](observations.md#s070), [S071](observations.md#s071) |
-| `Box.bottom` | Offset from the bottom edge in cells or percent. Unset by default. | bottom. One-cell inset in a bordered box differs. A 50% inset matched. | **Differs** | [S074](observations.md#s074), [S075](observations.md#s075) |
-| `Box.left` | Offset from the left edge in cells or percent. Unset by default. | left. One-cell inset in a bordered box differs. A 50% inset matched. | **Differs** | [S068](observations.md#s068), [S069](observations.md#s069) |
+| `Box.top` | Offset from the top edge in cells or percent. Unset by default. | `top` accepts cell counts or percentages relative to the containing box inside its border. | Mapped | [S072](observations.md#s072), [S073](observations.md#s073) |
+| `Box.right` | Offset from the right edge in cells or percent. Unset by default. | `right` accepts cell counts or percentages relative to the containing box inside its border. | Mapped | [S070](observations.md#s070), [S071](observations.md#s071) |
+| `Box.bottom` | Offset from the bottom edge in cells or percent. Unset by default. | `bottom` accepts cell counts or percentages relative to the containing box inside its border. | Mapped | [S074](observations.md#s074), [S075](observations.md#s075) |
+| `Box.left` | Offset from the left edge in cells or percent. Unset by default. | `left` accepts cell counts or percentages relative to the containing box inside its border. | Mapped | [S068](observations.md#s068), [S069](observations.md#s069) |
 | `Box.overflow` | Overflow on both axes. Default visible. Axis settings win. | overflow controls clipping inside the border. | Mapped | [S077](observations.md#s077) |
 | `Box.overflow.hidden` | Clip child output to the content viewport. | overflow = hidden | Mapped | [S077](observations.md#s077) |
 | `Box.overflow.visible` | Let children extend beyond this box. | overflow = visible | Mapped | [S076](observations.md#s076) |

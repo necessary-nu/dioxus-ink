@@ -23,7 +23,7 @@ Ink 8.0.0 · [components/Text.js](https://unpkg.com/ink@8.0.0/build/components/T
 | `Text.children` | Strings, numbers and nested inline components. Null or undefined can omit the whole Text. | RSX formats values and supports optional children. Empty text can leave an element in layout. | Partial | [components](cases.md#components), [S110](observations.md#s110), [S118](observations.md#s118) |
 | `Text.nesting` | Nested Text inherits styles and restores its parent’s styles on exit. | `TextStyle::inherit` and flatten track span boundaries. | Mapped | [spans](cases.md#spans) |
 | `Text.constraints` | Reject nonempty raw strings outside Text and boxes inside Text. | No equivalent parent validation in TerminalTree. flatten visits arbitrary child tags. | Missing | — |
-| `Text.color` | Set the foreground for a span. Unset keeps the surrounding color. | color on text. Styled frames work but the string renderer drops it. | **Differs** | [spans](cases.md#spans), [S120](observations.md#s120) |
+| `Text.color` | Set the foreground for a span. Unset keeps the surrounding color. | `color` sets the foreground for styled cells and forced-color strings. | Mapped | [spans](cases.md#spans), [S120](observations.md#s120) |
 | `Text.backgroundColor` | Explicit background overrides the nearest Text or Box background. | `background_color` on text and inherited frame styling. | Mapped | [spans](cases.md#spans) |
 | `Text.dimColor` | Lower intensity, off by default. | `dim_color` sets SGR 2. | Mapped | [spans](cases.md#spans) |
 | `Text.bold` | Increased intensity, off by default. | bold sets SGR 1. | Mapped | [spans](cases.md#spans) |
@@ -47,7 +47,7 @@ Ink 8.0.0 · [components/Text.js](https://unpkg.com/ink@8.0.0/build/components/T
 | `Text.wrap.truncate-middle` | Keep both ends around the ellipsis. | truncate-middle. | Mapped | [truncate](cases.md#truncate), [S101](observations.md#s101) |
 | `Text.wrap.zero` | At zero width keep natural wrapped text but truncate to empty. Round positive fractions below one up to one. | Zero-width handling in `wrap_lines`. Fractional widths depend on layout rounding. | Partial | — |
 | `Text.wrap.multiline` | Break each line independently. Reopen styles and links across breaks. | Per-line glyph styles persist. No embedded hyperlink model. | Partial | [S101](observations.md#s101) |
-| `Text.wide` | Use display columns. A wide glyph may exceed one available column. | The one-column frame loses the wide glyph and leaves a blank line. | **Differs** | [wrap](cases.md#wrap), [S102](observations.md#s102) |
+| `Text.wide` | Use display columns. A wide glyph may exceed one available column. | A one-column string can contain a two-cell glyph. Physical frames and explicit clips remain bounded. | Mapped | [wrap](cases.md#wrap), [S102](observations.md#s102) |
 | `Text.combining` | Keep marks with their base even at a style boundary. | Split extended graphemes after joining spans. Comparisons normalize to NFC. | Mapped | [wrap](cases.md#wrap), [S103](observations.md#s103) |
 | `Text.emoji` | Account for multi-code-point emoji in width and line breaks. | unicode-segmentation and unicode-width determine glyphs and columns. | Mapped | [S104](observations.md#s104) |
 | `Text.tab` | Expand tabs to tab stops. | split expands to the next multiple of eight. | Mapped | [S105](observations.md#s105) |
@@ -82,12 +82,12 @@ Ink 8.0.0 · [colorize.js](https://unpkg.com/ink@8.0.0/build/colorize.js) · [sa
 | `Color.rgb` | rgb(r,g,b) accepts whitespace around channels. | Three comma-separated u8 channels with trimming. | Mapped | — |
 | `Color.ansi256` | Indexed ansi256(n), including space around the index. | u8 parsing without surrounding spaces. | Partial | — |
 | `Color.unset` | Falsy or unknown color names leave text uncolored. | Unknown names emit no color code. A background string can still retain trailing spaces. | Partial | — |
-| `Color.depth` | Adapt styling and RGB conversion to Chalk’s detected or forced color level. | Output uses a styled boolean. No per-level conversion or `FORCE_COLOR` and `NO_COLOR` policy. | Partial | [S120](observations.md#s120) |
+| `Color.depth` | Adapt styling and RGB conversion to Chalk’s detected or forced color level. | Strings enable component styles with `FORCE_COLOR`. The renderer does not adapt RGB codes to terminal color depth. | Partial | [S120](observations.md#s120) |
 | `Text.controls` | Remove nonprinting control characters except tab and LF. | Control characters filtered in flatten. | Mapped | [S107](observations.md#s107) |
-| `Text.ansi` | SGR sequences in input can carry styling without taking up columns. | ESC is dropped but parameters print visibly. | **Differs** | [S122](observations.md#s122) |
-| `Text.ansi.colon` | Normalize colon-form indexed colors, truecolor and underline before measuring. | No SGR parser. | Missing | — |
+| `Text.ansi` | SGR sequences in input can carry styling without taking up columns. | Embedded SGR changes cell styles before measurement. String rendering emits individual style reset codes. | Mapped | [S122](observations.md#s122) |
+| `Text.ansi.colon` | Normalize colon-form indexed colors, truecolor and underline before measuring. | Supports common indexed and RGB forms. Some underline and color-space variants lack normalization. | Partial | — |
 | `Text.ansi.osc` | Accept OSC including OSC 8 links and preserve links through wrapping. | No link or OSC representation. | Missing | — |
-| `Text.ansi.cursor` | Discard cursor movement and screen clearing sequences as units, including C1 forms. | Individual controls are removed. Their payload can remain visible. | Partial | — |
+| `Text.ansi.cursor` | Discard cursor movement and screen clearing sequences as units, including C1 forms. | The input parser consumes CSI sequences and discards cursor and screen operations. | Mapped | — |
 
 ## Spacing and transformation
 
@@ -103,8 +103,8 @@ Ink 8.0.0 · [components/Newline.js](https://unpkg.com/ink@8.0.0/build/component
 | `Transform` | Modify rendered child text before output. | transform with a LineTransform function pointer. | Mapped | [components](cases.md#components), [S123](observations.md#s123) |
 | `Transform.children` | Render inline children, omitting null or undefined input. | RSX children flatten to a single run. | Mapped | [components](cases.md#components) |
 | `Transform.transform` | Call a function with a line and its zero-based index. Return a string. | `transform_line` via `AttributeValue::any_value`. Only noncapturing functions fit LineTransform. | Partial | [components](cases.md#components), [S123](observations.md#s123) |
-| `Transform.nested` | A transform inside Text changes just its own children. | flatten ignores nested `transform_line`. The same uppercase function works at the root. | **Differs** | [S123](observations.md#s123), [S124](observations.md#s124) |
-| `Transform.styles` | Allow effects over styled output including links. | `paint_lines` passes plain text, filters controls and reapplies only the first glyph’s style. | Partial | — |
+| `Transform.nested` | A transform inside Text changes just its own children. | Nested callbacks run on explicit lines before the enclosing text wraps. | Mapped | [S123](observations.md#s123), [S124](observations.md#s124) |
+| `Transform.styles` | Allow effects over styled output including links. | Transforms receive styled text and their SGR output becomes cell styles. Hyperlinks are unsupported. | Partial | — |
 
 ## Permanent output
 

@@ -76,11 +76,11 @@ Ink 8.0.0 · [render-to-string.js](https://unpkg.com/ink@8.0.0/build/render-to-s
 
 | Feature | Ink behavior | Dioxus counterpart or gap | Status | Comparisons |
 | --- | --- | --- | --- | --- |
-| `renderToString` | Return a synchronous string without taking terminal ownership. | `render_to_string` builds a fresh DOM and joins plain lines. | Mapped | [components](cases.md#components) |
+| `renderToString` | Return a synchronous string without taking terminal ownership. | Each call builds a fresh DOM and joins the rendered lines. | Mapped | [components](cases.md#components) |
 | `renderToString.tree` | Render one tree and clean up its state. | Accepts a root component. Each call creates a fresh DOM. | Mapped | [components](cases.md#components) |
 | `renderToString.columns` | Default 80. Set a virtual terminal width. | An explicit column count is required. | Mapped | [wrap](cases.md#wrap), [flex](cases.md#flex) |
-| `renderToString.static` | Prepend committed static rows before live text. | `TerminalTree::static_frames` is read before layout. | Mapped | — |
-| `renderToString.styles` | Preserve color when color is enabled for the string renderer. | `Frame::plain` strips styles. The bundled color cases use `Frame::lines`(true) directly. | **Differs** | [S120](observations.md#s120), [S121](observations.md#s121) |
+| `renderToString.static` | Prepend committed static rows before live text. | Pending permanent groups render before the live tree. | Mapped | — |
+| `renderToString.styles` | Preserve color when color is enabled for the string renderer. | Forced color preserves styles and background padding in both permanent and live rows. | Mapped | [S120](observations.md#s120), [S121](observations.md#s121) |
 | `renderToString.hooks` | Return harmless defaults for hooks that need a live session. | An App context is installed. No I/O is driven. Some hooks still register state. | Partial | — |
 | `renderToString.effects` | Include synchronous layout updates in output and exclude later effect updates. | One rebuild with no follow-up effect drain or layout-effect equivalent. | Partial | — |
 | `renderToString.errors` | Propagate an uncaught render failure after cleanup. | String return has no error channel for component failures. | Partial | — |

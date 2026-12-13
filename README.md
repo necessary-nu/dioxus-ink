@@ -33,7 +33,12 @@ fn Message() -> Element {
     }
 }
 
-assert_eq!(render_to_string(Message, 13), "╭───────────╮\n│ Ready  OK │\n╰───────────╯");
+let content = if std::env::var("FORCE_COLOR").is_ok_and(|s| !matches!(s.as_str(), "0" | "false")) {
+    "\x1b[1mReady\x1b[22m  \x1b[32mOK\x1b[39m"
+} else {
+    "Ready  OK"
+};
+assert_eq!(render_to_string(Message, 13), format!("╭───────────╮\n│ {content} │\n╰───────────╯"));
 ```
 
 Call `run(Message)` to run interactively. Use `runtime::run_with_options` for
@@ -42,6 +47,9 @@ streams, mount a `VirtualDom` with `Renderer::mount`, pass decoded events to
 `input`, call `resize` or `tick` as needed, and call `unmount` for the exit result.
 The custom host owns raw mode. Each render flushes the writer.
 
+- `render_to_string` uses the requested width for layout. Unclipped content
+  can extend past that width. Set `FORCE_COLOR=1` for component styles in
+  strings. Embedded SGR styles survive even when component colors are off.
 - `row` and `column` accept flex attributes in snake case. Dimensions are
   cell counts or percentages. Use `id` and `use_box_metrics` for measurements.
 - Nest styled `text`, `newline` and `transform` for inline content. A
@@ -58,9 +66,9 @@ The custom host owns raw mode. Each render flushes the writer.
 
 **Full parity is still open.** The [Ink 8 feature inventory](docs/ink-8/README.md)
 maps every public export, option and component prop to the current Rust API
-or a gap. It links the [bundled cases](docs/ink-8/cases.md) and records
-[124 additional comparisons](docs/ink-8/observations.md) with a replay command.
-Twelve of those inputs produced different strings at `0a44e7d`.
+or a gap. All [23 bundled scenes](docs/ink-8/cases.md) and
+[124 headless comparisons](docs/ink-8/observations.md) matched at `b273954`,
+including the 12 inputs that differed at `0a44e7d`.
 
 A Dioxus app should be able to reproduce every documented Ink interaction.
 Rust names and ownership can differ. The reference is the
@@ -91,7 +99,7 @@ that needs a Dioxus equivalent.
 ## Run the Ink comparisons
 
 The [case list](tests/parity/runner.rs) pairs the [Dioxus scenes](tests/parity/scenes.rs)
-with [Ink programs](tests/parity/compare.mjs). On a Unix host with Python 3,
+with [Ink programs](tests/parity/compare.mjs). On a Unix host with Python 3.9+,
 Node.js 22 or newer and npm, run the following from the repository root.
 
 ```sh
@@ -99,10 +107,20 @@ npm ci --prefix tests/parity --ignore-scripts
 cargo run --locked --example parity
 ```
 
-The comparison runs separately from `cargo test`. The latter tests the Rust
-renderer and verifies that the comparison rejects missing cases, duplicates,
-absent values and differences. The full command also checks the installed Ink
-version and the case list against Ink's runtime exports.
+This runs the 23 scenes and the [headless replay](tests/parity/replay.py).
+The replay builds a temporary Rust application offline and compares live
+output on both sides with the recorded Ink strings. Both batches use matching
+color settings. A mismatch fails the command.
+
+Run `cargo run --locked --example parity -- --full` to enforce the full
+[inventory](docs/ink-8/README.md). This also requires every non-host row
+to be mapped and linked to an executable comparison. It currently exits
+with a failure and lists the open rows. A single comparison may cover
+only one branch of a feature.
+
+`cargo test` exercises the Rust renderer and the checks for missing cases,
+duplicates, absent values, differences and incomplete coverage. It does
+not run Ink.
 
 | Cases | Observations |
 | --- | --- |

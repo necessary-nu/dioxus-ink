@@ -1,12 +1,14 @@
 # Ink 8.0.0 feature inventory
 
-**Full parity is still open.** At `0a44e7d`, all [23 bundled comparisons](cases.md) passed. [12 of 124 additional headless inputs](observations.md) returned different strings. There are also missing APIs and behaviors that the runner never exercises.
+**Full parity is still open.** At `b273954`, all [23 bundled scenes](cases.md) and [124 headless inputs](observations.md) matched Ink. The [full check](../../README.md#run-the-ink-comparisons) still flags 253 inventory rows. Of those, 31 lack an equivalent, 132 have partial support and 90 have an implementation without a linked comparison.
 
 This inventory covers the [pinned npm package](../../tests/parity/package-lock.json), its [public entry point](https://github.com/vadimdemedes/ink/blob/v8.0.0/src/index.ts), [shipped declarations](https://unpkg.com/ink@8.0.0/build/index.d.ts) and [versioned guide](https://github.com/vadimdemedes/ink/blob/v8.0.0/readme.md). The [export index](#export-index) includes all **24 runtime exports and 24 type exports**. The chapters break them down into options, props, nested fields, named values and observable behavior. The scope is Ink core. Separate widget packages and arbitrary React, Node or terminal-emulator behavior are outside it.
 
-## Where the results differ
+## Regressions fixed since the initial inventory
 
-| Inputs | What changed in Dioxus |
+The table describes the failures observed at `0a44e7d`. The current runner repeats each input with both renderers.
+
+| Inputs | Dioxus behavior at `0a44e7d` |
 | --- | --- |
 | [S009](observations.md#s009) | With a nonshrinking child in a six-column frame, the adjacent B disappears. |
 | [S051](observations.md#s051) | A two-line sibling starts two rows lower with a baseline override. |
@@ -17,24 +19,24 @@ This inventory covers the [pinned npm package](../../tests/parity/package-lock.j
 | [S122](observations.md#s122) | Embedded SGR escape parameters appear as visible characters. |
 | [S124](observations.md#s124) | Uppercasing a nested transform gives `AcatZ` instead of `ACATZ`. The top-level control [S123](observations.md#s123) matches. |
 
-[Replay all 124 inputs](observations.md#replay) or [run the bundled comparisons](../../README.md#run-the-ink-comparisons). The two sets are separate. The [compatibility requirement](../spec/renderer.md#compatibility) calls for missing or different behavior to fail the parity check. The current [catalog check](../../tests/parity/compare.mjs#L508) verifies runtime export names in case descriptions. A green run cannot establish coverage of every option or interaction.
+[Replay all 124 inputs](observations.md#replay) or [run both suites](../../README.md#run-the-ink-comparisons). The [compatibility requirement](../spec/renderer.md#compatibility) calls for missing or different behavior to fail the parity check. The [coverage check](../../tests/parity/coverage.rs) also checks for missing rows and comparison links. A link identifies a case but cannot establish that it exercises every possible interaction.
 
 ## How to read the map
 
 | Chapter | Mapped | Partial | Differs | Missing | Host | Rows | With comparisons |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| [Rendering and lifecycle](runtime.md) | 21 | 31 | 1 | 10 | 0 | 63 | 32 |
-| [Boxes and layout](layout.md) | 109 | 11 | 10 | 0 | 0 | 130 | 106 |
-| [Text, color and composition](text.md) | 53 | 17 | 4 | 3 | 0 | 77 | 44 |
+| [Rendering and lifecycle](runtime.md) | 22 | 31 | 0 | 10 | 0 | 63 | 32 |
+| [Boxes and layout](layout.md) | 119 | 11 | 0 | 0 | 0 | 130 | 106 |
+| [Text, color and composition](text.md) | 58 | 17 | 0 | 2 | 0 | 77 | 44 |
 | [Input, focus and Kitty keyboard](input.md) | 40 | 37 | 0 | 5 | 0 | 82 | 37 |
 | [Streams, measurements and animation](hooks.md) | 26 | 15 | 0 | 9 | 0 | 50 | 30 |
 | [Accessibility](access.md) | 28 | 15 | 0 | 1 | 0 | 44 | 8 |
 | [Host integration and element types](host.md) | 4 | 6 | 0 | 4 | 23 | 37 | 9 |
-| **Total** | 281 | 132 | 15 | 32 | 23 | 483 | 266 |
+| **Total** | 297 | 132 | 0 | 31 | 23 | 483 | 266 |
 
 - **Mapped** means source inspection found a corresponding mechanism. It can still have untested edge cases.
 - **Partial** identifies a narrower API, a different default or a known limitation in the implementation.
-- **Differs** links to an observed mismatch. A property and one of its values can both point to the same observation, so 15 rows refer to 12 differing inputs.
+- **Differs** links to an observed mismatch. A property and one of its values can both point to the same observation.
 - **Missing** means there is no direct equivalent for that capability at the indicated layer. A custom host can sometimes supply it.
 - **Host** records framework-specific details, including fields exposed by the element type. These are context for preserving behavior. The Rust API should keep backend types private.
 
@@ -42,7 +44,7 @@ A named comparison links to a [bundled program pair](cases.md). An S-number link
 
 ## Comparisons still needed
 
-Start with the 12 examples above as regression cases. These further checks address gaps visible in the source. They describe proposed comparisons and carry no pass result.
+These further checks address gaps visible in the source. They describe proposed comparisons and carry no pass result.
 
 | Area | Drive both programs | Compare |
 | --- | --- | --- |

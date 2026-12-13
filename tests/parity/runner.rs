@@ -1,3 +1,4 @@
+mod coverage;
 mod scenes;
 
 use std::{
@@ -108,10 +109,14 @@ fn compare(transcript: &str) -> Vec<String> {
 }
 
 fn main() -> std::io::Result<ExitCode> {
-    if let Some(name) = env::args().nth(1) {
-        scenes::run(&name)?;
-        return Ok(ExitCode::SUCCESS);
-    }
+    let full = match env::args().nth(1).as_deref() {
+        Some("--full") => true,
+        None => false,
+        Some(name) => {
+            scenes::run(name)?;
+            return Ok(ExitCode::SUCCESS);
+        }
+    };
     let output = Command::new("node")
         .current_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/parity"))
         .env_remove("NO_COLOR")
@@ -134,13 +139,32 @@ fn main() -> std::io::Result<ExitCode> {
     }
     if !output.status.success() || !failures.is_empty() {
         eprintln!(
-            "Ink parity failed with {} discrepancies in {} cases",
+            "Ink scene comparison failed with {} discrepancies in {} cases",
             failures.len(),
             CASES.len()
         );
         return Ok(ExitCode::FAILURE);
     }
-    println!("All {} Ink 8.0.0 comparisons passed", CASES.len());
+    println!("All {} Ink 8.0.0 scene comparisons passed", CASES.len());
+    let replay = Command::new("python3")
+        .arg(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/tests/parity/replay.py"
+        ))
+        .status()?;
+    if !replay.success() {
+        return Ok(ExitCode::FAILURE);
+    }
+    let gaps = coverage::gaps()?;
+    if !gaps.is_empty() {
+        println!("Full parity remains open for {} inventory rows", gaps.len());
+        if full {
+            for gap in gaps {
+                eprintln!("{gap}");
+            }
+            return Ok(ExitCode::FAILURE);
+        }
+    }
     Ok(ExitCode::SUCCESS)
 }
 

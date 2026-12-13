@@ -158,6 +158,14 @@ children (
                 kind @note
                 text "sealed — decomposition asserted complete (nplan seal)"
             }
+
+            {
+                at 2026-12-13T14:17:35.259043Z
+                author "brendan@necessary.nu"
+                kind @errata
+                text "The earlier delivery established 23 examples. The 124 headless inputs in f98fe9c also match at b273954. Full parity remains open. Run cargo run --locked --example parity -- --full to list the outstanding inventory rows. The inventory currently records 31 missing, 132 partial and 90 mapped without a linked comparison."
+                after_done true
+            }
         )
     }
 
