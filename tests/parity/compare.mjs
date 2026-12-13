@@ -12,6 +12,7 @@ import { labels } from './labels.mjs';
 import { staticItems } from './static_items.mjs';
 import { escapes } from './escapes.mjs';
 import { depth, palette } from './colors.mjs';
+import { writers } from './writers.mjs';
 import { width } from './width.mjs';
 
 const {
@@ -959,6 +960,7 @@ async function compare() {
     emit('labels', await labels(observe), rust('labels'));
     await readerModes();
     emit('reader-live', ...await readerLive(observe, rust));
+    emit('writers', ...await writers(observe, terminal, rust));
     await kitty();
     for (const name of ['static', 'debug', 'inline', 'alternate']) {
         const analyze = async (bytes) => {

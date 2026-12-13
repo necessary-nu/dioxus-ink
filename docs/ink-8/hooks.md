@@ -22,13 +22,13 @@ Ink 8.0.0 · [hooks/use-stdin.js](https://unpkg.com/ink@8.0.0/build/hooks/use-st
 | `useStdin.setRawMode` | Enable or disable raw input. Balance multiple owners and restore on final release. | `run_with_options` sets raw mode for the session. A custom host manages it independently. | Partial | [tty](cases.md#tty) |
 | `useStdin.isRawModeSupported` | Query whether the input stream can provide raw mode. | No capability field in App. The PTY case exercises a supported terminal only. | Missing | — |
 | `useStdin.unsupported` | Requesting raw mode on an unsupported stream reports an error. Focus can skip the request. | Interactive setup can return `io::Error`. Hooks do not request raw mode themselves. | Partial | — |
-| `useStdout` | Get the output stream and a live-region-aware writer. | App offers logging only. | Partial | [streams](cases.md#streams) |
-| `useStdout.stdout` | Expose the writable stream with terminal dimensions and resize events. | Generic writer is private to Output. Use `use_window_size` for dimensions. | Missing | — |
-| `useStdout.write` | Write supplied data above the live view and preserve the view. | `use_app`().log queues a message. `Output::log` cleans controls and terminates each line. | Partial | [streams](cases.md#streams) |
-| `useStderr` | Get the error stream and an error writer compatible with live output. | App offers error logging only. | Partial | [streams](cases.md#streams) |
-| `useStderr.stderr` | Expose the configured writable error stream. | `Renderer::set_stderr` injects a host writer after mount. No component stream handle. | Missing | — |
-| `useStderr.write` | Write supplied data to stderr while maintaining the live view. | `use_app`().`log_error` queues a message. Renderer clears the view, uses writeln! and flushes. | Partial | [streams](cases.md#streams) |
-| `Streams.redraw` | Preserve live output when either writer emits during an interactive redraw. | Renderer processes messages before drawing. The streams case uses a pipe. | Mapped | — |
+| `useStdout` | Get the output stream and a live-region-aware writer. | `use_stdout()` returns a handle to the configured output writer. | Mapped | [writers](cases.md#writers), [streams](cases.md#streams) |
+| `useStdout.stdout` | Expose the writable stream with terminal dimensions and resize events. | `write_raw` sends bytes directly and `size()` subscribes to output dimensions. | Mapped | [writers](cases.md#writers) |
+| `useStdout.write` | Write supplied data above the live view and preserve the view. | `write` queues bytes for the next host update, clearing and restoring the live view around each write. | Mapped | [writers](cases.md#writers), [streams](cases.md#streams) |
+| `useStderr` | Get the error stream and an error writer compatible with live output. | `use_stderr()` returns a handle to the session’s configured error writer. | Mapped | [writers](cases.md#writers), [streams](cases.md#streams) |
+| `useStderr.stderr` | Expose the configured writable error stream. | `write_raw` queues bytes for the error stream without touching the live view. | Mapped | [writers](cases.md#writers) |
+| `useStderr.write` | Write supplied data to stderr while maintaining the live view. | `write` preserves data on the error stream while restoring the previous live frame on stdout. | Mapped | [writers](cases.md#writers), [streams](cases.md#streams) |
+| `Streams.redraw` | Preserve live output when either writer emits during an interactive redraw. | Both handles share an ordered queue. Interactive writes restore the frame and cursor before the next write. | Mapped | [writers](cases.md#writers) |
 
 ## Cursor and viewport
 

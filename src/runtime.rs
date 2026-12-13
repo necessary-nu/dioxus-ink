@@ -2,6 +2,10 @@ mod frames;
 mod refs;
 mod streams;
 mod window;
+mod writers;
+
+pub(crate) use writers::Channel;
+pub use writers::{OutputStream, use_stderr, use_stdout};
 
 pub use frames::FrameOptions;
 use frames::Update;
@@ -27,7 +31,7 @@ use std::{
 #[derive(Default)]
 struct Requests {
     cursor: Option<(usize, usize)>,
-    logs: Vec<(bool, String)>,
+    logs: Vec<writers::Message>,
     exit: Option<io::Result<i32>>,
 }
 
@@ -56,11 +60,17 @@ impl App {
     }
 
     pub fn log(mut self, message: impl Into<String>) {
-        self.requests.write().logs.push((false, message.into()));
+        self.requests
+            .write()
+            .logs
+            .push(writers::Message::Log(message.into()));
     }
 
     pub fn log_error(mut self, message: impl Into<String>) {
-        self.requests.write().logs.push((true, message.into()));
+        self.requests
+            .write()
+            .logs
+            .push(writers::Message::Error(message.into()));
     }
 }
 
@@ -160,18 +170,11 @@ impl<W: Write> Renderer<W> {
     fn update(&mut self, mut request: Update) -> io::Result<()> {
         self.dom.render_immediate(&mut self.tree);
         let mut requests = self.app.requests.write();
-        let logged = !requests.logs.is_empty();
-        for (error, message) in requests.logs.drain(..) {
-            if error {
-                self.output.clear()?;
-                writeln!(self.stderr, "{message}")?;
-                self.stderr.flush()?;
-            } else {
-                self.output.log(&message)?;
-            }
-        }
+        let messages = std::mem::take(&mut requests.logs);
         let cursor = requests.cursor;
         drop(requests);
+        let logged = !messages.is_empty();
+        self.write_messages(messages)?;
         self.output
             .set_paste(crate::input::paste_active(&self.dom))?;
         let dirty = self.tree.take_dirty();
@@ -248,7 +251,7 @@ impl<W: Write> Renderer<W> {
     }
 
     pub fn unmount(mut self) -> io::Result<i32> {
-        if self.frames.pending {
+        if self.frames.pending || !self.app.requests.peek().logs.is_empty() {
             self.render()?;
         }
         self.output.finish()?;

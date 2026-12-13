@@ -701,6 +701,7 @@ pub fn run(name: &str) -> io::Result<()> {
         "render" => return crate::frames::run(),
         "host-mode" => return host_mode(),
         "initial-streams" => return super::initial_streams::run(),
+        "writers" => return super::writers::run(),
         "streams" => return streams(),
         "incremental" => return incremental(),
         "exit" => return exits(),

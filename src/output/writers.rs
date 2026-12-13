@@ -1,0 +1,120 @@
+use super::Output;
+use crate::runtime::Channel;
+use std::io::{self, Write};
+
+impl<W: Write> Output<W> {
+    // [spec:dtui:req:ink.hooks.writers]
+    pub(crate) fn external(
+        &mut self,
+        channel: Channel,
+        data: &[u8],
+        restore: bool,
+        stderr: &mut dyn Write,
+    ) -> io::Result<()> {
+        if !self.active {
+            return Ok(());
+        }
+        let redraw = restore && self.options.interactive && !self.options.debug;
+        let saved = if redraw {
+            let lines = self.live.clone();
+            self.clear()?;
+            Some(lines)
+        } else {
+            None
+        };
+        let target: &mut dyn Write = match channel {
+            Channel::Stdout => &mut self.writer,
+            Channel::Stderr => stderr,
+        };
+        let result = target.write_all(data).and_then(|_| target.flush());
+        if let Some(lines) = saved {
+            let mut out = String::new();
+            if self.options.live_reader() {
+                out.push_str(&lines.join("\n"));
+            } else if !lines.is_empty() {
+                self.redraw(&mut out, &lines, self.cursor);
+            }
+            self.writer.write_all(out.as_bytes())?;
+            self.live = lines;
+            self.writer.flush()?;
+        } else if restore && self.options.debug {
+            self.writer.write_all(self.history.as_bytes())?;
+            self.writer.write_all(self.live.join("\n").as_bytes())?;
+            self.writer.flush()?;
+        }
+        result
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::output::Options;
+
+    // [spec:dtui:req:ink.hooks.writers/test]
+    #[test]
+    fn component_bytes_stay_on_the_requested_stream() -> Result<(), String> {
+        struct Transfer {
+            expected: Vec<u8>,
+            stdout: Vec<u8>,
+            stderr: Vec<u8>,
+            channel: Channel,
+        }
+        fn send(channel: Channel, restore: bool, data: &[u8]) -> Transfer {
+            let mut out = Output::new(Vec::new(), Options::default()).unwrap();
+            let mut stderr = Vec::new();
+            out.external(channel, data, restore, &mut stderr).unwrap();
+            Transfer {
+                expected: data.into(),
+                stdout: std::mem::take(&mut out.writer),
+                stderr,
+                channel,
+            }
+        }
+        fn check(
+            Transfer {
+                expected,
+                stdout,
+                stderr,
+                channel,
+            }: Transfer,
+        ) -> Result<(), String> {
+            let (destination, other) = match channel {
+                Channel::Stdout => (stdout, stderr),
+                Channel::Stderr => (stderr, stdout),
+            };
+            if destination != expected || !other.is_empty() {
+                return Err(format!(
+                    "sent {expected:?}, received {destination:?}, leaked {other:?}"
+                ));
+            }
+            Ok(())
+        }
+        for channel in [Channel::Stdout, Channel::Stderr] {
+            check(send(channel, true, "é\r\npartial".as_bytes()))?;
+            check(send(channel, false, &[0, 255, 1, 2]))?;
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn failed_stderr_restores_the_live_frame() {
+        let options = Options {
+            interactive: true,
+            ..Options::default()
+        };
+        let mut output = Output::new(Vec::new(), options).unwrap();
+        output
+            .present(vec!["keep".into()], Some((1, 0)), "")
+            .unwrap();
+        output.writer.clear();
+        let mut closed = &mut [][..];
+        let error = output
+            .external(Channel::Stderr, b"fail", true, &mut closed)
+            .unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::WriteZero);
+        assert!(output.writer.windows(4).any(|s| s == b"keep"));
+        assert!(output.writer.ends_with(b"\x1b[?25h"));
+        assert_eq!(output.live, ["keep"]);
+    }
+}

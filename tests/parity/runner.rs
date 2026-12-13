@@ -12,6 +12,7 @@ mod scenes;
 mod states;
 mod static_items;
 mod width;
+mod writers;
 
 use std::{
     collections::BTreeMap,
@@ -133,6 +134,10 @@ const CASES: &[(&str, &str)] = &[
     (
         "render",
         "onRender, maxFps, render metrics and delayed writes",
+    ),
+    (
+        "writers",
+        "partial component writes, stream routing, resizing and cursor restoration",
     ),
     ("clock", "useAnimation, frame limits and elapsed time"),
     (

@@ -72,6 +72,7 @@ impl Options {
 
 mod permanent;
 mod reader_live;
+mod writers;
 pub use permanent::use_static_items;
 
 impl TerminalTree {
