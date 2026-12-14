@@ -1,5 +1,6 @@
 use crate::{
-    ACCENT, ACTION, BORDER, BokstavCode, CYAN, GROUND, OK, SOFT, SUBTLE, SURFACE, SYNTAX_KW, WARN,
+    ACCENT, ACTION, BORDER, BokstavCode, CODE_BG, CODE_CHROME, CYAN, GROUND, OK, SOFT, SUBTLE,
+    SYNTAX_FN, SYNTAX_KW, SYNTAX_STR, SYNTAX_TYPE,
     engine::{
         CHUNK_BYTES, COMMANDS, ComposerState, DEMO_STREAM_MD, MarkdownStream, Mode, Screen,
         bokstav_markdown_theme, build_markdown_response, filtered_commands,
@@ -87,11 +88,12 @@ fn screen_mode_theme_and_command_helpers() {
     let theme = bokstav_markdown_theme();
     assert_eq!(theme.text_fg.as_deref(), Some(SOFT));
     assert_eq!(theme.surface_bg.as_deref(), Some(GROUND));
-    assert_eq!(theme.code_block_bg.as_deref(), Some(SURFACE));
+    assert_eq!(theme.code_block_bg.as_deref(), Some(CODE_BG));
+    assert_eq!(theme.code_block_header_bg.as_deref(), Some(CODE_CHROME));
     assert_eq!(theme.syntax_keyword.as_deref(), Some(SYNTAX_KW));
-    assert_eq!(theme.syntax_function.as_deref(), Some(ACTION));
-    assert_eq!(theme.syntax_type.as_deref(), Some(WARN));
-    assert_eq!(theme.syntax_string.as_deref(), Some(OK));
+    assert_eq!(theme.syntax_function.as_deref(), Some(SYNTAX_FN));
+    assert_eq!(theme.syntax_type.as_deref(), Some(SYNTAX_TYPE));
+    assert_eq!(theme.syntax_string.as_deref(), Some(SYNTAX_STR));
     assert_eq!(theme.headings[0].as_deref(), Some(ACCENT));
     assert_eq!(theme.headings[1].as_deref(), Some(ACTION));
     assert_eq!(theme.inline_code_fg.as_deref(), Some(CYAN));

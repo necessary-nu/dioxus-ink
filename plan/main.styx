@@ -2269,4 +2269,33 @@ children (
             }
         )
     }
+
+    {
+        id bokstav-code-card-palette
+        title "Refine pastel code palette and darker header/footer chrome"
+        kind @feat
+        sealed true
+        log (
+            {
+                at 2026-12-14T00:18:05.640187Z
+                author "brendan@necessary.nu"
+                kind @status
+                text "Todo → Doing (nplan start)"
+            }
+
+            {
+                at 2026-12-14T00:18:06.314619Z
+                author "brendan@necessary.nu"
+                kind @note
+                text "sealed — decomposition asserted complete (nplan seal)"
+            }
+
+            {
+                at 2026-12-14T00:22:18.063121Z
+                author "brendan@necessary.nu"
+                kind @status
+                text "Doing → Done (nplan complete)"
+            }
+        )
+    }
 )

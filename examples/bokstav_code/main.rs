@@ -35,7 +35,17 @@ pub(crate) const DIFF_DEL_BG: &str = "#311c30";
 pub(crate) const WARN: &str = "#f0c77a";
 pub(crate) const WARN_BG: &str = "#2c2635";
 pub(crate) const CYAN: &str = "#7bd5e8";
-pub(crate) const SYNTAX_KW: &str = "#d49eff";
+pub(crate) const CODE_CHROME: &str = "#0d0f20";
+pub(crate) const CODE_BG: &str = "#1c1e3d";
+pub(crate) const CODE_FG: &str = "#d6d9ef";
+pub(crate) const CODE_LABEL: &str = "#8b90b8";
+pub(crate) const SYNTAX_KW: &str = "#f2a7b8";
+pub(crate) const SYNTAX_FN: &str = "#a6b8f5";
+pub(crate) const SYNTAX_TYPE: &str = "#f0cfa0";
+pub(crate) const SYNTAX_STR: &str = "#a8dfc1";
+pub(crate) const SYNTAX_CONST: &str = "#d4b8f7";
+pub(crate) const SYNTAX_ATTR: &str = "#9cd4e6";
+pub(crate) const SYNTAX_COMMENT: &str = "#72779c";
 pub(crate) const SELECT_BG: &str = "#3a4185";
 
 #[derive(Clone, Copy)]

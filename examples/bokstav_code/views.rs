@@ -1,6 +1,7 @@
 use crate::{
-    ACCENT, ACCENT_TINT, ACTION, ACTION_TINT, BORDER, BORDER_STRONG, CYAN, DIFF_ADD_BG,
-    DIFF_DEL_BG, DIM, GROUND, INK, OK, PANEL, SOFT, SUBTLE, SURFACE, WARN, WARN_BG,
+    ACCENT, ACCENT_TINT, ACTION, ACTION_TINT, BORDER, BORDER_STRONG, CODE_CHROME, CODE_LABEL, CYAN,
+    DIFF_ADD_BG, DIFF_DEL_BG, DIM, GROUND, INK, OK, PANEL, SOFT, SUBTLE, SURFACE, SYNTAX_FN, WARN,
+    WARN_BG,
     engine::{
         APPROVAL_CHOICES, CODE_PREVIEW_LINES, Mode, StreamBlock, bokstav_markdown_theme,
         code_block_key, preview_code_literal,
@@ -559,17 +560,17 @@ fn CollapsibleCodeBlock(
                 border_bottom: false,
                 border_left: true,
                 border_color: BORDER_STRONG,
-                border_background_color: SURFACE,
-                background_color: SURFACE,
+                border_background_color: CODE_CHROME,
+                background_color: CODE_CHROME,
                 padding_x: 1,
                 if collapsible {
                     row { box_ref: toggle_ref, flex_shrink: 0,
-                        text { color: ACTION, "{toggle_label}" }
+                        text { color: SYNTAX_FN, "{toggle_label}" }
                     }
                     text { color: SUBTLE, "  ·  " }
                 }
                 row { box_ref: copy_ref, flex_shrink: 0,
-                    text { color: DIM, "copy" }
+                    text { color: CODE_LABEL, "copy" }
                 }
                 if collapsible {
                     spacer {}
