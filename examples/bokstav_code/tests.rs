@@ -750,23 +750,31 @@ fn demo_emits_mathml_and_image_sixel_and_kitty() -> io::Result<()> {
             view.input(Input::Key(Key::press(KeyCode::Char(ch))))?;
         }
         view.input(Input::Key(Key::press(KeyCode::Enter)))?;
-        for step in 1..=130u64 {
+        for step in 1..=140u64 {
             view.tick(Duration::from_millis(step * 45))?;
         }
-        let mut saw_graphics = false;
+        let mut seen_ids = std::collections::BTreeSet::new();
+        let mut saw_inline_row = false;
         let mut saw_image_header = false;
-        for _ in 0..60 {
-            saw_graphics |= !view.frame.graphics.is_empty();
+        for _ in 0..80 {
+            for placement in &view.frame.graphics {
+                seen_ids.insert(placement.image.id());
+                if placement.rows == 1 {
+                    saw_inline_row = true;
+                }
+            }
             saw_image_header |= view
                 .frame
                 .plain()
                 .contains("image · Bokstav frame latency curve");
-            if saw_graphics && saw_image_header {
-                break;
-            }
             view.input(Input::Mouse(Mouse::scroll_up(20, 10)))?;
         }
-        assert!(saw_graphics, "expected graphic placements for {protocol:?}");
+        assert!(
+            seen_ids.len() >= 9,
+            "expected block + inline math & SVG graphics for {protocol:?}, saw {}",
+            seen_ids.len()
+        );
+        assert!(saw_inline_row, "expected 1-row inline math/image graphics");
         assert!(saw_image_header, "expected SVG image card header");
         view.unmount()?;
         let raw = String::from_utf8(out).unwrap();
@@ -774,6 +782,12 @@ fn demo_emits_mathml_and_image_sixel_and_kitty() -> io::Result<()> {
             raw.contains(expected_seq),
             "expected {expected_seq:?} for {protocol:?}"
         );
+        if protocol == GraphicsProtocol::Sixel {
+            assert!(
+                raw.contains("#0;2;11;12;24"),
+                "expected exact #1c1e3d background pinned at Sixel slot 0"
+            );
+        }
     }
     Ok(())
 }

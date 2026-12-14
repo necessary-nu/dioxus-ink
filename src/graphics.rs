@@ -206,18 +206,82 @@ fn composite_pixel(px: &[u8], bg: Option<[u8; 3]>) -> Option<[u8; 3]> {
     }
 }
 
-fn quantize_cube([r, g, b]: [u8; 3]) -> (u8, [u8; 3]) {
-    if r == g && g == b {
-        let step = ((u16::from(r) * 23 + 127) / 255) as u8;
-        let v = ((u16::from(step) * 255 + 11) / 23) as u8;
-        return (216 + step, [v, v, v]);
+fn median_cut_palette(counts: Vec<([u8; 3], u32)>, max_colors: usize) -> Vec<[u8; 3]> {
+    if counts.is_empty() || max_colors == 0 {
+        return Vec::new();
     }
-    let ri = ((u16::from(r) * 5 + 127) / 255) as u8;
-    let gi = ((u16::from(g) * 5 + 127) / 255) as u8;
-    let bi = ((u16::from(b) * 5 + 127) / 255) as u8;
-    let idx = ri * 36 + gi * 6 + bi;
-    let rgb = [ri * 51, gi * 51, bi * 51];
-    (idx, rgb)
+    let mut boxes = vec![counts];
+    while boxes.len() < max_colors {
+        let split_idx = boxes
+            .iter()
+            .enumerate()
+            .filter(|(_, b)| b.len() > 1)
+            .max_by_key(|(_, b)| {
+                let (mut min_c, mut max_c) = ([255u8; 3], [0u8; 3]);
+                for &(rgb, _) in *b {
+                    for ch in 0..3 {
+                        min_c[ch] = min_c[ch].min(rgb[ch]);
+                        max_c[ch] = max_c[ch].max(rgb[ch]);
+                    }
+                }
+                (0..3)
+                    .map(|ch| u32::from(max_c[ch] - min_c[ch]))
+                    .max()
+                    .unwrap_or(0)
+            })
+            .map(|(i, _)| i);
+        let Some(idx) = split_idx else {
+            break;
+        };
+        let mut bucket = boxes.swap_remove(idx);
+        let (mut min_c, mut max_c) = ([255u8; 3], [0u8; 3]);
+        for &(rgb, _) in &bucket {
+            for ch in 0..3 {
+                min_c[ch] = min_c[ch].min(rgb[ch]);
+                max_c[ch] = max_c[ch].max(rgb[ch]);
+            }
+        }
+        let axis = (0..3).max_by_key(|&ch| max_c[ch] - min_c[ch]).unwrap_or(0);
+        bucket.sort_unstable_by_key(|&(rgb, _)| rgb[axis]);
+        let mid = bucket.len() / 2;
+        let right = bucket.split_off(mid);
+        boxes.push(bucket);
+        boxes.push(right);
+    }
+    boxes
+        .into_iter()
+        .map(|bucket| {
+            let (mut r, mut g, mut b, mut total) = (0u64, 0u64, 0u64, 0u64);
+            for (rgb, count) in bucket {
+                let w = u64::from(count);
+                r += u64::from(rgb[0]) * w;
+                g += u64::from(rgb[1]) * w;
+                b += u64::from(rgb[2]) * w;
+                total += w;
+            }
+            let denom = total.max(1);
+            [(r / denom) as u8, (g / denom) as u8, (b / denom) as u8]
+        })
+        .collect()
+}
+
+fn nearest_palette_index(rgb: [u8; 3], palette: &[(u8, [u8; 3])]) -> u8 {
+    let mut best_idx = 0u8;
+    let mut best_dist = u32::MAX;
+    for &(idx, prgb) in palette {
+        let dr = i32::from(rgb[0]) - i32::from(prgb[0]);
+        let dg = i32::from(rgb[1]) - i32::from(prgb[1]);
+        let db = i32::from(rgb[2]) - i32::from(prgb[2]);
+        let dist = (dr * dr + dg * dg + db * db) as u32;
+        if dist < best_dist {
+            best_dist = dist;
+            best_idx = idx;
+            if dist == 0 {
+                break;
+            }
+        }
+    }
+    best_idx
 }
 
 fn build_sixel_pixels(
@@ -227,58 +291,64 @@ fn build_sixel_pixels(
 ) -> (Vec<Option<u8>>, Vec<(u8, [u8; 3])>) {
     let w = image.width as usize;
     let h = src_h as usize;
-    let mut exact_map: HashMap<[u8; 3], u8> = HashMap::new();
-    let mut exact_palette: Vec<(u8, [u8; 3])> = Vec::new();
-    let mut indexed = Vec::with_capacity(w * h);
-    let mut overflow = false;
+    let mut hist: HashMap<[u8; 3], u32> = HashMap::new();
+    let mut composited = Vec::with_capacity(w * h);
 
     for row in 0..h {
         let y = src_y as usize + row;
         let row_off = y * w * 4;
         for x in 0..w {
             let off = row_off + x * 4;
-            let Some(rgb) = composite_pixel(&image.rgba[off..off + 4], image.bg) else {
-                indexed.push(None);
-                continue;
-            };
-            if !overflow {
-                if let Some(&idx) = exact_map.get(&rgb) {
-                    indexed.push(Some(idx));
-                } else if exact_palette.len() < 255 {
-                    let idx = exact_palette.len() as u8;
-                    exact_map.insert(rgb, idx);
-                    exact_palette.push((idx, rgb));
-                    indexed.push(Some(idx));
-                } else {
-                    overflow = true;
-                    indexed.push(None);
-                }
+            let px = composite_pixel(&image.rgba[off..off + 4], image.bg);
+            if let Some(rgb) = px {
+                *hist.entry(rgb).or_insert(0) += 1;
             }
+            composited.push(px);
         }
-    }
-    if !overflow {
-        return (indexed, exact_palette);
     }
 
-    let mut cube_used: HashMap<u8, [u8; 3]> = HashMap::new();
-    let mut quantized = Vec::with_capacity(w * h);
-    for row in 0..h {
-        let y = src_y as usize + row;
-        let row_off = y * w * 4;
-        for x in 0..w {
-            let off = row_off + x * 4;
-            let Some(rgb) = composite_pixel(&image.rgba[off..off + 4], image.bg) else {
-                quantized.push(None);
-                continue;
-            };
-            let (idx, qrgb) = quantize_cube(rgb);
-            cube_used.entry(idx).or_insert(qrgb);
-            quantized.push(Some(idx));
+    if hist.len() <= 255 {
+        let mut entries: Vec<([u8; 3], u32)> = hist.into_iter().collect();
+        entries.sort_unstable_by_key(|&(rgb, _)| rgb);
+        let mut map = HashMap::with_capacity(entries.len());
+        let mut palette = Vec::with_capacity(entries.len());
+        for (i, (rgb, _)) in entries.into_iter().enumerate() {
+            let idx = i as u8;
+            map.insert(rgb, idx);
+            palette.push((idx, rgb));
         }
+        let indexed = composited
+            .into_iter()
+            .map(|px| px.and_then(|rgb| map.get(&rgb).copied()))
+            .collect();
+        return (indexed, palette);
     }
-    let mut palette: Vec<(u8, [u8; 3])> = cube_used.into_iter().collect();
-    palette.sort_by_key(|&(idx, _)| idx);
-    (quantized, palette)
+
+    // Pin exact image background to slot 0 so card backgrounds never shift under quantization.
+    let mut palette: Vec<(u8, [u8; 3])> = Vec::with_capacity(255);
+    if let Some(bg) = image.bg {
+        hist.remove(&bg);
+        palette.push((0, bg));
+    }
+    let remaining_slots = 255 - palette.len();
+    let adaptive = median_cut_palette(hist.into_iter().collect(), remaining_slots);
+    for rgb in adaptive {
+        let idx = palette.len() as u8;
+        palette.push((idx, rgb));
+    }
+
+    let mut nearest_cache: HashMap<[u8; 3], u8> = HashMap::new();
+    let indexed = composited
+        .into_iter()
+        .map(|px| {
+            px.map(|rgb| {
+                *nearest_cache
+                    .entry(rgb)
+                    .or_insert_with(|| nearest_palette_index(rgb, &palette))
+            })
+        })
+        .collect();
+    (indexed, palette)
 }
 
 fn push_rle(out: &mut String, ch: char, count: usize) {
@@ -595,6 +665,72 @@ mod tests {
         let kitty_str = String::from_utf8(kitty_out).unwrap();
         assert!(kitty_str.contains("\x1b_Ga=T,f=32,s=20,v=20,c=4,r=2,C=1,q=2,"));
         assert!(kitty_str.contains(KITTY_CLEAR_ALL));
+        Ok(())
+    }
+
+    #[test]
+    fn median_cut_preserves_pinned_background_color() {
+        let mut rgba = Vec::with_capacity(32 * 18 * 4);
+        for y in 0..18u32 {
+            for x in 0..32u32 {
+                if y < 2 {
+                    rgba.extend_from_slice(&[28, 30, 61, 255]);
+                } else {
+                    rgba.extend_from_slice(&[
+                        (x * 8) as u8,
+                        (y * 14) as u8,
+                        ((x + y) * 5) as u8,
+                        255,
+                    ]);
+                }
+            }
+        }
+        let img = PixelImage::from_rgba(32, 18, rgba).with_background([28, 30, 61]);
+        let sixel = encode_sixel(&img, 0, 18);
+        // [28, 30, 61] maps to (11, 12, 24) in 0..=100 Sixel RGB percent at pinned slot 0.
+        assert!(sixel.contains("#0;2;11;12;24"));
+        assert!(!sixel.contains("#255;"));
+    }
+
+    #[test]
+    fn sixel_scroll_repaints_vacated_rows() -> io::Result<()> {
+        let img = PixelImage::from_rgba(16, 20, vec![180u8; 16 * 20 * 4]);
+
+        fn view((img, offset): (PixelImage, usize)) -> Element {
+            rsx! {
+                column { height: 6, width: 20, overflow_y: "hidden", content_offset_y: offset,
+                    column { height: 2, width: 20, flex_shrink: 0 }
+                    column { width: 4, height: 2, flex_shrink: 0, graphic: img }
+                    column { height: 6, width: 20, flex_shrink: 0 }
+                }
+            }
+        }
+
+        let mut out = Vec::new();
+        let mut host = Renderer::mount(
+            VirtualDom::new_with_props(view, (img.clone(), 0usize)),
+            &mut out,
+            Options {
+                columns: 20,
+                rows: 6,
+                interactive: true,
+                stdout_is_tty: true,
+                incremental: true,
+                graphics: GraphicsProtocol::Sixel,
+                ..Options::default()
+            },
+        )?;
+        assert_eq!(host.frame.graphics[0].y, 2);
+
+        // Moving the graphic from y=2..4 to y=0..2 leaves rows 2..4 with identical blank text;
+        // incremental redraw must still erase and repaint those rows to clear old Sixel pixels.
+        host.rerender(view((img, 2usize)).unwrap())?;
+        assert_eq!(host.frame.graphics[0].y, 0);
+        host.unmount()?;
+        let output = String::from_utf8(out).unwrap();
+        // Initial render does not emit `\x1b[K`; incremental scroll repaints the vacated rows via `\x1b[K`.
+        assert!(output.matches("\x1b[K").count() >= 3);
+        assert!(output.matches("\x1bP0;1;0q\"1;1;16;20").count() >= 2);
         Ok(())
     }
 }

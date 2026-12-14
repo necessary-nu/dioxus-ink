@@ -2385,4 +2385,33 @@ children (
             }
         )
     }
+
+    {
+        id sixel-quality-and-inline-gfx
+        title "Fix Sixel scroll ghosting, add adaptive palette, and support inline graphics"
+        kind @fix
+        sealed true
+        log (
+            {
+                at 2026-12-14T01:23:19.491475Z
+                author "brendan@necessary.nu"
+                kind @status
+                text "Todo → Doing (nplan start)"
+            }
+
+            {
+                at 2026-12-14T01:23:20.019843Z
+                author "brendan@necessary.nu"
+                kind @note
+                text "sealed — decomposition asserted complete (nplan seal)"
+            }
+
+            {
+                at 2026-12-14T01:35:39.297458Z
+                author "brendan@necessary.nu"
+                kind @status
+                text "Doing → Done (nplan complete)"
+            }
+        )
+    }
 )

@@ -18,11 +18,24 @@ impl<W: Write> Output<W> {
         out: &mut String,
         graphics: &[GraphicPlacement],
     ) {
-        if self.effective_graphics() == GraphicsProtocol::Kitty
-            && !self.last_graphics.is_empty()
-            && self.last_graphics != graphics
-        {
-            out.push_str(KITTY_CLEAR_ALL);
+        let protocol = self.effective_graphics();
+        if self.last_graphics.is_empty() || self.last_graphics == graphics {
+            return;
+        }
+        match protocol {
+            GraphicsProtocol::Kitty => out.push_str(KITTY_CLEAR_ALL),
+            GraphicsProtocol::Sixel => {
+                // Invalidate rows occupied by the prior frame's Sixels so incremental redraw
+                // repaints from column 0 even when the underlying cell text is unchanged.
+                for prev in &self.last_graphics {
+                    let end = (prev.y + prev.rows + 1).min(self.live.len());
+                    for row in prev.y.min(self.live.len())..end {
+                        self.live[row].clear();
+                        self.live[row].push('\0');
+                    }
+                }
+            }
+            GraphicsProtocol::Auto | GraphicsProtocol::None => {}
         }
     }
 
