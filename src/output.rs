@@ -109,6 +109,8 @@ pub struct Output<W: Write> {
     pub(super) paste: bool,
     pub(super) mouse: bool,
     pub(crate) selection: Option<(crate::TextSelection, crate::SelectionStyle)>,
+    pub(crate) reuse_base_frame: bool,
+    pub(crate) base_frame: Option<Frame>,
     pub(crate) flush_pending: bool,
     pub(super) shutdown_steps: VecDeque<Vec<u8>>,
     pub(super) shutdown_flush_pending: bool,
@@ -190,6 +192,8 @@ impl<W: Write> Output<W> {
             paste: false,
             mouse: false,
             selection: None,
+            reuse_base_frame: false,
+            base_frame: None,
             kitty: kitty::KittyProtocol::default(),
             viewport: viewport::Viewport::new(options.columns, options.rows),
             clear: clear::ClearState::default(),
@@ -295,6 +299,7 @@ impl<W: Write> Output<W> {
 
     pub fn resize(&mut self, columns: usize, rows: usize) -> io::Result<()> {
         if (columns, rows) != (self.options.columns, self.options.rows) {
+            self.base_frame = None;
             if self.active {
                 if self.options.live_reader() {
                     if columns < self.options.columns {
@@ -386,8 +391,21 @@ impl<W: Write> Output<W> {
                 frame.lines(styled)
             }
         };
-        let mut frame =
-            tree.layout_at_depth(opts.columns, usize::MAX, depth, opts.screen_reader)?;
+        let reuse = std::mem::take(&mut self.reuse_base_frame);
+        let mut frame = if reuse
+            && !opts.screen_reader
+            && !opts.debug
+            && let Some(cached) = &self.base_frame
+        {
+            cached.clone()
+        } else {
+            let fresh =
+                tree.layout_at_depth(opts.columns, usize::MAX, depth, opts.screen_reader)?;
+            if !opts.screen_reader && !opts.debug {
+                self.base_frame = Some(fresh.clone());
+            }
+            fresh
+        };
         if let Some((range, style)) = &self.selection {
             frame.apply_selection(*range, style, depth);
         }

@@ -2298,4 +2298,33 @@ children (
             }
         )
     }
+
+    {
+        id fast-selection-overlay
+        title "Cache frame for zero-layout selection redraws and coalesce mouse drags"
+        kind @perf
+        sealed true
+        log (
+            {
+                at 2026-12-14T00:54:59.327614Z
+                author "brendan@necessary.nu"
+                kind @status
+                text "Todo → Doing (nplan start)"
+            }
+
+            {
+                at 2026-12-14T00:54:59.613793Z
+                author "brendan@necessary.nu"
+                kind @note
+                text "sealed — decomposition asserted complete (nplan seal)"
+            }
+
+            {
+                at 2026-12-14T00:56:48.805501Z
+                author "brendan@necessary.nu"
+                kind @status
+                text "Doing → Done (nplan complete)"
+            }
+        )
+    }
 )

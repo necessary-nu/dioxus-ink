@@ -153,7 +153,9 @@ fn handle_mouse_event(
     code_blocks: CodeBlockRegistry,
     mouse: Mouse,
 ) -> bool {
-    if let (Some(vp), Some(content)) = (refs.viewport.measure(), refs.content.measure()) {
+    if !matches!(mouse.kind, MouseKind::Drag(_) | MouseKind::Moved)
+        && let (Some(vp), Some(content)) = (refs.viewport.measure(), refs.content.measure())
+    {
         eng.sync_scroll_bounds(vp.height, content.height);
     }
     match mouse.kind {
@@ -441,6 +443,7 @@ fn main() -> io::Result<()> {
         alternate_screen: true,
         incremental: true,
         exit_on_ctrl_c: false,
+        max_fps: 60,
         ..base
     };
     run_with_options(BokstavCode, options)?;

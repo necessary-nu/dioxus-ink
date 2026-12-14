@@ -465,7 +465,17 @@ impl<W: Write> Renderer<W> {
                 .set_mouse(crate::input::mouse_active(&self.dom))?;
         }
         let dirty = self.tree.take_dirty();
+        if dirty {
+            self.output.base_frame = None;
+        }
         let sel_dirty = self.app.take_selection_dirty();
+        let selection_only = !dirty
+            && !debug_commit
+            && self.output.base_frame.is_some()
+            && self.output.cursor == cursor
+            && !logged
+            && !self.output.has_static_output(&self.tree)
+            && (sel_dirty || self.frames.pending);
         let changed = dirty || debug_commit || sel_dirty || self.output.cursor != cursor;
         if matches!(request, Update::Scheduled | Update::Concurrent)
             && (logged || (dirty && self.output.has_static_output(&self.tree)))
@@ -487,8 +497,11 @@ impl<W: Write> Renderer<W> {
         };
         if should_draw {
             self.output.selection = self.app.active_selection();
+            self.output.reuse_base_frame = selection_only;
             self.frame = self.output.draw(&self.tree, cursor)?;
-            self.app.sync_frame_cells(&self.frame);
+            if !selection_only {
+                self.app.sync_frame_cells(&self.frame);
+            }
         } else if dirty && !self.output.options.interactive {
             self.frame = self
                 .tree
@@ -496,6 +509,9 @@ impl<W: Write> Renderer<W> {
             self.app.sync_frame_cells(&self.frame);
         } else {
             return Ok(false);
+        }
+        if selection_only {
+            return Ok(true);
         }
         self.box_refs.commit(&self.tree, &self.frame);
         let metrics = self
@@ -655,6 +671,7 @@ pub fn run_with_options(app: fn() -> Element, config: impl Into<FrameOptions>) -
     if !read_events {
         renderer.drive_non_interactive(&signals, start, &mut last, period)?;
     } else {
+        let mut queued_event: Option<Event> = None;
         while !renderer.exited() && !renderer.is_idle() && signals.pending().is_none() {
             if renderer.is_suspended() {
                 if !renderer.has_dirty_dom() && !renderer.has_pending_suspend() {
@@ -667,15 +684,19 @@ pub fn run_with_options(app: fn() -> Element, config: impl Into<FrameOptions>) -
             if renderer.exited() || signals.pending().is_some() {
                 break;
             }
-            let timeout = if dom_ready {
+            let timeout = if dom_ready || queued_event.is_some() {
                 Duration::ZERO
             } else {
                 renderer.next_host_timeout(start, last, period)
             };
-            let input_ready = match event::poll(timeout) {
-                Ok(ready) => ready,
-                Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
-                Err(error) => return Err(error),
+            let input_ready = if queued_event.is_some() {
+                true
+            } else {
+                match event::poll(timeout) {
+                    Ok(ready) => ready,
+                    Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
+                    Err(error) => return Err(error),
+                }
             };
             if signals.pending().is_some() {
                 break;
@@ -683,11 +704,28 @@ pub fn run_with_options(app: fn() -> Element, config: impl Into<FrameOptions>) -
             let elapsed = start.elapsed();
             if input_ready {
                 renderer.app.animations.write().now = elapsed;
-                let ev = match event::read() {
-                    Ok(ev) => ev,
-                    Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
-                    Err(error) => return Err(error),
+                let mut ev = match queued_event.take() {
+                    Some(ev) => ev,
+                    None => match event::read() {
+                        Ok(ev) => ev,
+                        Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
+                        Err(error) => return Err(error),
+                    },
                 };
+                if let Event::Mouse(ref mut mouse) = ev
+                    && matches!(mouse.kind, MouseEventKind::Drag(_) | MouseEventKind::Moved)
+                {
+                    while event::poll(Duration::ZERO).unwrap_or(false) {
+                        match event::read() {
+                            Ok(Event::Mouse(next)) if next.kind == mouse.kind => *mouse = next,
+                            Ok(other) => {
+                                queued_event = Some(other);
+                                break;
+                            }
+                            Err(_) => break,
+                        }
+                    }
+                }
                 match ev {
                     Event::Resize(w, h) => {
                         let (columns, rows) = window::output_size().unwrap_or((w.into(), h.into()));
@@ -700,6 +738,10 @@ pub fn run_with_options(app: fn() -> Element, config: impl Into<FrameOptions>) -
                         renderer.input(Input::Key(translate(event, kitty)))?;
                     }
                     _ => {}
+                }
+                if renderer.frames.due() && !renderer.exited() {
+                    last = Instant::now();
+                    renderer.tick(start.elapsed())?;
                 }
             } else if dom_ready
                 || last.elapsed() >= period

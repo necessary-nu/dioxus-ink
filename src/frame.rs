@@ -193,7 +193,7 @@ pub(crate) struct Clip {
     pub bottom: i32,
 }
 
-#[derive(Default, Debug)]
+#[derive(Default, Debug, Clone)]
 pub struct Frame {
     pub rows: Vec<Vec<Cell>>,
     pub(crate) metrics: HashMap<NodeId, Metrics>,

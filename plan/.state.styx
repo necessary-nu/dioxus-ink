@@ -81,6 +81,7 @@ derived_priorities (
     {id bokstav-hardcore-demo, priority 0, derived_at 2026-12-14T00:12:53.950715Z}
     {id comparison-doc, priority 1, derived_at 2026-12-13T19:01:38.817177Z}
     {id elements, priority 0, derived_at 2026-12-13T12:51:52.847681Z}
+    {id fast-selection-overlay, priority 0, derived_at 2026-12-14T00:57:05.654616Z}
     {id git-dioxus-dep, priority 0, derived_at 2026-12-13T19:24:22.102062Z}
     {id ink-inventory, priority 0, derived_at 2026-12-13T13:58:01.509032Z}
     {id ink-mouse-support, priority 0, derived_at 2026-12-13T21:10:15.620741Z}
@@ -169,6 +170,7 @@ assertions (
     {id text-selection-and-code-fold, kind @complete, author "brendan@necessary.nu", at 2026-12-13T21:57:24.240498Z}
     {id bokstav-hardcore-demo, kind @complete, author "brendan@necessary.nu", at 2026-12-14T00:11:46.815197Z}
     {id bokstav-code-card-palette, kind @complete, author "brendan@necessary.nu", at 2026-12-14T00:22:18.063121Z}
+    {id fast-selection-overlay, kind @complete, author "brendan@necessary.nu", at 2026-12-14T00:56:48.805501Z}
 )
 
 impl_evidence (
