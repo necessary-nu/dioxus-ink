@@ -436,6 +436,31 @@ fn paint_box(
             }
         }
     }
+    if let Some(image) = crate::PixelImage::from_node(node) {
+        let vis_left = rect.left.max(clip.left).max(0);
+        let vis_right = rect.right.min(clip.right);
+        let vis_top = rect.top.max(clip.top).max(0);
+        let vis_bottom = rect.bottom.min(clip.bottom);
+        let total_rows = (rect.bottom - rect.top).max(1) as u32;
+        if vis_left < vis_right && vis_top < vis_bottom && image.height > 0 && image.width > 0 {
+            let skipped_rows = (vis_top - rect.top).max(0) as u32;
+            let vis_rows = (vis_bottom - vis_top) as u32;
+            let src_y_px =
+                (u64::from(skipped_rows) * u64::from(image.height) / u64::from(total_rows)) as u32;
+            let src_end_px = (u64::from(skipped_rows + vis_rows) * u64::from(image.height))
+                .div_ceil(u64::from(total_rows)) as u32;
+            let src_h_px = src_end_px.min(image.height).saturating_sub(src_y_px).max(1);
+            frame.graphics.push(crate::GraphicPlacement {
+                x: vis_left as usize,
+                y: vis_top as usize,
+                cols: (vis_right - vis_left) as usize,
+                rows: vis_rows as usize,
+                src_y_px,
+                src_h_px,
+                image,
+            });
+        }
+    }
     let Some([tl, top, tr, right, br, bottom, bl, left]) = node.border_parts() else {
         return;
     };

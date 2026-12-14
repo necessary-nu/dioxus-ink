@@ -32,6 +32,7 @@ pub struct Options {
     pub kitty_mode: KittyKeyboardMode,
     /// A flag selection alone does not enable the keyboard protocol.
     pub kitty_flags: KittyFlags,
+    pub graphics: crate::GraphicsProtocol,
     pub exit_on_ctrl_c: bool,
     pub patch_console: bool,
     pub max_fps: u32,
@@ -54,6 +55,7 @@ impl Default for Options {
             kitty_keyboard: false,
             kitty_mode: KittyKeyboardMode::default(),
             kitty_flags: KittyFlags::default(),
+            graphics: crate::GraphicsProtocol::Auto,
             exit_on_ctrl_c: true,
             patch_console: true,
             max_fps: 30,
@@ -80,6 +82,7 @@ impl Options {
 
 mod clear;
 mod debug;
+mod graphics;
 mod kitty;
 mod permanent;
 mod reader_live;
@@ -111,6 +114,8 @@ pub struct Output<W: Write> {
     pub(crate) selection: Option<(crate::TextSelection, crate::SelectionStyle)>,
     pub(crate) reuse_base_frame: bool,
     pub(crate) base_frame: Option<Frame>,
+    pub(super) pending_graphics: Vec<crate::GraphicPlacement>,
+    pub(super) last_graphics: Vec<crate::GraphicPlacement>,
     pub(crate) flush_pending: bool,
     pub(super) shutdown_steps: VecDeque<Vec<u8>>,
     pub(super) shutdown_flush_pending: bool,
@@ -194,6 +199,8 @@ impl<W: Write> Output<W> {
             selection: None,
             reuse_base_frame: false,
             base_frame: None,
+            pending_graphics: Vec::new(),
+            last_graphics: Vec::new(),
             kitty: kitty::KittyProtocol::default(),
             viewport: viewport::Viewport::new(options.columns, options.rows),
             clear: clear::ClearState::default(),
@@ -446,6 +453,7 @@ impl<W: Write> Output<W> {
         } else {
             self.viewport
                 .sync_static_group(tree, &pending, &mut self.history);
+            self.pending_graphics = frame.graphics.clone();
             self.present(live, cursor, &permanent)?;
             self.report_frame(duration)?;
         }
@@ -468,6 +476,7 @@ impl<W: Write> Output<W> {
         cursor: Option<(usize, usize)>,
         permanent: &str,
     ) -> io::Result<()> {
+        let graphics = std::mem::take(&mut self.pending_graphics);
         if self.options.live_reader() {
             self.synchronized(|output| output.present_reader(lines, permanent))?;
             self.cursor = cursor;
@@ -480,6 +489,8 @@ impl<W: Write> Output<W> {
         if self.options.interactive
             && self.viewport.unmounting
             && permanent.is_empty()
+            && graphics.is_empty()
+            && self.last_graphics.is_empty()
             && self
                 .clear
                 .matches_unmount(&lines, next_trailing_newline, active_cursor)
@@ -493,6 +504,7 @@ impl<W: Write> Output<W> {
                 .viewport
                 .should_clear_terminal(self.options, self.live.len(), lines.len())
         {
+            self.pending_graphics = graphics;
             return self.present_full_clear(lines, cursor, permanent);
         }
         let columns_changed = self.viewport.last_columns != self.options.columns;
@@ -505,7 +517,12 @@ impl<W: Write> Output<W> {
         let mut out = String::new();
         let same = self.live == lines
             && self.viewport.trailing_newline == next_trailing_newline
-            && self.viewport.displayed_cursor == active_cursor;
+            && self.viewport.displayed_cursor == active_cursor
+            && self.last_graphics == graphics;
+        let rows_changed = self.live != lines || !permanent.is_empty();
+        if self.options.interactive {
+            self.emit_graphics_before_redraw(&mut out, &graphics);
+        }
         if !permanent.is_empty() {
             self.viewport.has_rendered_static = true;
             self.erase(&mut out);
@@ -513,6 +530,7 @@ impl<W: Write> Output<W> {
         }
         if self.options.interactive && (!permanent.is_empty() || !same) {
             self.redraw(&mut out, &lines, cursor, columns_changed);
+            self.emit_graphics_after_redraw(&mut out, &graphics, rows_changed);
         }
         if !out.is_empty()
             && let Err(error) = self.synchronized(|output| output.writer.write_all(out.as_bytes()))

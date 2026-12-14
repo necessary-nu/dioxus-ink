@@ -2327,4 +2327,33 @@ children (
             }
         )
     }
+
+    {
+        id terminal-graphics
+        title "Add Sixel and Kitty graphics protocol support with layout clipping"
+        kind @feat
+        sealed true
+        log (
+            {
+                at 2026-12-14T01:00:04.94957Z
+                author "brendan@necessary.nu"
+                kind @status
+                text "Todo → Doing (nplan start)"
+            }
+
+            {
+                at 2026-12-14T01:00:05.463611Z
+                author "brendan@necessary.nu"
+                kind @note
+                text "sealed — decomposition asserted complete (nplan seal)"
+            }
+
+            {
+                at 2026-12-14T01:04:07.374932Z
+                author "brendan@necessary.nu"
+                kind @status
+                text "Doing → Done (nplan complete)"
+            }
+        )
+    }
 )

@@ -196,6 +196,7 @@ pub(crate) struct Clip {
 #[derive(Default, Debug, Clone)]
 pub struct Frame {
     pub rows: Vec<Vec<Cell>>,
+    pub graphics: Vec<crate::GraphicPlacement>,
     pub(crate) metrics: HashMap<NodeId, Metrics>,
     pub(crate) overflow: BTreeMap<(usize, usize), Cell>,
 }

@@ -91,6 +91,8 @@ pub struct App {
     cursor: CopyValue<cursor::CursorState>,
     selection: CopyValue<SelectionState>,
     size: Signal<(usize, usize)>,
+    cell_size: Signal<(u16, u16)>,
+    graphics: crate::GraphicsProtocol,
     metrics: Signal<BTreeMap<String, Metrics>>,
     animations: CopyValue<scheduler::Scheduler>,
     concurrent: CopyValue<concurrent::Concurrent>,
@@ -106,6 +108,10 @@ impl App {
             cursor: CopyValue::new_in_scope(cursor::CursorState::default(), ScopeId::ROOT),
             selection: CopyValue::new_in_scope(SelectionState::default(), ScopeId::ROOT),
             size: Signal::new_in_scope((options.columns, options.rows), ScopeId::ROOT),
+            cell_size: Signal::new_in_scope(window::cell_pixel_size(), ScopeId::ROOT),
+            graphics: options
+                .graphics
+                .resolve(options.interactive && options.stdout_is_tty && !options.debug),
             metrics: Signal::new_in_scope(BTreeMap::new(), ScopeId::ROOT),
             animations: CopyValue::new_in_scope(
                 scheduler::Scheduler::new(options.render_throttle()),
@@ -235,6 +241,16 @@ pub fn use_app() -> App {
 
 pub fn use_window_size() -> (usize, usize) {
     *use_app().size.read()
+}
+
+/// Terminal cell dimensions in pixels `(cell_width, cell_height)` from `TIOCGWINSZ` (defaults to `(10, 20)`).
+pub fn use_cell_size() -> (u16, u16) {
+    *use_app().cell_size.read()
+}
+
+/// Effective inline graphics protocol (`Sixel`, `Kitty`, or `None`) for this session.
+pub fn use_graphics_protocol() -> crate::GraphicsProtocol {
+    use_app().graphics
 }
 
 pub fn use_is_screen_reader_enabled() -> bool {
@@ -567,6 +583,10 @@ impl<W: Write> Renderer<W> {
         }
         self.output.resize(columns, rows)?;
         self.app.size.set((columns, rows));
+        let px = window::cell_pixel_size();
+        if *self.app.cell_size.peek() != px {
+            self.app.cell_size.set(px);
+        }
         if mounted {
             self.update(Update::Resize)
         } else {

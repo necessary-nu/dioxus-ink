@@ -11,6 +11,7 @@ impl<W: Write> Output<W> {
     }
 
     fn push_mode_teardown(&mut self) {
+        self.push_graphics_teardown();
         if self.mouse {
             self.mouse = false;
             self.shutdown_steps

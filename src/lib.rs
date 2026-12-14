@@ -3,6 +3,7 @@ mod access;
 mod ansi;
 mod aria_state;
 mod frame;
+pub mod graphics;
 pub mod input;
 pub mod layout;
 pub mod output;
@@ -12,6 +13,7 @@ mod style;
 mod text;
 pub use aria_state::AriaState;
 pub use frame::{Cell, Frame, Hyperlink, Metrics, TextStyle};
+pub use graphics::{GraphicPlacement, GraphicsProtocol, PixelImage, encode_kitty, encode_sixel};
 pub use selection::{SelectionStyle, TextSelection, osc52_copy};
 pub use style::BorderStyle;
 pub use text::{LineTransform, TextTransform};
@@ -37,8 +39,10 @@ pub mod prelude {
         use_is_screen_reader_enabled, use_layout_effect, use_stderr, use_stdin, use_stdin_data,
         use_stdout, use_transition, use_window_size, with_console_sink,
     };
+    pub use crate::runtime::{use_cell_size, use_graphics_protocol};
     pub use crate::{
-        AriaState, BorderStyle, SelectionStyle, TextSelection, TextTransform,
+        AriaState, BorderStyle, GraphicPlacement, GraphicsProtocol, PixelImage, SelectionStyle,
+        TextSelection, TextTransform,
         layout::{render_to_string, try_render_to_string},
         style::TerminalAttributes,
         tree::TerminalTree,

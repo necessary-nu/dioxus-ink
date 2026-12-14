@@ -152,6 +152,7 @@ derived_priorities (
     {id output, priority 3, derived_at 2026-12-13T12:51:52.847681Z}
     {id parity, priority 4, derived_at 2026-12-13T12:51:52.847681Z}
     {id rename-crate, priority 0, derived_at 2026-12-13T19:01:38.817177Z}
+    {id terminal-graphics, priority 0, derived_at 2026-12-14T01:05:26.513676Z}
     {id text-selection-and-code-fold, priority 0, derived_at 2026-12-13T21:58:38.921296Z}
     {id tree, priority 1, derived_at 2026-12-13T12:51:52.847681Z}
 )
@@ -171,6 +172,7 @@ assertions (
     {id bokstav-hardcore-demo, kind @complete, author "brendan@necessary.nu", at 2026-12-14T00:11:46.815197Z}
     {id bokstav-code-card-palette, kind @complete, author "brendan@necessary.nu", at 2026-12-14T00:22:18.063121Z}
     {id fast-selection-overlay, kind @complete, author "brendan@necessary.nu", at 2026-12-14T00:56:48.805501Z}
+    {id terminal-graphics, kind @complete, author "brendan@necessary.nu", at 2026-12-14T01:04:07.374932Z}
 )
 
 impl_evidence (

@@ -7,6 +7,26 @@ fn stream_size(stream: impl std::os::fd::AsFd) -> Option<(u16, u16)> {
     (size.ws_col > 0 && size.ws_row > 0).then_some((size.ws_col, size.ws_row))
 }
 
+#[cfg(unix)]
+fn stream_cell_pixels(stream: impl std::os::fd::AsFd) -> Option<(u16, u16)> {
+    let size = rustix::termios::tcgetwinsize(stream).ok()?;
+    if size.ws_col > 0 && size.ws_row > 0 && size.ws_xpixel > 0 && size.ws_ypixel > 0 {
+        let cw = (size.ws_xpixel / size.ws_col).clamp(4, 64);
+        let ch = (size.ws_ypixel / size.ws_row).clamp(8, 128);
+        return Some((cw, ch));
+    }
+    None
+}
+
+pub(super) fn cell_pixel_size() -> (u16, u16) {
+    #[cfg(unix)]
+    if let Some(px) = stream_cell_pixels(io::stdout()).or_else(|| stream_cell_pixels(io::stderr()))
+    {
+        return px;
+    }
+    (10, 20)
+}
+
 pub(super) fn output_size() -> Option<(usize, usize)> {
     // A redirected application can have a controlling terminal distinct from stdout.
     #[cfg(unix)]

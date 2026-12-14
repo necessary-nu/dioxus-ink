@@ -152,6 +152,7 @@ impl<W: Write> Output<W> {
         cursor: Option<(usize, usize)>,
         permanent: &str,
     ) -> io::Result<()> {
+        let graphics = std::mem::take(&mut self.pending_graphics);
         let viewport_rows = Viewport::effective_rows(self.options);
         let previous_viewport_rows = self.viewport.last_rows;
         let previous_output_height = self.live.len();
@@ -167,6 +168,8 @@ impl<W: Write> Output<W> {
             }
         }
         let mut out = String::new();
+        self.emit_graphics_before_redraw(&mut out, &graphics);
+        self.last_graphics.clear();
         if self.options.alternate_screen {
             // Alternate screen has no scrollback, so replay accumulated permanent items after clearing.
             out.push_str(HOME_AND_ERASE_DOWN);
@@ -203,6 +206,10 @@ impl<W: Write> Output<W> {
         if active_cursor.is_none() && previous_cursor.is_some() && self.options.stdout_is_tty {
             out.push_str("\x1b[?25l");
         }
+        let prev_cursor_row = self.cursor_row;
+        self.cursor_row = bottom_row;
+        self.emit_graphics_after_redraw(&mut out, &graphics, true);
+        self.cursor_row = prev_cursor_row;
         let next_cursor_row = if let Some((x, y)) = active_cursor {
             move_to(&mut out, bottom_row, y, x);
             out.push_str("\x1b[?25h");
