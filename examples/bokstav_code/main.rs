@@ -6,11 +6,17 @@ use std::{
 };
 
 mod engine;
+mod runtime_state;
+mod runtime_views;
 #[cfg(test)]
 mod tests;
 mod views;
 
 use engine::{Screen, SessionEngine, filtered_commands, initial_screen};
+use runtime_views::{
+    McpView, ModelPickerView, NetworkApprovalView, QuestionView, ResumeView, RewindView,
+    StatusView, SubagentSessionView, TasksView,
+};
 use views::{
     ApprovalView, ChoiceLine, CodeBlockRegistry, Composer, FooterBar, PaletteView, SessionView,
     TopBar, TurnSnapshot, WelcomeView,
@@ -60,7 +66,7 @@ struct UiRefs {
     tools_toggle: BoxRef,
     bottom: BoxRef,
     approval: [BoxRef; 3],
-    palette: [BoxRef; 4],
+    palette: [BoxRef; 5],
 }
 
 fn handle_code_block_click(
@@ -137,7 +143,9 @@ fn handle_mouse_click(
         }
     } else if eng.screen == Screen::Palette {
         if let Some(idx) = refs.palette.iter().position(|c| c.contains(x, y)) {
-            eng.click_palette_item(idx);
+            let total = filtered_commands(&eng.composer.text).len();
+            let offset = palette_window_start(eng.selected, total, refs.palette.len());
+            eng.click_palette_item(offset + idx);
         }
     } else if let Some(bounds) = refs.composer.measure()
         && bounds.contains(x, y)
@@ -239,7 +247,13 @@ pub(crate) fn BokstavCode() -> Element {
         tools_toggle: use_box_ref(),
         bottom: use_box_ref(),
         approval: [use_box_ref(), use_box_ref(), use_box_ref()],
-        palette: [use_box_ref(), use_box_ref(), use_box_ref(), use_box_ref()],
+        palette: [
+            use_box_ref(),
+            use_box_ref(),
+            use_box_ref(),
+            use_box_ref(),
+            use_box_ref(),
+        ],
     };
 
     let viewport_metrics = use_box_metrics(refs.viewport);
@@ -250,7 +264,9 @@ pub(crate) fn BokstavCode() -> Element {
 
     let anim_active = {
         let eng = engine.read();
-        eng.screen == Screen::Welcome || eng.is_streaming()
+        eng.screen == Screen::Welcome
+            || eng.is_streaming()
+            || (eng.screen == Screen::SubagentSession && eng.runtime.subagent_running)
     };
     let anim = use_animation(Duration::from_millis(45), anim_active);
     let _ = rev();
@@ -319,41 +335,49 @@ pub(crate) fn BokstavCode() -> Element {
     let selected = eng.selected;
     let decision = eng.decision.clone();
     let pending_cmd = eng.pending_cmd.clone();
+    let runtime = eng.runtime.clone();
+    let active_model = runtime.active_model_id();
 
-    let (project, branch, claim) = match active {
-        Screen::Welcome => ("~/git/necessary/bokstav", "main", "nplan: 4 ready"),
-        _ => ("bokstav", "feat/tui-composer", "client.tui.composer"),
-    };
     let gfx_tag = match use_graphics_protocol() {
         GraphicsProtocol::Sixel => " · sixel",
         GraphicsProtocol::Kitty => " · kitty",
         GraphicsProtocol::Auto | GraphicsProtocol::None => "",
     };
-    let context = match active {
-        Screen::Welcome => format!("0/200k (0%) · ready{gfx_tag}"),
-        Screen::Session => {
-            format!("{turn_blocks_len} blocks · {turn_tokens} tok · {turn_count} turns{gfx_tag}")
-        }
-        Screen::Approval | Screen::Palette => "46k/200k (23%) · $0.61".to_owned(),
-    };
-    let footer_hints = match active {
-        Screen::Welcome => "Enter send · Shift+Tab mode · F1-F4 screens · ^C quit",
-        Screen::Session if streaming => "Enter queue · Esc interrupt · Wheel/PgUp scroll",
-        Screen::Session => "Drag select · ^E code · Wheel/PgUp · ^O tools",
-        Screen::Approval => "1/2/3 choose · Enter confirm · Esc cancel · F1-F4",
-        Screen::Palette => "↑/↓ select · Tab complete · Enter run · Esc close",
-    };
-    let composer_hint = match active {
-        Screen::Session if streaming => "Enter queue · Esc interrupt".to_owned(),
-        Screen::Session => "Enter send · /cmd · ^E code · ^O tools".to_owned(),
-        Screen::Palette => format!("{} matches · Tab complete · Esc close", palette_items.len()),
-        _ => "Enter send · /demo · F1-F4 views".to_owned(),
-    };
+    let chrome = build_screen_chrome(
+        active,
+        &runtime,
+        streaming,
+        turn_blocks_len,
+        turn_tokens,
+        turn_count,
+        palette_items.len(),
+        gfx_tag,
+    );
+    let has_composer = matches!(
+        active,
+        Screen::Welcome
+            | Screen::Session
+            | Screen::Palette
+            | Screen::SubagentSession
+            | Screen::Tasks
+    );
+    let palette_start = palette_window_start(selected, palette_items.len(), refs.palette.len());
+    let palette_slice: Vec<_> = palette_items
+        .iter()
+        .enumerate()
+        .skip(palette_start)
+        .take(refs.palette.len())
+        .collect();
     drop(eng);
 
     rsx! {
         column { width: cols, height: rows, background_color: GROUND, color: INK,
-            TopBar { project, branch, claim, nav_refs: [refs.home, refs.branch, refs.claim] }
+            TopBar {
+                project: chrome.project,
+                branch: chrome.branch,
+                claim: chrome.claim,
+                nav_refs: [refs.home, refs.branch, refs.claim],
+            }
             match active {
                 Screen::Welcome => rsx! { WelcomeView { cols, rows, spin_idx: anim.frame / 4 } },
                 Screen::Session => rsx! {
@@ -383,37 +407,171 @@ pub(crate) fn BokstavCode() -> Element {
                     ApprovalView { cols, cmd: pending_cmd, selected, decision, choice_refs: refs.approval }
                 },
                 Screen::Palette => rsx! { PaletteView { cols } },
+                Screen::Model => rsx! { ModelPickerView { cols, state: runtime, mode } },
+                Screen::Question => rsx! { QuestionView { cols, state: runtime } },
+                Screen::NetworkApproval => rsx! { NetworkApprovalView { cols, state: runtime } },
+                Screen::SubagentSession => rsx! {
+                    SubagentSessionView { cols, state: runtime, spin_idx: anim.frame / 3, toast }
+                },
+                Screen::Rewind => rsx! { RewindView { cols, state: runtime } },
+                Screen::Resume => rsx! { ResumeView { cols, state: runtime } },
+                Screen::Tasks => rsx! { TasksView { cols, state: runtime } },
+                Screen::Mcp => rsx! { McpView { cols, state: runtime } },
+                Screen::Status => rsx! { StatusView { cols, state: runtime } },
             }
-            if active != Screen::Approval {
+            if has_composer {
                 Composer {
                     width: cols,
                     before,
                     cursor_ch,
                     after,
                     empty,
-                    placeholder: "Ask Bokstav anything, or type /demo to stream markdawn…",
-                    hint: composer_hint,
+                    placeholder: chrome.composer_placeholder,
+                    hint: chrome.composer_hint,
                     input_ref: refs.composer,
                 }
             }
             if active == Screen::Palette {
                 column { width: "100%", flex_shrink: 0, margin_bottom: 1,
-                    for (idx, item) in palette_items.iter().enumerate() {
+                    for (slot, (idx, item)) in palette_slice.into_iter().enumerate() {
                         ChoiceLine {
                             key: "{item.cmd}",
                             selected: idx == selected,
                             key_label: item.cmd,
-                            key_width: 10,
+                            key_width: 11,
                             label: item.desc,
                             hint: item.hint,
                             cmd_style: true,
-                            row_ref: refs.palette[idx],
+                            row_ref: refs.palette[slot],
                         }
                     }
                 }
             }
-            FooterBar { mode, context, hints: footer_hints, mode_ref: refs.mode }
+            FooterBar {
+                mode,
+                model: active_model,
+                context: chrome.context,
+                hints: chrome.footer_hints,
+                mode_ref: refs.mode,
+            }
         }
+    }
+}
+
+struct ScreenChrome {
+    project: &'static str,
+    branch: &'static str,
+    claim: &'static str,
+    context: String,
+    footer_hints: &'static str,
+    composer_hint: String,
+    composer_placeholder: &'static str,
+}
+
+#[allow(clippy::too_many_arguments)]
+fn build_screen_chrome(
+    active: Screen,
+    runtime: &runtime_state::RuntimeUiState,
+    streaming: bool,
+    turn_blocks_len: usize,
+    turn_tokens: usize,
+    turn_count: usize,
+    palette_len: usize,
+    gfx_tag: &str,
+) -> ScreenChrome {
+    let (project, branch, claim) = match active {
+        Screen::Welcome => ("~/git/necessary/bokstav", "main", "nplan: 4 ready"),
+        Screen::Question | Screen::Rewind => ("bokstav", "feat/rewind", "client.tui.rewind"),
+        Screen::NetworkApproval | Screen::Status => ("bokstav", "wt/release-sync", "release.sync"),
+        Screen::SubagentSession => ("bokstav", "feat/subagents", "client.tui.timeline"),
+        Screen::Resume => ("bokstav", "main", "3 running"),
+        Screen::Tasks => ("bokstav", "main", "background tasks"),
+        Screen::Mcp => ("bokstav", "main", "client.tui.mcp"),
+        _ => ("bokstav", "feat/tui-composer", "client.tui.composer"),
+    };
+    let context = match active {
+        Screen::Welcome => format!("0/200k (0%) · ready{gfx_tag}"),
+        Screen::Session => {
+            format!("{turn_blocks_len} blocks · {turn_tokens} tok · {turn_count} turns{gfx_tag}")
+        }
+        Screen::Approval | Screen::Palette => "46k/200k (23%) · $0.61".to_owned(),
+        Screen::Model => format!(
+            "{} · effort {} · cap ${:.2}",
+            runtime.provider.label(),
+            runtime.effort.label(),
+            runtime.budget_cap_usd
+        ),
+        Screen::Question => format!("question {} of 2", runtime.question_step + 1),
+        Screen::NetworkApproval => "52k/200k (26%) · high risk".to_owned(),
+        Screen::SubagentSession => format!("44k/200k (22%) · {}/51 tests", runtime.subagent_passed),
+        Screen::Rewind => format!("4 checkpoints · {}", runtime.rewind_scope.label()),
+        Screen::Resume => format!("{} active · 42 saved", runtime.active_sessions.len()),
+        Screen::Tasks => format!(
+            "{} running · {} total",
+            runtime.running_task_count(),
+            runtime.tasks.len()
+        ),
+        Screen::Mcp => format!(
+            "{}/{} MCP connected",
+            runtime.connected_mcp_count(),
+            runtime.mcp_servers.len()
+        ),
+        Screen::Status => format!(
+            "{}/{} turns · ${:.2}/${:.2} · {} rules",
+            runtime.turns_used,
+            runtime.turns_cap,
+            runtime.spent_usd,
+            runtime.budget_cap_usd,
+            runtime.rules.len()
+        ),
+    };
+    let footer_hints = match active {
+        Screen::Welcome => "Enter send · Shift+Tab mode · F1-F12 / /cmd · ^C quit",
+        Screen::Session if streaming => "Enter queue · Esc interrupt · Wheel/PgUp scroll",
+        Screen::Session => "Drag select · ^E code · /model /rewind /mcp /tasks",
+        Screen::Approval => "1/2/3 choose · Enter confirm · Esc cancel · F1-F12",
+        Screen::Palette => "↑/↓ select · Tab complete · Enter run · Esc close",
+        Screen::Model => "Tab provider · ↑/↓ model · ←/→ effort · Enter apply · Esc",
+        Screen::Question => "Space toggle · ←/→ step · Enter confirm · Esc skip",
+        Screen::NetworkApproval => "1/2/3 choose · E edit params · Enter confirm · Esc deny",
+        Screen::SubagentSession => "Enter steer live · ^T plan · Esc stop",
+        Screen::Rewind => "↑/↓ checkpoint · Tab scope · Enter rewind · Esc cancel",
+        Screen::Resume => "Type filter · Enter resume · ^F fork · ^R reconnect · Esc",
+        Screen::Tasks => "↑/↓ select · K stop · C clear finished · Esc chat",
+        Screen::Mcp => "↑/↓ server · Enter sign in · Space toggle · R reconnect",
+        Screen::Status => "↑/↓ rule · X revoke · B raise budget · Esc close",
+    };
+    let composer_hint = match active {
+        Screen::Session if streaming => "Enter queue · Esc interrupt".to_owned(),
+        Screen::Session => "Enter send · /cmd · ^E code · ^O tools".to_owned(),
+        Screen::Palette => format!("{palette_len} matches · Tab complete · Esc close"),
+        Screen::SubagentSession => "Enter steer live · ^T plan · Esc stop".to_owned(),
+        Screen::Tasks => "Enter send follow-up · K stop · Esc chat".to_owned(),
+        _ => "Enter send · /demo · /model · /mcp · /tasks".to_owned(),
+    };
+    let composer_placeholder = match active {
+        Screen::SubagentSession => "Type to steer the active subagent live…",
+        Screen::Tasks => "Ask Bokstav anything — background tasks will keep running…",
+        _ => "Ask Bokstav anything, or type /demo to stream markdawn…",
+    };
+    ScreenChrome {
+        project,
+        branch,
+        claim,
+        context,
+        footer_hints,
+        composer_hint,
+        composer_placeholder,
+    }
+}
+
+fn palette_window_start(selected: usize, total: usize, visible: usize) -> usize {
+    if total <= visible {
+        0
+    } else {
+        selected
+            .saturating_sub(visible / 2)
+            .min(total.saturating_sub(visible))
     }
 }
 

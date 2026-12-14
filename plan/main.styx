@@ -2414,4 +2414,33 @@ children (
             }
         )
     }
+
+    {
+        id bokstav-runtime-ui-screens
+        title "Wire 9 agent-runtime TUI screens into bokstav_code example"
+        kind @feat
+        sealed true
+        log (
+            {
+                at 2026-12-14T01:55:25.296811Z
+                author "brendan@necessary.nu"
+                kind @note
+                text "sealed — decomposition asserted complete (nplan seal)"
+            }
+
+            {
+                at 2026-12-14T01:56:21.36375Z
+                author "brendan@necessary.nu"
+                kind @status
+                text "Todo → Doing (nplan start)"
+            }
+
+            {
+                at 2026-12-14T02:05:04.015868Z
+                author "brendan@necessary.nu"
+                kind @status
+                text "Doing → Done (nplan complete)"
+            }
+        )
+    }
 )

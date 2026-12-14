@@ -1,14 +1,7 @@
-use crate::{
-    ACCENT, ACTION, ACTION_TINT, BORDER, BORDER_STRONG, CODE_BG, CODE_CHROME, CODE_FG, CODE_LABEL,
-    CYAN, DIFF_ADD_BG, DIM, GROUND, OK, SOFT, SUBTLE, SYNTAX_ATTR, SYNTAX_COMMENT, SYNTAX_CONST,
-    SYNTAX_FN, SYNTAX_KW, SYNTAX_STR, SYNTAX_TYPE, WARN, WARN_BG,
-};
+use crate::{ACTION, ACTION_TINT, DIFF_ADD_BG, OK, WARN, WARN_BG, runtime_state::RuntimeUiState};
 use dioxus_ink::prelude::*;
-use markdawn::{CorrelationId, InkTheme, Node, Parser, StreamItem, VecSink};
-use std::{
-    borrow::Cow,
-    collections::{BTreeSet, VecDeque},
-};
+use markdawn::{CorrelationId, Node, Parser, StreamItem, VecSink};
+use std::collections::{BTreeSet, VecDeque};
 
 pub(crate) const CHUNK_BYTES: usize = 84;
 pub(crate) const CODE_PREVIEW_LINES: usize = 5;
@@ -264,6 +257,51 @@ pub(crate) const COMMANDS: &[SlashCommand] = &[
         hint: "nrun gate",
     },
     SlashCommand {
+        cmd: "/model",
+        desc: "Switch provider, model, reasoning effort, and session cap",
+        hint: "F5",
+    },
+    SlashCommand {
+        cmd: "/ask",
+        desc: "Open the multiple-choice user question prompt",
+        hint: "F6",
+    },
+    SlashCommand {
+        cmd: "/network",
+        desc: "Review a high-risk network request with editable parameters",
+        hint: "F7",
+    },
+    SlashCommand {
+        cmd: "/subagent",
+        desc: "Live session with compaction, plan, subagent, and steering",
+        hint: "F8",
+    },
+    SlashCommand {
+        cmd: "/rewind",
+        desc: "Restore files and/or conversation to an earlier checkpoint",
+        hint: "F9",
+    },
+    SlashCommand {
+        cmd: "/resume",
+        desc: "Switch active sessions, reconnect, or search past transcripts",
+        hint: "F10",
+    },
+    SlashCommand {
+        cmd: "/tasks",
+        desc: "Inspect background shells and subagents with live output",
+        hint: "F11",
+    },
+    SlashCommand {
+        cmd: "/mcp",
+        desc: "Manage MCP servers and OAuth sign-in",
+        hint: "F12",
+    },
+    SlashCommand {
+        cmd: "/status",
+        desc: "View session usage, budget limit, rules, and worktree status",
+        hint: "status",
+    },
+    SlashCommand {
         cmd: "/clear",
         desc: "Reset conversation turns and return to Welcome",
         hint: "session",
@@ -276,6 +314,15 @@ pub(crate) enum Screen {
     Session,
     Approval,
     Palette,
+    Model,
+    Question,
+    NetworkApproval,
+    SubagentSession,
+    Rewind,
+    Resume,
+    Tasks,
+    Mcp,
+    Status,
 }
 
 impl Screen {
@@ -285,6 +332,15 @@ impl Screen {
             "2" | "session" => Some(Self::Session),
             "3" | "approval" => Some(Self::Approval),
             "4" | "palette" => Some(Self::Palette),
+            "5" | "model" => Some(Self::Model),
+            "6" | "ask" | "question" => Some(Self::Question),
+            "7" | "network" => Some(Self::NetworkApproval),
+            "8" | "subagent" => Some(Self::SubagentSession),
+            "9" | "rewind" => Some(Self::Rewind),
+            "10" | "resume" => Some(Self::Resume),
+            "11" | "tasks" => Some(Self::Tasks),
+            "12" | "mcp" => Some(Self::Mcp),
+            "13" | "status" => Some(Self::Status),
             _ => None,
         }
     }
@@ -528,6 +584,7 @@ pub(crate) struct SessionEngine {
     pub(crate) toast: Option<String>,
     pub(crate) decision: Option<String>,
     pub(crate) pending_cmd: String,
+    pub(crate) runtime: RuntimeUiState,
     pub(crate) last_tick: u64,
     snapshot_mode: bool,
 }
@@ -552,9 +609,13 @@ impl SessionEngine {
                 Mode::AcceptEdits,
                 "Now show a streaming markdawn table with /demo",
             ),
-            Screen::Approval => (Mode::Approval, ""),
+            Screen::Approval | Screen::NetworkApproval => (Mode::Approval, ""),
             Screen::Palette => (Mode::Plan, "/"),
-            Screen::Welcome => (Mode::Plan, ""),
+            Screen::SubagentSession => (
+                Mode::AcceptEdits,
+                "Also include a regression test for expired OAuth tokens",
+            ),
+            _ => (Mode::Plan, ""),
         };
 
         Self {
@@ -575,6 +636,7 @@ impl SessionEngine {
             toast: None,
             decision: None,
             pending_cmd: "./x fixtures && ./x integration".to_owned(),
+            runtime: RuntimeUiState::default(),
             last_tick: 0,
             snapshot_mode,
         }
@@ -656,6 +718,18 @@ impl SessionEngine {
         let steps = tick.saturating_sub(self.last_tick).min(4);
         self.last_tick = tick;
 
+        if self.screen == Screen::SubagentSession {
+            if self.runtime.subagent_running
+                && tick.is_multiple_of(8)
+                && self.runtime.subagent_passed < 51
+            {
+                self.runtime.subagent_passed += 1;
+                if self.runtime.subagent_passed >= 51 {
+                    self.runtime.subagent_running = false;
+                }
+            }
+            return;
+        }
         if self.screen != Screen::Session {
             return;
         }
@@ -704,6 +778,23 @@ impl SessionEngine {
                     self.composer.set("/");
                 }
             }
+            Screen::NetworkApproval => {
+                self.mode = Mode::Approval;
+                self.composer.clear();
+            }
+            Screen::SubagentSession => {
+                self.mode = Mode::AcceptEdits;
+                self.composer.clear();
+            }
+            Screen::Model
+            | Screen::Question
+            | Screen::Rewind
+            | Screen::Resume
+            | Screen::Tasks
+            | Screen::Mcp
+            | Screen::Status => {
+                self.composer.clear();
+            }
         }
     }
 
@@ -749,7 +840,11 @@ impl SessionEngine {
             Screen::Approval | Screen::Palette => {
                 self.move_selection(if up { -1 } else { 1 });
             }
-            Screen::Welcome => {}
+            Screen::Welcome | Screen::SubagentSession => {}
+            _ => {
+                let dir = if up { KeyCode::Up } else { KeyCode::Down };
+                self.handle_runtime_key(&Key::press(dir));
+            }
         }
     }
 
@@ -803,6 +898,10 @@ impl SessionEngine {
             }
             KeyCode::Char('e') | KeyCode::Char('E') => {
                 self.toggle_all_code_blocks();
+                true
+            }
+            KeyCode::Char('t') | KeyCode::Char('T') if self.screen == Screen::SubagentSession => {
+                self.runtime.plan_visible = !self.runtime.plan_visible;
                 true
             }
             KeyCode::Char('u') | KeyCode::Char('U') => {
@@ -859,13 +958,27 @@ impl SessionEngine {
             return;
         }
         match key.code {
-            KeyCode::Function(n @ 1..=4) => {
+            KeyCode::Function(n @ 1..=12) => {
                 if let Some(target) = Screen::from_arg(&n.to_string()) {
                     app.set_selection(None);
                     self.switch_screen(target);
                 }
+                return;
             }
-            KeyCode::Tab if key.shift => self.mode = self.mode.next(),
+            KeyCode::Tab if key.shift => {
+                self.mode = self.mode.next();
+                return;
+            }
+            KeyCode::Escape => {
+                self.handle_escape(app);
+                return;
+            }
+            _ => {}
+        }
+        if self.handle_runtime_key(&key) {
+            return;
+        }
+        match key.code {
             KeyCode::Up => self.move_selection(-1),
             KeyCode::Down => self.move_selection(1),
             KeyCode::PageUp if self.screen == Screen::Session => {
@@ -884,14 +997,64 @@ impl SessionEngine {
                     self.composer.set(entry.cmd);
                 }
             }
-            KeyCode::Escape => self.handle_escape(app),
             KeyCode::Enter => self.handle_enter(),
             KeyCode::Char(c @ '1'..='3') if self.screen == Screen::Approval => {
                 self.selected = (c as u8 - b'1') as usize;
             }
-            _ if self.screen != Screen::Approval => self.handle_composer_key(key),
+            _ if matches!(
+                self.screen,
+                Screen::Welcome
+                    | Screen::Session
+                    | Screen::Palette
+                    | Screen::SubagentSession
+                    | Screen::Tasks
+            ) =>
+            {
+                self.handle_composer_key(key)
+            }
             _ => {}
         }
+    }
+
+    fn handle_runtime_key(&mut self, key: &Key) -> bool {
+        let outcome = match self.screen {
+            Screen::Model => self.runtime.handle_model_key(key),
+            Screen::Question => self.runtime.handle_question_key(key),
+            Screen::NetworkApproval => self.runtime.handle_network_key(key),
+            Screen::Rewind => self.runtime.handle_rewind_key(key),
+            Screen::Resume => self.runtime.handle_resume_key(key),
+            Screen::Mcp => self.runtime.handle_mcp_key(key),
+            Screen::Status => self.runtime.handle_status_key(key),
+            Screen::Tasks => {
+                if self.composer.text.is_empty()
+                    && matches!(
+                        key.code,
+                        KeyCode::Up | KeyCode::Down | KeyCode::Char('k' | 'K' | 'c' | 'C')
+                    )
+                {
+                    if let Some(msg) = self.runtime.handle_tasks_key(key) {
+                        self.toast = Some(msg);
+                    }
+                    return true;
+                }
+                return false;
+            }
+            _ => return false,
+        };
+        if let Some(msg) = outcome {
+            self.toast = Some(msg);
+            if matches!(
+                self.screen,
+                Screen::Model
+                    | Screen::Question
+                    | Screen::NetworkApproval
+                    | Screen::Rewind
+                    | Screen::Resume
+            ) {
+                self.screen = Screen::Session;
+            }
+        }
+        true
     }
 
     fn move_selection(&mut self, delta: isize) {
@@ -923,6 +1086,22 @@ impl SessionEngine {
             }
             Screen::Approval => self.decision = Some("Rejected (Esc)".to_owned()),
             Screen::Palette => {
+                self.screen = Screen::Session;
+                self.composer.clear();
+            }
+            Screen::SubagentSession if self.runtime.subagent_running => {
+                self.runtime.subagent_running = false;
+                self.toast = Some("Stopped subagent — draft preserved".to_owned());
+            }
+            Screen::Model
+            | Screen::Question
+            | Screen::NetworkApproval
+            | Screen::SubagentSession
+            | Screen::Rewind
+            | Screen::Resume
+            | Screen::Tasks
+            | Screen::Mcp
+            | Screen::Status => {
                 self.screen = Screen::Session;
                 self.composer.clear();
             }
@@ -962,7 +1141,20 @@ impl SessionEngine {
                     self.run_slash_command(entry.cmd);
                 }
             }
-            Screen::Welcome | Screen::Session => {
+            Screen::SubagentSession => {
+                let prompt = self.composer.text.trim().to_owned();
+                if prompt.is_empty() {
+                    return;
+                }
+                if prompt.starts_with('/') {
+                    self.run_slash_command(&prompt);
+                    return;
+                }
+                self.composer.clear();
+                self.runtime.subagent_notes.push(prompt.clone());
+                self.toast = Some(format!("Steered live: {prompt}"));
+            }
+            Screen::Welcome | Screen::Session | Screen::Tasks => {
                 let prompt = self.composer.text.trim().to_owned();
                 if prompt.is_empty() {
                     return;
@@ -982,6 +1174,7 @@ impl SessionEngine {
                     self.start_prompt_turn(prompt);
                 }
             }
+            _ => {}
         }
     }
 
@@ -1009,6 +1202,15 @@ impl SessionEngine {
                 self.selected = 0;
             }
             "/approve" => self.switch_screen(Screen::Approval),
+            "/model" => self.switch_screen(Screen::Model),
+            "/ask" | "/question" => self.switch_screen(Screen::Question),
+            "/network" => self.switch_screen(Screen::NetworkApproval),
+            "/subagent" => self.switch_screen(Screen::SubagentSession),
+            "/rewind" => self.switch_screen(Screen::Rewind),
+            "/resume" | "/sessions" => self.switch_screen(Screen::Resume),
+            "/tasks" => self.switch_screen(Screen::Tasks),
+            "/mcp" => self.switch_screen(Screen::Mcp),
+            "/status" => self.switch_screen(Screen::Status),
             "/clear" => {
                 let mut fresh = Turn {
                     prompt: "Wire Esc cancellation in the TUI composer so an active nrun turn stops cleanly without dropping queued input, then run ./x test.".to_owned(),
@@ -1050,52 +1252,7 @@ parser.push_str(chunk, &mut sink)?;\n\
     )
 }
 
-pub(crate) fn bokstav_markdown_theme() -> InkTheme {
-    InkTheme {
-        text_fg: Some(Cow::Borrowed(SOFT)),
-        surface_bg: Some(Cow::Borrowed(GROUND)),
-        headings: [
-            Some(Cow::Borrowed(ACCENT)),
-            Some(Cow::Borrowed(ACTION)),
-            Some(Cow::Borrowed(CYAN)),
-            Some(Cow::Borrowed(OK)),
-            Some(Cow::Borrowed(SOFT)),
-            Some(Cow::Borrowed(DIM)),
-        ],
-        inline_code_fg: Some(Cow::Borrowed(CYAN)),
-        inline_code_bg: None,
-        code_block_fg: Some(Cow::Borrowed(CODE_FG)),
-        code_block_bg: Some(Cow::Borrowed(CODE_BG)),
-        code_block_header_bg: Some(Cow::Borrowed(CODE_CHROME)),
-        code_block_border: Some(Cow::Borrowed(BORDER_STRONG)),
-        code_block_label: Some(Cow::Borrowed(CODE_LABEL)),
-        syntax_keyword: Some(Cow::Borrowed(SYNTAX_KW)),
-        syntax_function: Some(Cow::Borrowed(SYNTAX_FN)),
-        syntax_type: Some(Cow::Borrowed(SYNTAX_TYPE)),
-        syntax_string: Some(Cow::Borrowed(SYNTAX_STR)),
-        syntax_comment: Some(Cow::Borrowed(SYNTAX_COMMENT)),
-        syntax_constant: Some(Cow::Borrowed(SYNTAX_CONST)),
-        syntax_attribute: Some(Cow::Borrowed(SYNTAX_ATTR)),
-        syntax_escape: Some(Cow::Borrowed(SYNTAX_ATTR)),
-        syntax_label: Some(Cow::Borrowed(SYNTAX_KW)),
-        link_fg: Some(Cow::Borrowed(CYAN)),
-        link_url: Some(Cow::Borrowed(SUBTLE)),
-        blockquote_bar: Some(Cow::Borrowed(BORDER_STRONG)),
-        blockquote_fg: Some(Cow::Borrowed(DIM)),
-        mark_fg: Some(Cow::Borrowed(GROUND)),
-        mark_bg: Some(Cow::Borrowed(WARN)),
-        alert_note: Some(Cow::Borrowed(ACTION)),
-        alert_tip: Some(Cow::Borrowed(OK)),
-        alert_important: Some(Cow::Borrowed(SYNTAX_CONST)),
-        alert_warning: Some(Cow::Borrowed(WARN)),
-        alert_caution: Some(Cow::Borrowed(ACCENT)),
-        table_border: Some(Cow::Borrowed(BORDER)),
-        list_bullet: Some(Cow::Borrowed(CYAN)),
-        task_checked: Some(Cow::Borrowed(OK)),
-        task_unchecked: Some(Cow::Borrowed(SUBTLE)),
-        thematic_break: Some(Cow::Borrowed(BORDER)),
-    }
-}
+pub(crate) use crate::views::bokstav_markdown_theme;
 
 pub(crate) fn initial_screen() -> Screen {
     std::env::args()
@@ -1107,14 +1264,25 @@ pub(crate) fn initial_screen() -> Screen {
 
 pub(crate) fn filtered_commands(query: &str) -> Vec<SlashCommand> {
     let needle = query.trim_start_matches('/');
-    let matches: Vec<_> = COMMANDS
+    if needle.is_empty() {
+        return COMMANDS.to_vec();
+    }
+    let prefix: Vec<_> = COMMANDS
         .iter()
         .copied()
-        .filter(|entry| needle.is_empty() || entry.cmd[1..].contains(needle))
+        .filter(|entry| entry.cmd[1..].starts_with(needle))
         .collect();
-    if matches.is_empty() {
+    if !prefix.is_empty() {
+        return prefix;
+    }
+    let contains: Vec<_> = COMMANDS
+        .iter()
+        .copied()
+        .filter(|entry| entry.cmd[1..].contains(needle))
+        .collect();
+    if contains.is_empty() {
         COMMANDS.to_vec()
     } else {
-        matches
+        contains
     }
 }

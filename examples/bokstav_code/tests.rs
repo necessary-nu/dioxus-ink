@@ -79,6 +79,16 @@ fn screen_mode_theme_and_command_helpers() {
     assert_eq!(Screen::from_arg("approval"), Some(Screen::Approval));
     assert_eq!(Screen::from_arg("4"), Some(Screen::Palette));
     assert_eq!(Screen::from_arg("palette"), Some(Screen::Palette));
+    assert_eq!(Screen::from_arg("5"), Some(Screen::Model));
+    assert_eq!(Screen::from_arg("model"), Some(Screen::Model));
+    assert_eq!(Screen::from_arg("ask"), Some(Screen::Question));
+    assert_eq!(Screen::from_arg("network"), Some(Screen::NetworkApproval));
+    assert_eq!(Screen::from_arg("subagent"), Some(Screen::SubagentSession));
+    assert_eq!(Screen::from_arg("rewind"), Some(Screen::Rewind));
+    assert_eq!(Screen::from_arg("resume"), Some(Screen::Resume));
+    assert_eq!(Screen::from_arg("tasks"), Some(Screen::Tasks));
+    assert_eq!(Screen::from_arg("mcp"), Some(Screen::Mcp));
+    assert_eq!(Screen::from_arg("status"), Some(Screen::Status));
     assert_eq!(Screen::from_arg("other"), None);
 
     assert_eq!(Mode::Plan.next(), Mode::AcceptEdits);
@@ -789,5 +799,352 @@ fn demo_emits_mathml_and_image_sixel_and_kitty() -> io::Result<()> {
             );
         }
     }
+    Ok(())
+}
+
+#[test]
+fn runtime_screens_slash_commands_and_interactions() -> io::Result<()> {
+    let mut view = mount_view(136, 38)?;
+
+    view.input(Input::Key(Key::press(KeyCode::Function(5))))?;
+    assert!(view.frame.plain().contains("Model & Provider"));
+    assert!(view.frame.plain().contains("Claude Opus 4.6"));
+    view.input(Input::Key(Key::press(KeyCode::Tab)))?;
+    assert!(view.frame.plain().contains("GPT-5.3 Codex"));
+    view.input(Input::Key(Key::press(KeyCode::Right)))?;
+    assert!(view.frame.plain().contains("[max]"));
+    view.input(Input::Key(Key::press(KeyCode::Enter)))?;
+    assert!(view.frame.plain().contains("gpt-5.3-codex"));
+
+    view.input(Input::Key(Key::press(KeyCode::Function(6))))?;
+    assert!(view.frame.plain().contains("Which rewind options"));
+    view.input(Input::Key(Key::press(KeyCode::Char(' '))))?;
+    view.input(Input::Key(Key::press(KeyCode::Enter)))?;
+    assert!(view.frame.plain().contains("2. Snapshot timing"));
+    view.input(Input::Key(Key::press(KeyCode::Enter)))?;
+    assert!(view.frame.plain().contains("Submitted answers"));
+
+    view.input(Input::Key(Key::press(KeyCode::Function(7))))?;
+    assert!(view.frame.plain().contains("api.github.com:443"));
+    assert!(view.frame.plain().contains("high risk"));
+    view.input(Input::Key(Key::press(KeyCode::Char('e'))))?;
+    assert!(view.frame.plain().contains("write_to_repo: true"));
+    view.input(Input::Key(Key::press(KeyCode::Char('2'))))?;
+    view.input(Input::Key(Key::press(KeyCode::Enter)))?;
+    assert!(view.frame.plain().contains("Allowed api.github.com:443"));
+
+    view.input(Input::Key(Key::press(KeyCode::Function(8))))?;
+    assert!(view.frame.plain().contains("Context compacted"));
+    assert!(view.frame.plain().contains("test-runner"));
+    view.input(Input::Key(ctrl_key('t')))?;
+    assert!(!view.frame.plain().contains("Check ACP auth error code"));
+    type_text(&mut view, "check oauth retry")?;
+    view.input(Input::Key(Key::press(KeyCode::Enter)))?;
+    assert!(
+        view.frame
+            .plain()
+            .contains("Steered live: check oauth retry")
+    );
+    view.input(Input::Key(Key::press(KeyCode::Escape)))?;
+    assert!(view.frame.plain().contains("Stopped subagent"));
+
+    view.input(Input::Key(Key::press(KeyCode::Function(9))))?;
+    assert!(view.frame.plain().contains("Changes that will be reverted"));
+    view.input(Input::Key(Key::press(KeyCode::Tab)))?;
+    assert!(view.frame.plain().contains("● Files only"));
+    view.input(Input::Key(Key::press(KeyCode::Enter)))?;
+    assert!(view.frame.plain().contains("Rewound (Files only)"));
+
+    view.input(Input::Key(Key::press(KeyCode::Function(10))))?;
+    assert!(view.frame.plain().contains("ACTIVE SESSIONS"));
+    assert!(
+        view.frame
+            .plain()
+            .contains("Handle expired ACP auth tokens")
+    );
+    view.input(Input::Key(ctrl_key('r')))?;
+    assert!(view.frame.plain().contains("Reconnected session"));
+
+    view.input(Input::Key(Key::press(KeyCode::Function(11))))?;
+    assert!(view.frame.plain().contains("gleam test --watch"));
+    view.input(Input::Key(Key::press(KeyCode::Char('k'))))?;
+    assert!(view.frame.plain().contains("■ stopped"));
+    view.input(Input::Key(Key::press(KeyCode::Char('c'))))?;
+    assert!(view.frame.plain().contains("1 running"));
+
+    view.input(Input::Key(Key::press(KeyCode::Function(12))))?;
+    assert!(view.frame.plain().contains("Authentication required"));
+    view.input(Input::Key(Key::press(KeyCode::Enter)))?;
+    assert!(view.frame.plain().contains("3/4 connected"));
+
+    view.input(Input::Key(Key::press(KeyCode::Escape)))?;
+    type_text(&mut view, "/status")?;
+    view.input(Input::Key(Key::press(KeyCode::Enter)))?;
+    assert!(view.frame.plain().contains("ACTIVE PERMISSION RULES"));
+    view.input(Input::Key(Key::press(KeyCode::Char('b'))))?;
+    assert!(view.frame.plain().contains("$10.00"));
+    view.input(Input::Key(Key::press(KeyCode::Char('x'))))?;
+    assert!(!view.frame.plain().contains("./x fixtures"));
+
+    view.unmount()?;
+    Ok(())
+}
+
+#[test]
+fn runtime_provider_effort_and_budget_cycling() {
+    use crate::{
+        palette_window_start,
+        runtime_state::{Effort, Provider, RewindScope, RuntimeUiState},
+    };
+
+    assert_eq!(Provider::Claude.next(), Provider::Codex);
+    assert_eq!(Provider::Codex.next(), Provider::Antigravity);
+    assert_eq!(Provider::Antigravity.next(), Provider::Claude);
+    assert_eq!(Provider::Claude.label(), "Claude");
+    assert_eq!(Provider::Codex.label(), "Codex");
+    assert_eq!(Provider::Antigravity.label(), "Antigravity");
+    for prov in Provider::ALL {
+        assert_eq!(prov.models().len(), 3);
+        assert_eq!(prov.capabilities().len(), 4);
+    }
+
+    assert_eq!(Effort::Low.step(-1), Effort::Low);
+    assert_eq!(Effort::Low.step(1), Effort::Medium);
+    assert_eq!(Effort::Medium.step(1), Effort::High);
+    assert_eq!(Effort::High.step(1), Effort::Max);
+    assert_eq!(Effort::Max.step(1), Effort::Max);
+    assert_eq!(Effort::Max.label(), "max");
+
+    assert_eq!(RewindScope::FilesAndChat.next(), RewindScope::FilesOnly);
+    assert_eq!(RewindScope::FilesOnly.next(), RewindScope::ChatOnly);
+    assert_eq!(RewindScope::ChatOnly.next(), RewindScope::FilesAndChat);
+    assert_eq!(RewindScope::ChatOnly.label(), "Conversation only");
+
+    let mut state = RuntimeUiState::default();
+    assert_eq!(state.active_model_id(), "claude-opus-4-6");
+    state.cycle_budget();
+    assert!((state.budget_cap_usd - 10.0).abs() < f64::EPSILON);
+    state.cycle_budget();
+    assert!((state.budget_cap_usd - 20.0).abs() < f64::EPSILON);
+    state.cycle_budget();
+    assert!((state.budget_cap_usd - 2.0).abs() < f64::EPSILON);
+    state.cycle_budget();
+    assert!((state.budget_cap_usd - 5.0).abs() < f64::EPSILON);
+
+    assert_eq!(palette_window_start(0, 13, 5), 0);
+    assert_eq!(palette_window_start(6, 13, 5), 4);
+    assert_eq!(palette_window_start(12, 13, 5), 8);
+    assert_eq!(palette_window_start(2, 3, 5), 0);
+}
+
+#[test]
+fn runtime_model_question_network_and_rewind_keys() {
+    use crate::runtime_state::{Effort, Provider, RewindScope, RuntimeUiState};
+
+    let mut state = RuntimeUiState::default();
+    state.handle_model_key(&Key::press(KeyCode::Char('2')));
+    assert_eq!(state.active_model_id(), "claude-sonnet-4-6");
+    state.handle_model_key(&Key::press(KeyCode::Up));
+    assert_eq!(state.active_model_id(), "claude-opus-4-6");
+    state.handle_model_key(&Key::press(KeyCode::Down));
+    assert_eq!(state.active_model_id(), "claude-sonnet-4-6");
+    state.handle_model_key(&Key::press(KeyCode::Left));
+    assert_eq!(state.effort, Effort::Medium);
+    state.handle_model_key(&Key::press(KeyCode::Char('b')));
+    assert!((state.budget_cap_usd - 10.0).abs() < f64::EPSILON);
+    state.handle_model_key(&Key::press(KeyCode::Tab));
+    assert_eq!(state.provider, Provider::Codex);
+    let msg = state
+        .handle_model_key(&Key::press(KeyCode::Enter))
+        .expect("apply model");
+    assert!(msg.contains("gpt-5.3-codex"));
+
+    state.handle_question_key(&Key::press(KeyCode::Down));
+    state.handle_question_key(&Key::press(KeyCode::Char(' ')));
+    assert!(!state.q1_checked[1]);
+    state.handle_question_key(&Key::press(KeyCode::Right));
+    assert_eq!(state.question_step, 1);
+    state.handle_question_key(&Key::press(KeyCode::Down));
+    state.handle_question_key(&Key::press(KeyCode::Char(' ')));
+    assert_eq!(state.q2_choice, 1);
+    state.handle_question_key(&Key::press(KeyCode::Left));
+    assert_eq!(state.question_step, 0);
+    assert!(
+        state
+            .handle_question_key(&Key::press(KeyCode::Enter))
+            .is_none()
+    );
+    let done = state
+        .handle_question_key(&Key::press(KeyCode::Enter))
+        .expect("submit answers");
+    assert!(done.contains("1 rewind options"));
+
+    state.handle_network_key(&Key::press(KeyCode::Char('3')));
+    let denied = state
+        .handle_network_key(&Key::press(KeyCode::Enter))
+        .expect("deny");
+    assert!(denied.contains("Denied"));
+    state.handle_network_key(&Key::press(KeyCode::Char('1')));
+    state.handle_network_key(&Key::press(KeyCode::Char('e')));
+    let allowed = state
+        .handle_network_key(&Key::press(KeyCode::Enter))
+        .expect("allow once");
+    assert!(allowed.contains("write_to_repo: true"));
+
+    state.handle_rewind_key(&Key::press(KeyCode::Char('4')));
+    assert_eq!(state.rewind_selected, 3);
+    state.handle_rewind_key(&Key::press(KeyCode::Up));
+    assert_eq!(state.rewind_selected, 2);
+    state.handle_rewind_key(&Key::press(KeyCode::Tab));
+    assert_eq!(state.rewind_scope, RewindScope::FilesOnly);
+    let rw = state
+        .handle_rewind_key(&Key::press(KeyCode::Enter))
+        .expect("rewind");
+    assert!(rw.contains("3e09bc7"));
+}
+
+#[test]
+fn runtime_resume_tasks_mcp_and_policy_keys() {
+    use crate::runtime_state::{McpState, RuntimeUiState, TaskStatus};
+
+    let mut state = RuntimeUiState::default();
+    assert_eq!(state.filtered_saved_sessions().len(), 2);
+    state.handle_resume_key(&Key::press(KeyCode::Char('z')));
+    state.handle_resume_key(&Key::press(KeyCode::Char('z')));
+    assert_eq!(state.filtered_saved_sessions().len(), 4);
+    for _ in 0..6 {
+        state.handle_resume_key(&Key::press(KeyCode::Backspace));
+    }
+    assert!(state.resume_query.is_empty());
+    let fork = state
+        .handle_resume_key(&ctrl_key('f'))
+        .expect("fork session");
+    assert!(fork.contains("Forked session"));
+    let rec = state
+        .handle_resume_key(&Key::press(KeyCode::Char('r')))
+        .expect("reconnect");
+    assert!(rec.contains("Reconnected"));
+    let res = state
+        .handle_resume_key(&Key::press(KeyCode::Enter))
+        .expect("resume");
+    assert!(res.contains("Resumed"));
+
+    assert_eq!(state.running_task_count(), 2);
+    state.handle_tasks_key(&Key::press(KeyCode::Down));
+    assert_eq!(state.task_selected, 1);
+    let stopped = state
+        .handle_tasks_key(&Key::press(KeyCode::Char('k')))
+        .expect("stop");
+    assert!(stopped.contains("parity-audit"));
+    assert_eq!(state.tasks[1].status, TaskStatus::Stopped);
+    let cleared = state
+        .handle_tasks_key(&Key::press(KeyCode::Char('c')))
+        .expect("clear");
+    assert!(cleared.contains("Cleared 3"));
+    assert_eq!(state.tasks.len(), 1);
+
+    assert_eq!(state.connected_mcp_count(), 2);
+    state.handle_mcp_key(&Key::press(KeyCode::Char('r')));
+    assert_eq!(state.mcp_servers[2].state, McpState::Connected);
+    state.handle_mcp_key(&Key::press(KeyCode::Char(' ')));
+    assert_eq!(state.mcp_servers[2].state, McpState::Disabled);
+    state.handle_mcp_key(&Key::press(KeyCode::Char(' ')));
+    assert_eq!(state.mcp_servers[2].state, McpState::Connected);
+    state.handle_mcp_key(&Key::press(KeyCode::Char('3')));
+    let dis = state
+        .handle_mcp_key(&Key::press(KeyCode::Enter))
+        .expect("disable via action");
+    assert!(dis.contains("Disabled doop"));
+
+    state.rule_selected = 0;
+    let locked = state
+        .handle_status_key(&Key::press(KeyCode::Char('x')))
+        .expect("locked rule");
+    assert!(locked.contains("Locked safety rule"));
+    state.handle_status_key(&Key::press(KeyCode::Down));
+    state.handle_status_key(&Key::press(KeyCode::Down));
+    let revoked = state
+        .handle_status_key(&Key::press(KeyCode::Char('x')))
+        .expect("revoke");
+    assert!(revoked.contains("./x fixtures"));
+}
+
+#[test]
+fn runtime_slash_palette_and_wheel_navigation() -> io::Result<()> {
+    let mut view = mount_view(136, 38)?;
+
+    for (query, expected) in [
+        ("/mo", "Model & Provider"),
+        ("/as", "Which rewind options"),
+        ("/ne", "api.github.com:443"),
+        ("/rew", "Changes that will be reverted"),
+        ("/res", "ACTIVE SESSIONS"),
+        ("/ta", "gleam test --watch"),
+        ("/mc", "MCP Servers"),
+        ("/st", "ACTIVE PERMISSION RULES"),
+        ("/su", "Context compacted"),
+    ] {
+        type_text(&mut view, query)?;
+        view.input(Input::Key(Key::press(KeyCode::Enter)))?;
+        let plain = view.frame.plain();
+        assert!(
+            plain.contains(expected),
+            "expected {expected:?} after {query:?}:\n{plain}"
+        );
+        view.input(Input::Key(Key::press(KeyCode::Escape)))?;
+        if query == "/su" {
+            view.input(Input::Key(Key::press(KeyCode::Escape)))?;
+        }
+    }
+
+    // Wheel scrolling moves selection across runtime screens.
+    view.input(Input::Key(Key::press(KeyCode::Function(5))))?;
+    view.input(Input::Mouse(Mouse::scroll_down(20, 20)))?;
+    assert!(view.frame.plain().contains("❯ 2. Claude Sonnet 4.6"));
+    view.input(Input::Mouse(Mouse::scroll_up(20, 20)))?;
+    assert!(view.frame.plain().contains("❯ 1. Claude Opus 4.6"));
+
+    view.input(Input::Key(Key::press(KeyCode::Function(9))))?;
+    view.input(Input::Mouse(Mouse::scroll_down(20, 20)))?;
+    assert!(view.frame.plain().contains("git snapshot 3e09bc7"));
+
+    view.input(Input::Key(Key::press(KeyCode::Function(11))))?;
+    view.input(Input::Mouse(Mouse::scroll_down(20, 20)))?;
+    assert!(view.frame.plain().contains("Scanning ACP & Codex"));
+
+    view.input(Input::Key(Key::press(KeyCode::Function(12))))?;
+    view.input(Input::Mouse(Mouse::scroll_up(20, 20)))?;
+    assert!(view.frame.plain().contains("linear · Connected"));
+
+    // Subagent progress animates cleanly on animation ticks.
+    view.input(Input::Key(Key::press(KeyCode::Function(8))))?;
+    for step in 1..=80u64 {
+        view.tick(Duration::from_millis(step * 45))?;
+    }
+    assert!(view.frame.plain().contains("51/51 passed"));
+
+    // Follow-up prompt from /tasks transitions cleanly to Session.
+    view.input(Input::Key(Key::press(KeyCode::Function(11))))?;
+    type_text(&mut view, "run build status")?;
+    view.input(Input::Key(Key::press(KeyCode::Enter)))?;
+    assert!(view.frame.plain().contains("run build status"));
+
+    // Wheel scrolling on /status moves between permission rules.
+    type_text(&mut view, "/status")?;
+    view.input(Input::Key(Key::press(KeyCode::Enter)))?;
+    view.input(Input::Mouse(Mouse::scroll_down(20, 20)))?;
+    assert!(
+        view.frame
+            .plain()
+            .contains("❯ Allow   session    gleam test")
+    );
+    view.input(Input::Mouse(Mouse::scroll_up(20, 20)))?;
+    assert!(
+        view.frame
+            .plain()
+            .contains("❯ Allow   session    ./x fixtures")
+    );
+
+    view.unmount()?;
     Ok(())
 }

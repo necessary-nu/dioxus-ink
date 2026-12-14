@@ -1,15 +1,66 @@
 use crate::{
-    ACCENT, ACCENT_TINT, ACTION, ACTION_TINT, BORDER, BORDER_STRONG, CODE_CHROME, CODE_LABEL, CYAN,
-    DIFF_ADD_BG, DIFF_DEL_BG, DIM, GROUND, INK, OK, PANEL, SOFT, SUBTLE, SURFACE, SYNTAX_FN, WARN,
+    ACCENT, ACCENT_TINT, ACTION, ACTION_TINT, BORDER, BORDER_STRONG, CODE_BG, CODE_CHROME, CODE_FG,
+    CODE_LABEL, CYAN, DIFF_ADD_BG, DIFF_DEL_BG, DIM, GROUND, INK, OK, PANEL, SOFT, SUBTLE, SURFACE,
+    SYNTAX_ATTR, SYNTAX_COMMENT, SYNTAX_CONST, SYNTAX_FN, SYNTAX_KW, SYNTAX_STR, SYNTAX_TYPE, WARN,
     WARN_BG,
     engine::{
-        APPROVAL_CHOICES, CODE_PREVIEW_LINES, Mode, StreamBlock, bokstav_markdown_theme,
-        code_block_key, preview_code_literal,
+        APPROVAL_CHOICES, CODE_PREVIEW_LINES, Mode, StreamBlock, code_block_key,
+        preview_code_literal,
     },
 };
 use dioxus_ink::prelude::*;
-use markdawn::{Highlighter, InkOptions, InkRenderer, Node, SourceSpan};
-use std::collections::{BTreeMap, BTreeSet};
+use markdawn::{Highlighter, InkOptions, InkRenderer, InkTheme, Node, SourceSpan};
+use std::{
+    borrow::Cow,
+    collections::{BTreeMap, BTreeSet},
+};
+
+pub(crate) fn bokstav_markdown_theme() -> InkTheme {
+    InkTheme {
+        text_fg: Some(Cow::Borrowed(SOFT)),
+        surface_bg: Some(Cow::Borrowed(GROUND)),
+        headings: [
+            Some(Cow::Borrowed(ACCENT)),
+            Some(Cow::Borrowed(ACTION)),
+            Some(Cow::Borrowed(CYAN)),
+            Some(Cow::Borrowed(OK)),
+            Some(Cow::Borrowed(SOFT)),
+            Some(Cow::Borrowed(DIM)),
+        ],
+        inline_code_fg: Some(Cow::Borrowed(CYAN)),
+        inline_code_bg: None,
+        code_block_fg: Some(Cow::Borrowed(CODE_FG)),
+        code_block_bg: Some(Cow::Borrowed(CODE_BG)),
+        code_block_header_bg: Some(Cow::Borrowed(CODE_CHROME)),
+        code_block_border: Some(Cow::Borrowed(BORDER_STRONG)),
+        code_block_label: Some(Cow::Borrowed(CODE_LABEL)),
+        syntax_keyword: Some(Cow::Borrowed(SYNTAX_KW)),
+        syntax_function: Some(Cow::Borrowed(SYNTAX_FN)),
+        syntax_type: Some(Cow::Borrowed(SYNTAX_TYPE)),
+        syntax_string: Some(Cow::Borrowed(SYNTAX_STR)),
+        syntax_comment: Some(Cow::Borrowed(SYNTAX_COMMENT)),
+        syntax_constant: Some(Cow::Borrowed(SYNTAX_CONST)),
+        syntax_attribute: Some(Cow::Borrowed(SYNTAX_ATTR)),
+        syntax_escape: Some(Cow::Borrowed(SYNTAX_ATTR)),
+        syntax_label: Some(Cow::Borrowed(SYNTAX_KW)),
+        link_fg: Some(Cow::Borrowed(CYAN)),
+        link_url: Some(Cow::Borrowed(SUBTLE)),
+        blockquote_bar: Some(Cow::Borrowed(BORDER_STRONG)),
+        blockquote_fg: Some(Cow::Borrowed(DIM)),
+        mark_fg: Some(Cow::Borrowed(GROUND)),
+        mark_bg: Some(Cow::Borrowed(WARN)),
+        alert_note: Some(Cow::Borrowed(ACTION)),
+        alert_tip: Some(Cow::Borrowed(OK)),
+        alert_important: Some(Cow::Borrowed(SYNTAX_CONST)),
+        alert_warning: Some(Cow::Borrowed(WARN)),
+        alert_caution: Some(Cow::Borrowed(ACCENT)),
+        table_border: Some(Cow::Borrowed(BORDER)),
+        list_bullet: Some(Cow::Borrowed(CYAN)),
+        task_checked: Some(Cow::Borrowed(OK)),
+        task_unchecked: Some(Cow::Borrowed(SUBTLE)),
+        thematic_break: Some(Cow::Borrowed(BORDER)),
+    }
+}
 
 #[derive(Clone, PartialEq)]
 pub(crate) struct CodeBlockTarget {
@@ -280,6 +331,7 @@ pub(crate) fn Composer(
 #[component]
 pub(crate) fn FooterBar(
     mode: Mode,
+    model: &'static str,
     context: String,
     hints: &'static str,
     mode_ref: BoxRef,
@@ -291,7 +343,7 @@ pub(crate) fn FooterBar(
                 Chip { label, fg, bg }
             }
             row { flex_shrink: 0,
-                text { color: SOFT, " claude-opus-4-6 · markdawn" }
+                text { color: SOFT, " {model} · markdawn" }
                 text { color: SUBTLE, " · " }
                 text { color: DIM, "{context}" }
             }
