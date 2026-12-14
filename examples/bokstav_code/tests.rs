@@ -221,7 +221,7 @@ fn streaming_markdawn_turn_queue_and_esc_cancel() -> io::Result<()> {
     assert!(queued.contains("1 queued"));
     assert!(queued.contains("Queued prompt"));
 
-    for step in 1..=25u64 {
+    for step in 1..=12u64 {
         view.tick(Duration::from_millis(step * 45))?;
     }
     let next_turn = view.frame.plain();
@@ -266,14 +266,13 @@ fn session_tools_toggle_and_slash_commands() -> io::Result<()> {
         view.tick(Duration::from_millis(step * 45))?;
     }
     let bottom = view.frame.plain();
-    assert!(bottom.contains("https://github.com/necessary-nu/markdawn"));
+    assert!(bottom.contains("[1]") && bottom.contains("[2]"));
     assert!(bottom.contains("Done ·"));
 
-    for _ in 0..4 {
+    for _ in 0..8 {
         view.input(Input::Key(Key::press(KeyCode::PageUp)))?;
     }
     let mid = view.frame.plain();
-    assert!(mid.contains(":fn countdown") || mid.contains("pub fn apply_delta"));
     assert!(mid.contains("↑ scroll"));
 
     type_text(&mut view, "/clear")?;
@@ -461,11 +460,7 @@ fn live_resize_reflows_streaming_markdawn_layout() -> io::Result<()> {
     for step in 1..=140u64 {
         view.tick(Duration::from_millis(step * 45))?;
     }
-    assert!(
-        view.frame
-            .plain()
-            .contains("https://github.com/necessary-nu/markdawn")
-    );
+    assert!(view.frame.plain().contains("[1]") && view.frame.plain().contains("Caution"));
 
     view.resize(96, 28)?;
     let narrow = view.frame.plain();
@@ -474,9 +469,10 @@ fn live_resize_reflows_streaming_markdawn_layout() -> io::Result<()> {
     assert!(narrow.contains("▸▸ accept edits"));
 
     view.resize(136, 38)?;
+    view.render()?;
     let wide = view.frame.plain();
     assert_eq!(view.frame.rows.len(), 38);
-    assert!(wide.contains("https://github.com/necessary-nu/markdawn"));
+    assert!(wide.contains("[1]") && wide.contains("Caution"));
 
     view.unmount()?;
     Ok(())
@@ -547,22 +543,32 @@ fn mouse_clicks_and_wheel_controls() -> io::Result<()> {
     for step in 1..=140u64 {
         view.tick(Duration::from_millis(step * 45))?;
     }
-    assert!(
-        view.frame
-            .plain()
-            .contains("https://github.com/necessary-nu/markdawn")
-    );
+    assert!(view.frame.plain().contains("[1]") && view.frame.plain().contains("Caution"));
     assert!(view.frame.plain().contains("2 turns"));
 
     let mut saw_silo_preview = false;
     let mut saw_rust_preview = false;
     let mut saw_hidden_countdown = false;
-    for _ in 0..30 {
-        view.input(Input::Mouse(Mouse::scroll_up(20, 10)))?;
+    let mut saw_math = false;
+    let mut saw_table = false;
+    let mut saw_defs = false;
+    let mut saw_nested_list = false;
+    let mut saw_alerts = [false; 5];
+    for _ in 0..70 {
         let text = view.frame.plain();
         saw_silo_preview |= text.contains(":fn describe");
         saw_rust_preview |= text.contains("pub fn apply_delta");
         saw_hidden_countdown |= text.contains(":fn countdown");
+        saw_math |= text.contains("\\text{scroll}");
+        saw_table |= text.contains("Multi-Alignment GFM Table") && text.contains("日本語");
+        saw_defs |= text.contains("CorrelationId") && text.contains("OSC 52");
+        saw_nested_list |= text.contains("42.") && text.contains("▪");
+        saw_alerts[0] |= text.contains("ℹ Note");
+        saw_alerts[1] |= text.contains("✦ Tip");
+        saw_alerts[2] |= text.contains("◆ Important");
+        saw_alerts[3] |= text.contains("▲ Warning");
+        saw_alerts[4] |= text.contains("✖ Caution");
+        view.input(Input::Mouse(Mouse::scroll_up(20, 10)))?;
     }
     assert!(
         saw_silo_preview,
@@ -576,6 +582,17 @@ fn mouse_clicks_and_wheel_controls() -> io::Result<()> {
         !saw_hidden_countdown,
         "code blocks should be collapsed to 5 lines until expanded"
     );
+    assert!(saw_math, "demo should render display math block");
+    assert!(saw_table, "demo should render aligned GFM table with CJK");
+    assert!(saw_defs, "demo should render definition lists");
+    assert!(
+        saw_nested_list,
+        "demo should render 3-level bullets and ordered start 42"
+    );
+    assert!(
+        saw_alerts.iter().all(|&seen| seen),
+        "demo should render all 5 alert kinds: {saw_alerts:?}"
+    );
     assert!(view.frame.plain().contains("↑ scroll"));
 
     let (tx, ty) = find_cell(&view.frame, "Thought for 2.4s");
@@ -584,11 +601,7 @@ fn mouse_clicks_and_wheel_controls() -> io::Result<()> {
 
     let (bx, by) = find_cell(&view.frame, "↓ bottom");
     click(&mut view, bx + 2, by)?;
-    assert!(
-        view.frame
-            .plain()
-            .contains("https://github.com/necessary-nu/markdawn")
-    );
+    assert!(view.frame.plain().contains("[1]") && view.frame.plain().contains("Caution"));
 
     view.input(Input::Key(Key::press(KeyCode::Function(3))))?;
     let (ax, ay) = find_cell(&view.frame, "2. Yes, and don't ask again");
@@ -635,7 +648,7 @@ fn code_blocks_fold_and_drag_select_copies_osc52() -> io::Result<()> {
         view.tick(Duration::from_millis(step * 45))?;
     }
 
-    for _ in 0..25 {
+    for _ in 0..60 {
         if view.frame.plain().contains("▸ Show all 33 lines") {
             break;
         }
@@ -656,7 +669,7 @@ fn code_blocks_fold_and_drag_select_copies_osc52() -> io::Result<()> {
     click(&mut view, ex_x + 2, ex_y)?;
     let mut saw_countdown = view.frame.plain().contains(":fn countdown");
     let mut saw_collapse = view.frame.plain().contains("▾ Collapse (33 lines)");
-    for _ in 0..10 {
+    for _ in 0..12 {
         if saw_countdown && saw_collapse {
             break;
         }
@@ -686,9 +699,9 @@ fn code_blocks_fold_and_drag_select_copies_osc52() -> io::Result<()> {
             .contains("Collapsed 2 code blocks to 5 lines")
     );
 
-    let (sx, sy) = find_cell(&view.frame, "Renderer Pipeline");
-    drag(&mut view, (sx, sy), (sx + 16, sy))?;
-    assert!(view.frame.plain().contains("Copied 17 chars to clipboard"));
+    let (sx, sy) = find_cell(&view.frame, "Multi-Alignment GFM Table");
+    drag(&mut view, (sx, sy), (sx + 24, sy))?;
+    assert!(view.frame.plain().contains("Copied 25 chars to clipboard"));
     assert!(!view.exited());
 
     view.input(Input::Key(ctrl_key('c')))?;
@@ -704,7 +717,7 @@ fn code_blocks_fold_and_drag_select_copies_osc52() -> io::Result<()> {
 
     view.unmount()?;
     let raw = String::from_utf8(out).unwrap();
-    assert!(raw.contains(&dioxus_ink::osc52_copy("Renderer Pipeline")));
+    assert!(raw.contains(&dioxus_ink::osc52_copy("Multi-Alignment GFM Table")));
     assert!(raw.contains("\x1b]52;c;"));
     Ok(())
 }

@@ -285,7 +285,7 @@ pub(crate) fn FooterBar(
 ) -> Element {
     let (label, fg, bg) = mode.badge();
     rsx! {
-        row { width: "100%", flex_shrink: 0, padding_x: 1,
+        row { width: "100%", flex_shrink: 0, padding_x: 1, gap: 2,
             row { box_ref: mode_ref, flex_shrink: 0,
                 Chip { label, fg, bg }
             }

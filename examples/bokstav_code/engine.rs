@@ -9,7 +9,7 @@ use std::{
     collections::{BTreeSet, VecDeque},
 };
 
-pub(crate) const CHUNK_BYTES: usize = 28;
+pub(crate) const CHUNK_BYTES: usize = 56;
 pub(crate) const CODE_PREVIEW_LINES: usize = 5;
 
 pub(crate) fn preview_code_literal(literal: &str, max_lines: usize) -> (String, usize, usize) {
@@ -43,11 +43,20 @@ Updated `SessionHandle::on_key` and `ComposerState::restore_draft` so pressing *
 ";
 
 pub(crate) const DEMO_STREAM_MD: &str = "\
-## Streaming `markdawn` — Rust, Silo & Live Scrolling
+# Markdawn × Dioxus-Ink — Hardcore Render Showcase
 
-Rendered natively by [markdawn](https://github.com/necessary-nu/markdawn) inside [dioxus-ink](https://github.com/necessary-nu/dioxus-ink) (source: https://github.com/necessary-nu/dioxus-ink). Every chunk streams through `Parser::push_str`, emits keyed `CorrelationId` deltas, and highlights with `ntreesitter`.
+## Typography, Inline Styles & Math
 
-### 1. Rust — Incremental Stream Delta & Hit-Testing
+Streaming live through [markdawn](https://github.com/necessary-nu/markdawn) into [dioxus-ink](https://github.com/necessary-nu/dioxus-ink)[^1] (bare autolink: https://github.com/necessary-nu/dioxus-ink ). Inline stress test: **bold**, *italic*, ***bold italic***, ~~deprecated~~, ==highlighted==, `inline_code()`, inline math $O(n \\log n)$ & $\\sum_{i=1}^{n} w_i \\le C$, image fallback ![frame graph](https://bokstav.dev/graph.png), and wide Unicode `日本語テスト` · `∀x ∈ ℝ: λx. x² → ∞`[^osc].\\
+Hard line break verified right here on a fresh terminal row.
+
+$$
+\\text{scroll}_{\\max} = \\max\\bigl(0,\\; H_{\\text{content}} - H_{\\text{viewport}}\\bigr), \\qquad \\Delta y \\in [-3, +3]
+$$
+
+---
+
+### 1. Collapsible Rust Source (23 lines · starts folded to 5)
 
 ```rust
 use dioxus_ink::prelude::*;
@@ -75,7 +84,7 @@ pub fn hit_test_scrolled(target: BoxRef, mouse: Mouse, scroll_y: usize) -> bool 
 }
 ```
 
-### 2. Silo — Stack Effects, Pattern Matching & Quotations
+### 2. Collapsible Silo Source (33 lines · starts folded to 5)
 
 ```silo
 # Stack-typed classification and algebraic effect loop in Silo
@@ -113,29 +122,88 @@ pub fn hit_test_scrolled(target: BoxRef, mouse: Mouse, scroll_y: usize) -> bool 
 5 add10 .call
 ```
 
-### 3. Renderer Pipeline Summary
+#### Short Snippet (≤ 5 lines · stays open, copy-only bar)
 
-| Stage | Crate | Primitive | Behavior |
-| :--- | :--- | :--- | :--- |
-| Stream | `markdawn` | `Parser::push_str` | Emits `Upsert` / `Delete` deltas |
-| Highlight | `ntreesitter` | `rust` + `silo` | Bokstav pastel `InkTheme` spans |
-| Layout | `dioxus-ink` | `taffy` flexbox | Reflows live on terminal resize |
-| Viewport | `dioxus-ink` | `content_offset_y` | Smooth wheel & PgUp/PgDn scroll |
-| Mouse | `dioxus-ink` | `use_mouse` | SGR 1006 clicks & wheel events |
+```rust
+let mut parser = Parser::<()>::builder().with_all().build();
+parser.push_str(chunk, &mut sink)?;
+```
 
-### 4. Interactive Checklist
+---
 
-- [x] Continuous scrollable transcript (wheel up/down, `PgUp`/`PgDn`)
-- [x] Live streaming `markdawn` blocks with auto-follow at bottom
-- [x] Harmonized Bokstav pastel syntax highlighting for Rust & Silo
-- [x] Clickable OSC 8 hyperlinks: [markdawn repo](https://github.com/necessary-nu/markdawn)
+### 3. Multi-Alignment GFM Table
+
+| Stage | Status | Primitive | Complexity | Latency |
+| :--- | :---: | :--- | :---: | ---: |
+| **Stream** | ==active== | `Parser::push_str` | $O(\\|\\Delta\\|)$ | `0.18ms` |
+| **Highlight** | ✓ live | `ntreesitter` (`rust` + `silo`) | $O(k)$ | `0.42ms` |
+| **Layout** | ✓ live | `taffy` flexbox (`日本語`) | $O(n)$ | `0.31ms` |
+| **Viewport** | ✓ live | `content_offset_y` | $O(1)$ | `0.04ms` |
+| ~~Legacy~~ | ✗ cut | ~~turn-swap scroll~~ | — | `0.00ms` |
+
+### 4. Nested Lists, Custom Ordered Start & Task Checklist
+
+- Level 1 bullet (`•`): **Streaming delta pipeline**
+  - Level 2 bullet (`◦`): Keyed `CorrelationId` reconciliation
+    - Level 3 bullet (`▪`): Patches only the ==provisional== tail block
+    - Level 3 bullet (`▪`): Preserves scroll offset & box metrics
+  - Level 2 bullet (`◦`): Native `dioxus-ink` cell grid diffing
+
+42. Custom-start ordered step (`42.`): Enable SGR 1006 mouse tracking
+43. Handle `Down` → `Drag` → `Up` selection & OSC 52 clipboard write
+44. Restore terminal modes atomically on `Ctrl+C` or `Drop`
+
+- [x] Continuous vertical transcript scroll (wheel & `PgUp`/`PgDn`)
+- [x] Collapsible 5-line code cards with one-click `copy` & `^E` toggle
+- [x] Drag-to-select highlight + OSC 52 copy: [markdawn](https://github.com/necessary-nu/markdawn)
 - [ ] Type a follow-up prompt below while scrolling or streaming
 
-> [!TIP]
-> Click `▸ Show all` (or press `^E`) to expand/collapse code blocks, drag anywhere to select & copy text, or scroll with wheel / `PgUp`/`PgDn`.
+---
+
+### 5. Deeply Nested Blockquotes & Definition Lists
+
+> Outer quote: terminal UIs don't need browser engines to render rich prose.
+>
+> > Second level: `markdawn` streams AST blocks incrementally so *every* frame stays responsive.
+> >
+> > > Third level: even **triple-nested** quotes with `inline code` and ==highlights== reflow cleanly on resize.
+
+CorrelationId
+: Stable block identity emitted by `markdawn::Parser::push_str` so provisional blocks patch in place instead of flickering.
+
+OSC 8
+: Terminal hyperlink escape (`ESC ] 8 ; ; uri ST`) enabling clickable URLs without polluting visible cell widths.
+
+OSC 52
+: Terminal clipboard write protocol (`ESC ] 52 ; c ; base64 BEL`) used by drag selection and code-block `copy`.
+
+---
+
+##### Heading 5 — Semantic Admonitions (Italic)
+
+###### Heading 6 — All Five GitHub Alert Variants (Dim Italic)
 
 > [!NOTE]
-> Bare GFM autolink URL: https://github.com/necessary-nu/markdawn — supported via OSC 8 terminal links.
+> Bare GFM autolink URL: https://github.com/necessary-nu/markdawn — clickable via OSC 8 in modern terminals.
+
+> [!TIP]
+> Click `▸ Show all` (or press `^E`) to fold/unfold code blocks, click `copy` for raw source, or drag anywhere to select & copy text.
+
+> [!IMPORTANT]
+> Streaming invariants enforced on every frame:
+>
+> - Zero raw 16-color ANSI escapes in themed output
+> - Wide CJK/emoji graphemes never split across cell clip boundaries
+
+> [!WARNING]
+> While SGR 1006 mouse capture is active, hold **Shift** (or **Option**) if you explicitly want native terminal selection instead of in-app selection.
+
+> [!CAUTION]
+> Untrusted URL schemes (such as `javascript:`) and embedded cursor-repositioning escapes are stripped before reaching the terminal.
+
+[^1]: Full streaming CommonMark + GFM + math + alerts + definition lists powered by [markdawn](https://github.com/necessary-nu/markdawn).
+
+[^osc]: OSC 8 hyperlinks and OSC 52 clipboard writes work natively in Ghostty, iTerm2, Kitty, WezTerm, Alacritty, and tmux.
 ";
 
 pub(crate) const APPROVAL_RESULT_MD: &str = "\

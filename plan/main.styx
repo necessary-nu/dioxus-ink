@@ -2240,4 +2240,33 @@ children (
             }
         )
     }
+
+    {
+        id bokstav-hardcore-demo
+        title "Showcase all markdawn features in hardcore bokstav_code demo"
+        kind @feat
+        sealed true
+        log (
+            {
+                at 2026-12-13T22:00:30.271228Z
+                author "brendan@necessary.nu"
+                kind @status
+                text "Todo → Doing (nplan start)"
+            }
+
+            {
+                at 2026-12-13T22:00:30.526911Z
+                author "brendan@necessary.nu"
+                kind @note
+                text "sealed — decomposition asserted complete (nplan seal)"
+            }
+
+            {
+                at 2026-12-14T00:11:46.815197Z
+                author "brendan@necessary.nu"
+                kind @status
+                text "Doing → Done (nplan complete)"
+            }
+        )
+    }
 )

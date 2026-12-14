@@ -322,7 +322,7 @@ pub(crate) fn BokstavCode() -> Element {
     let footer_hints = match active {
         Screen::Welcome => "Enter send · Shift+Tab mode · F1-F4 screens · ^C quit",
         Screen::Session if streaming => "Enter queue · Esc interrupt · Wheel/PgUp scroll",
-        Screen::Session => "Drag select · ^E expand code · Wheel/PgUp scroll · ^O details",
+        Screen::Session => "Drag select · ^E code · Wheel/PgUp · ^O tools",
         Screen::Approval => "1/2/3 choose · Enter confirm · Esc cancel · F1-F4",
         Screen::Palette => "↑/↓ select · Tab complete · Enter run · Esc close",
     };
