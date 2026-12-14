@@ -20,7 +20,7 @@ rustix = { version = "1", default-features = false, features = ["std", "termios"
 
 [dev-dependencies]
 dioxus-renderer-oracle = { git = "https://github.com/necessary-nu/dioxus", rev = "a7e08e3bb3baef67f42d3e75d06dfd3a486f3353" }
-markdawn = { git = "https://github.com/necessary-nu/markdawn", rev = "9554741c5ed2f2eef07c64257db22ed2c17f166f", default-features = false, features = ["dioxus-ink", "highlight"] }
+markdawn = { git = "https://github.com/necessary-nu/markdawn", rev = "1f0b8bba271cb7442050e0fbb7fb02f70210d3e6", default-features = false, features = ["dioxus-ink-graphics", "highlight"] }
 ntreesitter-catalog = { git = "https://github.com/necessary-nu/ntreesitter", rev = "4cb2eaffb2569b3f881fa95659cf2852c164520c", default-features = false, features = ["rust", "silo"] }
 
 [[example]]
@@ -39,3 +39,6 @@ unused_variables = "deny"
 name = "parity"
 path = "tests/parity/runner.rs"
 test = true
+
+[patch."https://github.com/necessary-nu/dioxus-ink"]
+dioxus-ink = { path = "." }

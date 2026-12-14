@@ -1,6 +1,10 @@
 use crate::selection::base64_encode;
 use dioxus_core::dioxus_vdom::{AttributeValue, IntoAttributeValue};
-use std::{collections::HashMap, env, sync::Arc};
+use std::{
+    collections::HashMap,
+    env,
+    sync::{Arc, Mutex, OnceLock},
+};
 
 pub(crate) const KITTY_CLEAR_ALL: &str = "\x1b_Ga=d,d=a,q=2\x1b\\";
 
@@ -288,6 +292,30 @@ fn push_rle(out: &mut String, ch: char, count: usize) {
     }
 }
 
+fn encoded_cache() -> &'static Mutex<HashMap<(u8, u64, u32, u32, usize, usize), String>> {
+    static CACHE: OnceLock<Mutex<HashMap<(u8, u64, u32, u32, usize, usize), String>>> =
+        OnceLock::new();
+    CACHE.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+fn cached_encode(key: (u8, u64, u32, u32, usize, usize), build: impl FnOnce() -> String) -> String {
+    if let Ok(guard) = encoded_cache().lock()
+        && let Some(hit) = guard.get(&key)
+    {
+        return hit.clone();
+    }
+    let out = build();
+    if let Ok(mut guard) = encoded_cache().lock() {
+        if guard.len() >= 128
+            && let Some(oldest) = guard.keys().next().copied()
+        {
+            guard.remove(&oldest);
+        }
+        guard.insert(key, out.clone());
+    }
+    out
+}
+
 /// Encode `image` (optionally cropped to `src_y..src_y + src_h`) as a Sixel DCS sequence.
 pub fn encode_sixel(image: &PixelImage, src_y: u32, src_h: u32) -> String {
     let w = image.width as usize;
@@ -296,6 +324,13 @@ pub fn encode_sixel(image: &PixelImage, src_y: u32, src_h: u32) -> String {
     if w == 0 || h == 0 {
         return String::new();
     }
+    cached_encode((1, image.id(), clamped_y, h as u32, 0, 0), || {
+        encode_sixel_uncached(image, clamped_y, h)
+    })
+}
+
+fn encode_sixel_uncached(image: &PixelImage, clamped_y: u32, h: usize) -> String {
+    let w = image.width as usize;
     let (pixels, palette) = build_sixel_pixels(image, clamped_y, h as u32);
     use std::fmt::Write;
     let mut out = String::with_capacity(w * h / 2 + 128);
@@ -384,26 +419,28 @@ pub fn encode_kitty(
     if w == 0 || h == 0 || cols == 0 || rows == 0 {
         return String::new();
     }
-    let start = (clamped_y as usize) * w * 4;
-    let end = start + h * w * 4;
-    let b64 = base64_encode(&image.rgba[start..end]);
-    let bytes = b64.as_bytes();
-    let total_chunks = bytes.len().div_ceil(4096).max(1);
-    use std::fmt::Write;
-    let mut out = String::with_capacity(b64.len() + total_chunks * 48);
-    for (idx, chunk) in bytes.chunks(4096).enumerate() {
-        let more = usize::from(idx + 1 < total_chunks);
-        let payload = std::str::from_utf8(chunk).unwrap_or_default();
-        if idx == 0 {
-            let _ = write!(
-                out,
-                "\x1b_Ga=T,f=32,s={w},v={h},c={cols},r={rows},C=1,q=2,m={more};{payload}\x1b\\"
-            );
-        } else {
-            let _ = write!(out, "\x1b_Gm={more};{payload}\x1b\\");
+    cached_encode((2, image.id(), clamped_y, h as u32, cols, rows), || {
+        let start = (clamped_y as usize) * w * 4;
+        let end = start + h * w * 4;
+        let b64 = base64_encode(&image.rgba[start..end]);
+        let bytes = b64.as_bytes();
+        let total_chunks = bytes.len().div_ceil(4096).max(1);
+        use std::fmt::Write;
+        let mut out = String::with_capacity(b64.len() + total_chunks * 48);
+        for (idx, chunk) in bytes.chunks(4096).enumerate() {
+            let more = usize::from(idx + 1 < total_chunks);
+            let payload = std::str::from_utf8(chunk).unwrap_or_default();
+            if idx == 0 {
+                let _ = write!(
+                    out,
+                    "\x1b_Ga=T,f=32,s={w},v={h},c={cols},r={rows},C=1,q=2,m={more};{payload}\x1b\\"
+                );
+            } else {
+                let _ = write!(out, "\x1b_Gm={more};{payload}\x1b\\");
+            }
         }
-    }
-    out
+        out
+    })
 }
 
 #[cfg(test)]

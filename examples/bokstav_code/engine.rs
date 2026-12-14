@@ -10,7 +10,7 @@ use std::{
     collections::{BTreeSet, VecDeque},
 };
 
-pub(crate) const CHUNK_BYTES: usize = 56;
+pub(crate) const CHUNK_BYTES: usize = 84;
 pub(crate) const CODE_PREVIEW_LINES: usize = 5;
 
 pub(crate) fn preview_code_literal(literal: &str, max_lines: usize) -> (String, usize, usize) {
@@ -52,8 +52,14 @@ Streaming live through [markdawn](https://github.com/necessary-nu/markdawn) into
 Hard line break verified right here on a fresh terminal row.
 
 $$
-\\text{scroll}_{\\max} = \\max\\bigl(0,\\; H_{\\text{content}} - H_{\\text{viewport}}\\bigr), \\qquad \\Delta y \\in [-3, +3]
+\\int_{-\\infty}^{\\infty} e^{-x^2}\\,dx = \\sqrt{\\pi}, \\qquad \\sum_{n=1}^{\\infty} \\frac{1}{n^2} = \\frac{\\pi^2}{6}
 $$
+
+$$
+H(p, q) = -\\sum_{x \\in \\mathcal{X}} p(x) \\log \\frac{q(x)}{p(x)}, \\qquad R(\\theta) = \\begin{pmatrix} \\cos\\theta & -\\sin\\theta \\\\ \\sin\\theta & \\cos\\theta \\end{pmatrix}
+$$
+
+![Bokstav frame latency curve](data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI1MjAiIGhlaWdodD0iMTI0IiB2aWV3Qm94PSIwIDAgNTIwIDEyNCI+PGRlZnM+PGxpbmVhckdyYWRpZW50IGlkPSJhIiB4MT0iMCIgeTE9IjAiIHgyPSIwIiB5Mj0iMSI+PHN0b3Agb2Zmc2V0PSIwJSIgc3RvcC1jb2xvcj0iI2YyYTdiOCIgc3RvcC1vcGFjaXR5PSIwLjM1Ii8+PHN0b3Agb2Zmc2V0PSIxMDAlIiBzdG9wLWNvbG9yPSIjYTZiOGY1IiBzdG9wLW9wYWNpdHk9IjAuMDIiLz48L2xpbmVhckdyYWRpZW50PjxsaW5lYXJHcmFkaWVudCBpZD0ibCIgeDE9IjAiIHkxPSIwIiB4Mj0iMSIgeTI9IjAiPjxzdG9wIG9mZnNldD0iMCUiIHN0b3AtY29sb3I9IiNmMmE3YjgiLz48c3RvcCBvZmZzZXQ9IjQ1JSIgc3RvcC1jb2xvcj0iI2Q0YjhmNyIvPjxzdG9wIG9mZnNldD0iODAlIiBzdG9wLWNvbG9yPSIjYTZiOGY1Ii8+PHN0b3Agb2Zmc2V0PSIxMDAlIiBzdG9wLWNvbG9yPSIjYThkZmMxIi8+PC9saW5lYXJHcmFkaWVudD48L2RlZnM+PHJlY3QgeD0iMSIgeT0iMSIgd2lkdGg9IjUxOCIgaGVpZ2h0PSIxMjIiIHJ4PSIxMCIgZmlsbD0iIzFjMWUzZCIgc3Ryb2tlPSIjMzAzMzVjIiBzdHJva2Utd2lkdGg9IjEuNSIvPjxnIHN0cm9rZT0iIzJhMmQ1NCIgc3Ryb2tlLXdpZHRoPSIxIj48bGluZSB4MT0iMjAiIHkxPSIzMCIgeDI9IjUwMCIgeTI9IjMwIi8+PGxpbmUgeDE9IjIwIiB5MT0iNjIiIHgyPSI1MDAiIHkyPSI2MiIvPjxsaW5lIHgxPSIyMCIgeTE9Ijk0IiB4Mj0iNTAwIiB5Mj0iOTQiLz48L2c+PHBhdGggZD0iTTI4IDkyQzgwIDg4IDEwOCA0MiAxNjAgNDhTMjQwIDI0IDI5NiAzNCAzODYgMTggNDQwIDI2IDQ4MiAyMiA0OTYgMjBWMTA0SDI4WiIgZmlsbD0idXJsKCNhKSIvPjxwYXRoIGQ9Ik0yOCA5MkM4MCA4OCAxMDggNDIgMTYwIDQ4UzI0MCAyNCAyOTYgMzQgMzg2IDE4IDQ0MCAyNiA0ODIgMjIgNDk2IDIwIiBmaWxsPSJub25lIiBzdHJva2U9InVybCgjbCkiIHN0cm9rZS13aWR0aD0iMyIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIi8+PGNpcmNsZSBjeD0iMjgiIGN5PSI5MiIgcj0iNSIgZmlsbD0iI2YyYTdiOCIgc3Ryb2tlPSIjMWMxZTNkIiBzdHJva2Utd2lkdGg9IjIiLz48Y2lyY2xlIGN4PSIxNjAiIGN5PSI0OCIgcj0iNSIgZmlsbD0iI2Q0YjhmNyIgc3Ryb2tlPSIjMWMxZTNkIiBzdHJva2Utd2lkdGg9IjIiLz48Y2lyY2xlIGN4PSIyOTYiIGN5PSIzNCIgcj0iNSIgZmlsbD0iI2E2YjhmNSIgc3Ryb2tlPSIjMWMxZTNkIiBzdHJva2Utd2lkdGg9IjIiLz48Y2lyY2xlIGN4PSI0NDAiIGN5PSIyNiIgcj0iNSIgZmlsbD0iI2YwY2ZhMCIgc3Ryb2tlPSIjMWMxZTNkIiBzdHJva2Utd2lkdGg9IjIiLz48Y2lyY2xlIGN4PSI0OTYiIGN5PSIyMCIgcj0iNS41IiBmaWxsPSIjYThkZmMxIiBzdHJva2U9IiMxYzFlM2QiIHN0cm9rZS13aWR0aD0iMiIvPjwvc3ZnPg==)
 
 ---
 

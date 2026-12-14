@@ -324,10 +324,15 @@ pub(crate) fn BokstavCode() -> Element {
         Screen::Welcome => ("~/git/necessary/bokstav", "main", "nplan: 4 ready"),
         _ => ("bokstav", "feat/tui-composer", "client.tui.composer"),
     };
+    let gfx_tag = match use_graphics_protocol() {
+        GraphicsProtocol::Sixel => " · sixel",
+        GraphicsProtocol::Kitty => " · kitty",
+        GraphicsProtocol::Auto | GraphicsProtocol::None => "",
+    };
     let context = match active {
-        Screen::Welcome => "0/200k (0%) · ready".to_owned(),
+        Screen::Welcome => format!("0/200k (0%) · ready{gfx_tag}"),
         Screen::Session => {
-            format!("{turn_blocks_len} blocks · {turn_tokens} tok · {turn_count} turns")
+            format!("{turn_blocks_len} blocks · {turn_tokens} tok · {turn_count} turns{gfx_tag}")
         }
         Screen::Approval | Screen::Palette => "46k/200k (23%) · $0.61".to_owned(),
     };

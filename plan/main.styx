@@ -2356,4 +2356,33 @@ children (
             }
         )
     }
+
+    {
+        id bokstav-graphics-demo
+        title "Showcase MathML equations and inline SVG graphics in bokstav_code"
+        kind @feat
+        sealed true
+        log (
+            {
+                at 2026-12-14T01:10:31.687574Z
+                author "brendan@necessary.nu"
+                kind @status
+                text "Todo → Doing (nplan start)"
+            }
+
+            {
+                at 2026-12-14T01:10:32.092187Z
+                author "brendan@necessary.nu"
+                kind @note
+                text "sealed — decomposition asserted complete (nplan seal)"
+            }
+
+            {
+                at 2026-12-14T01:17:16.654054Z
+                author "brendan@necessary.nu"
+                kind @status
+                text "Doing → Done (nplan complete)"
+            }
+        )
+    }
 )

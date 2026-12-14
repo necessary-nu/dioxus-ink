@@ -223,7 +223,7 @@ fn streaming_markdawn_turn_queue_and_esc_cancel() -> io::Result<()> {
     assert!(queued.contains("1 queued"));
     assert!(queued.contains("Queued prompt"));
 
-    for step in 1..=12u64 {
+    for step in 1..=8u64 {
         view.tick(Duration::from_millis(step * 45))?;
     }
     let next_turn = view.frame.plain();
@@ -556,12 +556,12 @@ fn mouse_clicks_and_wheel_controls() -> io::Result<()> {
     let mut saw_defs = false;
     let mut saw_nested_list = false;
     let mut saw_alerts = [false; 5];
-    for _ in 0..70 {
+    for _ in 0..80 {
         let text = view.frame.plain();
         saw_silo_preview |= text.contains(":fn describe");
         saw_rust_preview |= text.contains("pub fn apply_delta");
         saw_hidden_countdown |= text.contains(":fn countdown");
-        saw_math |= text.contains("\\text{scroll}");
+        saw_math |= text.contains("\\int_{-\\infty}");
         saw_table |= text.contains("Multi-Alignment GFM Table") && text.contains("日本語");
         saw_defs |= text.contains("CorrelationId") && text.contains("OSC 52");
         saw_nested_list |= text.contains("42.") && text.contains("▪");
@@ -721,5 +721,59 @@ fn code_blocks_fold_and_drag_select_copies_osc52() -> io::Result<()> {
     let raw = String::from_utf8(out).unwrap();
     assert!(raw.contains(&dioxus_ink::osc52_copy("Multi-Alignment GFM Table")));
     assert!(raw.contains("\x1b]52;c;"));
+    Ok(())
+}
+
+#[test]
+fn demo_emits_mathml_and_image_sixel_and_kitty() -> io::Result<()> {
+    for (protocol, tag, expected_seq) in [
+        (GraphicsProtocol::Sixel, "· sixel", "\x1bP0;1;0q\"1;1;"),
+        (GraphicsProtocol::Kitty, "· kitty", "\x1b_Ga=T,f=32,"),
+    ] {
+        let mut out = Vec::new();
+        let mut view = Renderer::mount(
+            VirtualDom::new(BokstavCode),
+            &mut out,
+            Options {
+                columns: 136,
+                rows: 38,
+                interactive: true,
+                stdout_is_tty: true,
+                max_fps: 0,
+                exit_on_ctrl_c: false,
+                graphics: protocol,
+                ..Options::default()
+            },
+        )?;
+        assert!(view.frame.plain().contains(tag));
+        for ch in "/demo".chars() {
+            view.input(Input::Key(Key::press(KeyCode::Char(ch))))?;
+        }
+        view.input(Input::Key(Key::press(KeyCode::Enter)))?;
+        for step in 1..=130u64 {
+            view.tick(Duration::from_millis(step * 45))?;
+        }
+        let mut saw_graphics = false;
+        let mut saw_image_header = false;
+        for _ in 0..60 {
+            saw_graphics |= !view.frame.graphics.is_empty();
+            saw_image_header |= view
+                .frame
+                .plain()
+                .contains("image · Bokstav frame latency curve");
+            if saw_graphics && saw_image_header {
+                break;
+            }
+            view.input(Input::Mouse(Mouse::scroll_up(20, 10)))?;
+        }
+        assert!(saw_graphics, "expected graphic placements for {protocol:?}");
+        assert!(saw_image_header, "expected SVG image card header");
+        view.unmount()?;
+        let raw = String::from_utf8(out).unwrap();
+        assert!(
+            raw.contains(expected_seq),
+            "expected {expected_seq:?} for {protocol:?}"
+        );
+    }
     Ok(())
 }

@@ -535,9 +535,12 @@ fn CollapsibleCodeBlock(
         literal: displayed,
         source: source_span,
     };
+    let graphics = use_graphics_protocol() != GraphicsProtocol::None;
+    let cell_px = use_cell_size();
     let mut renderer = InkRenderer::default()
         .with_options(InkOptions::all())
-        .with_theme(bokstav_markdown_theme());
+        .with_theme(bokstav_markdown_theme())
+        .with_graphics(graphics, cell_px);
     if let Ok(highlighter) = Highlighter::new() {
         renderer = renderer.with_highlighter(highlighter);
     }
@@ -589,9 +592,12 @@ fn StreamingMarkdown(
     expanded_code_blocks: BTreeSet<String>,
     code_blocks: CodeBlockRegistry,
 ) -> Element {
+    let graphics = use_graphics_protocol() != GraphicsProtocol::None;
+    let cell_px = use_cell_size();
     let mut renderer = InkRenderer::default()
         .with_options(InkOptions::all())
-        .with_theme(bokstav_markdown_theme());
+        .with_theme(bokstav_markdown_theme())
+        .with_graphics(graphics, cell_px);
     if let Ok(highlighter) = Highlighter::new() {
         renderer = renderer.with_highlighter(highlighter);
     }

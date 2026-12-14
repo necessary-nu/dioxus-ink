@@ -78,6 +78,7 @@ derived_priorities (
     {id bokstav-code-example, priority 0, derived_at 2026-12-13T20:23:08.405408Z}
     {id bokstav-code-scroll-theme, priority 0, derived_at 2026-12-13T21:29:29.084053Z}
     {id bokstav-code-streaming, priority 0, derived_at 2026-12-13T20:41:51.673388Z}
+    {id bokstav-graphics-demo, priority 0, derived_at 2026-12-14T01:18:12.132344Z}
     {id bokstav-hardcore-demo, priority 0, derived_at 2026-12-14T00:12:53.950715Z}
     {id comparison-doc, priority 1, derived_at 2026-12-13T19:01:38.817177Z}
     {id elements, priority 0, derived_at 2026-12-13T12:51:52.847681Z}
@@ -173,6 +174,7 @@ assertions (
     {id bokstav-code-card-palette, kind @complete, author "brendan@necessary.nu", at 2026-12-14T00:22:18.063121Z}
     {id fast-selection-overlay, kind @complete, author "brendan@necessary.nu", at 2026-12-14T00:56:48.805501Z}
     {id terminal-graphics, kind @complete, author "brendan@necessary.nu", at 2026-12-14T01:04:07.374932Z}
+    {id bokstav-graphics-demo, kind @complete, author "brendan@necessary.nu", at 2026-12-14T01:17:16.654054Z}
 )
 
 impl_evidence (
