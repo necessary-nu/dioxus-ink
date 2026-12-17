@@ -12,6 +12,7 @@ mod priority;
 mod raw;
 mod refs;
 mod scheduler;
+mod scroll_batch;
 mod sessions;
 mod streams;
 pub(crate) mod string;
@@ -556,12 +557,26 @@ impl<W: Write> Renderer<W> {
 
     // [spec:dtui:req:ink.input.priority]
     pub fn input(&mut self, input: Input) -> io::Result<()> {
+        self.input_batch(std::iter::once(input))
+    }
+
+    pub fn input_batch<I>(&mut self, inputs: I) -> io::Result<()>
+    where
+        I: IntoIterator<Item = Input>,
+    {
         if self.exit.is_started() || self.is_suspended() {
             return Ok(());
         }
         let _priority = priority::enter(EventPriority::Discrete);
-        self.dispatch_session_input(input);
-        if !self.app.concurrent.peek().is_mounted() {
+        let mut dispatched = false;
+        for input in inputs {
+            if self.exit.is_started() || self.is_suspended() {
+                break;
+            }
+            self.dispatch_session_input(input);
+            dispatched = true;
+        }
+        if !dispatched || !self.app.concurrent.peek().is_mounted() {
             return Ok(());
         }
         self.update_with_effects(Update::Scheduled, true)
@@ -752,6 +767,10 @@ pub fn run_with_options(app: fn() -> Element, config: impl Into<FrameOptions>) -
                         renderer.resize(columns, rows)?;
                     }
                     Event::Paste(s) => renderer.input(Input::Paste(s))?,
+                    Event::Mouse(event) if scroll_batch::is_scroll(event.kind) => {
+                        let batch = scroll_batch::drain_scroll_burst(event, &mut queued_event);
+                        renderer.input_batch(batch)?;
+                    }
                     Event::Mouse(event) => renderer.input(Input::Mouse(translate_mouse(event)))?,
                     Event::Key(event) => {
                         let kitty = renderer.output.kitty_active();
