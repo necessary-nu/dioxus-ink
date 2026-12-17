@@ -15,7 +15,7 @@ impl<W: Write> Output<W> {
         if self.mouse {
             self.mouse = false;
             self.shutdown_steps
-                .push_back(b"\x1b[?1006l\x1b[?1002l\x1b[?1000l".to_vec());
+                .push_back(b"\x1b[?1006l\x1b[?1003l\x1b[?1002l\x1b[?1000l".to_vec());
         }
         if self.paste {
             self.paste = false;

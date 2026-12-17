@@ -294,9 +294,9 @@ impl<W: Write> Output<W> {
     pub(crate) fn set_mouse(&mut self, enabled: bool) -> io::Result<()> {
         if self.active && self.options.stdout_is_tty && self.mouse != enabled {
             self.writer.write_all(if enabled {
-                b"\x1b[?1000h\x1b[?1002h\x1b[?1006h"
+                b"\x1b[?1000h\x1b[?1002h\x1b[?1003h\x1b[?1006h"
             } else {
-                b"\x1b[?1006l\x1b[?1002l\x1b[?1000l"
+                b"\x1b[?1006l\x1b[?1003l\x1b[?1002l\x1b[?1000l"
             })?;
             self.mouse = enabled;
             self.try_flush()?;
